@@ -69,7 +69,7 @@
 - `GET /api/stream` — SSE 实时推送
 - `GET /latest` — 最新一条数据
 
-> 实际数据源受 `USE_MOCK = true` 控制（`src/services/api.ts:4`），当前走 `mocks/static/events.json`。
+> 实际数据源受 `VITE_USE_MOCK` env 控制（`src/services/api.ts:4`，默认 true）：mock 模式走 `mocks/static/events.json`；`VITE_USE_MOCK=false` 走真实后端。
 
 ### 模块 2：告警管理（Alerts）
 
@@ -164,7 +164,7 @@
 | 知识库 | 设备档案、维修记录、规程文档 | knowledge.json | `CRUD /api/knowledge` |
 
 > ⚠️ 旧文档提及的 `devices.json`、`alerts-history.json` 实际**未创建**。
-> ⚠️ `USE_MOCK = true` 硬编码在 `src/services/api.ts:4`，**不通过环境变量控制**。
+> ⚠️ ~~`USE_MOCK = true` 硬编码~~ → ✅ 已改 `VITE_USE_MOCK` env（v2.5 起，`api.ts` + `useSSE.ts` 均读取，默认 true）。
 
 ---
 
@@ -257,7 +257,7 @@ const { status, events, latestEvent } = useSSE();
 ```
 
 > `useSSE` 内部封装 `EventSource('/api/stream')`，自动重连 3s。
-> `USE_MOCK = true` 时 `useSSE` 不会建立真实连接，状态固定为 `connected`。
+> `USE_MOCK = true`（默认）时 `useSSE` 不会建立真实连接，状态固定为 `connected`；`false` 时走真实 `/api/stream`。
 
 ---
 
@@ -323,7 +323,7 @@ const { status, events, latestEvent } = useSSE();
 - [ ] 动画微调（呼吸灯、行闪烁、扫描线）
 - [ ] 响应式适配
 - [ ] Mock 数据分离到 `mocks/static/`（✅ 已完成）+ `mocks/dynamic/`（待开始）
-- [ ] 前端环境变量化（`USE_MOCK` / `BACKEND_URL` 走 `.env`）
+- [x] 前端环境变量化（`USE_MOCK` / `BACKEND_URL` 走 `.env`）✅ v2.5.0
 
 ---
 
@@ -372,7 +372,7 @@ npm run dev    # 启动 Vite 开发服务器（端口 3000）
 
 后端服务需先启动（端口 8000），否则 API 请求会失败但前端仍可运行。
 
-> ⚠️ Vite proxy 目标地址硬编码为 `localhost:8000`，**不通过环境变量控制**。
+> ⚠️ ~~Vite proxy 目标地址硬编码~~ → ✅ 已改 `BACKEND_URL` env（v2.5 起，默认 `http://localhost:8000`）。
 > 旧文档提及的 `BACKEND_URL`、`VITE_API_BASE_URL`、`VITE_SSE_URL` 均不再使用。
 
 ### 11.2 构建与检查
@@ -387,10 +387,11 @@ npx tsc -b         # 仅 TypeScript 类型检查
 
 | 变量 | 用途 | 默认值 | 状态 |
 |------|------|--------|------|
-| — | — | — | 当前无任何环境变量 |
+| `VITE_USE_MOCK` | 数据源开关（`api.ts` + `useSSE.ts`） | `true`（设 `false` 走真实后端） | ✅ v2.5.0 |
+| `BACKEND_URL` | Vite proxy 目标地址（`vite.config.ts`） | `http://localhost:8000` | ✅ v2.5.0 |
 
-> ⚠️ `USE_MOCK = true` 硬编码在 `src/services/api.ts:4`。
-> 切换数据源需手动修改该文件（或在 v2.5+ 环境变量化，见 [ROADMAP.md §阶段一 §USE_MOCK 环境变量化](./ROADMAP.md)）。
+> ⚠️ ~~`USE_MOCK = true` 硬编码~~ → ✅ 已改 `VITE_USE_MOCK` env（v2.5 起）。
+> 切换数据源设 `VITE_USE_MOCK=false` 即可（无需改代码）。v2.6.5 起 Inspections/Knowledge 页也接真实 API。
 
 ### 11.4 已安装的依赖
 

@@ -1,8 +1,9 @@
 # 铁路轨道异常检测数据流 + AI分析 + 实时可视化预警系统
 
-> v2.5.3（v2.5.2 patch，后端单元测试，2026-06-24）
+> v2.6.5（清理刀 + 前端真实接入·标准版，2026-06-25；Git 基线建立）
 >
 > **代码实际状态**以 [docs/CURRENT_STATE.md](./docs/CURRENT_STATE.md) 为准。
+> **"刀"工作流（Git 化）**见 [AGENTS.md § 刀工作流](./AGENTS.md)。
 
 ## 项目简介
 
@@ -58,7 +59,7 @@ rail_ai/
 │   ├── mqtt_client.py      # MQTT订阅客户端（硬编码Broker）
 │   ├── db.py               # SQLite 持久化存储（data.db）
 │   ├── models.py           # Pydantic模型（路由未引用）
-│   ├── tests/              # pytest 单元测试套件（v2.5.3，6 文件 / 20 cases）
+│   ├── tests/              # pytest 单元测试套件（v2.5.3 起，v2.6.5 扩到 22 cases）
 │   ├── requirements-dev.txt # 开发依赖（pytest，仅测试用）
 │   ├── domain/             # 空目录（分层重构预留）
 │   ├── ingestion/          # 空目录（分层重构预留）
@@ -88,7 +89,7 @@ rail_ai/
 │       │   └── KnowledgePage.tsx
 │       ├── hooks/          # useEvents / useSSE / useClock / useAI
 │       ├── services/
-│       │   └── api.ts      # HTTP + SSE客户端（USE_MOCK 硬编码）
+│       │   └── api.ts      # HTTP + SSE客户端（VITE_USE_MOCK env）
 │       ├── types/
 │       │   └── railway.ts  # TypeScript类型
 │       ├── mocks/
@@ -269,24 +270,24 @@ AI 调用使用 OpenAI SDK 兼容模式，模型为 `qwen-plus`，通过阿里�
 | 动态数据 | `frontend/src/mocks/dynamic/` | 数据结构定义、API响应契约（TS类型，**目录待创建**） |
 | 运行时数据 | `services/api.ts` + `hooks/useSSE.ts` | API调用、SSE推送 |
 
-`USE_MOCK` 硬编码在 `src/services/api.ts:4`，**不通过环境变量控制**。
+`USE_MOCK` 由 `VITE_USE_MOCK` env 控制（`src/services/api.ts:4` + `src/hooks/useSSE.ts:6`，默认 true；设 `false` 走真实后端）。
 
 详见 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md#数据分离策略)
 
 ## 已知问题与注意事项
 
-> 详细技术债与解决方案见 [docs/IMPROVEMENTS.md](./docs/IMPROVEMENTS.md)。
+> 详细技术债与解决方案见 [docs/ROADMAP.md 附录](./docs/ROADMAP.md)。
 
 - **✅ 数据持久化（已修复 2026-06-24 v2.5.2）**：`db.py` 改用 SQLite（`data.db`），重启后历史数据保留
 - **⚠️ MQTT Broker 地址硬编码**：`mqtt_client.py:6-7` 中 `10.183.234.253:1883` 不可配置
-- **⚠️ SSE 跨线程隐患**：`main.py:37-38` MQTT 回调线程调用 `asyncio.Queue.put_nowait()`，Python 3.10+ 警告、3.13+ 拒绝
+- **✅ SSE 跨线程隐患（已修复 v2.6.2）**：`SseBroker.broadcast` 用 `loop.call_soon_threadsafe`
 - **✅ 错误响应泄露堆栈（已修复 2026-06-24）**：AI 错误改为返回通用提示，堆栈仅在服务器日志
 - **✅ CORS 全开（已修复 2026-06-24）**：`ALLOWED_ORIGINS` env，默认 `http://localhost:3000`
 - **✅ AI 接口无限流（已修复 2026-06-24）**：`slowapi` 5/min（每 IP）
 - **✅ `USE_MOCK` 硬编码（已修复 2026-06-24）**：`VITE_USE_MOCK` env，默认 true
 - **✅ Vite proxy 硬编码（已修复 2026-06-24）**：`BACKEND_URL` env，默认 `http://localhost:8000`
-- **✅ 无测试（已修复 2026-06-24 v2.5.3）**：pytest 套件 6 文件 / 20 cases 全绿
-- **⚠️ 空目录（预留）**：`backend/domain/`、`ingestion/`、`storage/` 为分层重构占位
+- **✅ 无测试（已修复 2026-06-24 v2.5.3，v2.6.5 扩）**：pytest 套件 6 文件 / 22 cases 全绿
+- **✅ 空目录（已填充 v2.6.1-2.6.4）**：`backend/domain/`、`ingestion/`、`storage/` 分层重构完成；`domain/alarm.py` v2.6.5 删
 - **⚠️ `mocks/dynamic/` 不存在**：ROADMAP 4.3.2 待开始
 
 ## 前后端对接说明
