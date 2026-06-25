@@ -183,6 +183,25 @@ python backup.py v3.0
 
 > 这一约定源于 [PITFALLS.md §7 文档随代码漂移](./PITFALLS.md) 的教训。
 
+### 6.4 文档滚动归档（防膨胀）
+
+> v2.6.8 起规范化。文档随"刀"积累会膨胀，超过阈值时**主动归档**，保持主 AI 上下文轻量。归档目标在 `docs/archive/` 下（已 `.gitignore`，**不入库**，仅本地保留）。
+
+| 文档 | 阈值 | 归档位置 | 归档方式 |
+|------|------|----------|----------|
+| **CHANGELOG.md** | 超过 4 个版本段 | `docs/archive/changelog/CHANGELOG-v{from}-v{to}.md` | 把最旧段迁出；主 CHANGELOG 顶部保留 `📜 归档历史` 链接 + 滚动规则说明 |
+| **ROADMAP.md** | 附录"X 刀 N 实施详情"段超过 3 刀 | `docs/archive/roadmap/ROADMAP-v{from}-v{to}-detail.md` | 把"实施详情"复盘段从附录迁出；主 ROADMAP 保留执行顺序 + 任务勾选表 + "改动方案"段 |
+| **LEARN.md** | 单条知识 > 80 行 | 拆为独立 `docs/learn/{topic}.md` | 主 LEARN 留索引 + 1-2 句摘要；详细正文移到独立文件 |
+| **CURRENT_STATE.md** | 顶部版本号每次"刀"都会替换 | `docs/archive/snapshots/CURRENT_STATE-v{old_ver}.md` | 旧版完整快照保留；新版只换顶部版本号 + 事实段 |
+
+**执行原则**：
+- **每把刀合并前**：检查这 4 项是否超阈值
+- **不超阈值**：不动归档；该刀正常合并
+- **超阈值**：该刀合并**前**先做归档（归档也算"刀"的一部分工作）
+- **归档文件不入库**：`docs/archive/` 已 `.gitignore`；主上下文只读主文档，archive/ 仅本地可读
+
+> 📌 先例：v2.6.2 文档瘦身时把 v2.5.1 / v2.5.2 / v2.5.3 三个补丁段迁到 `archive/changelog/CHANGELOG-v2.5.1-v2.5.3.md`；v2.6.8 起把此动作规范化为 §6.4。
+
 ---
 
 ## 七、v2.5 文档整合记录

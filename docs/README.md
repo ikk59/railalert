@@ -24,6 +24,13 @@
 | [PITFALLS.md](./PITFALLS.md) | 踩坑记录：开发过程中遇到的问题及解决方案 |
 | [CHANGELOG.md](./CHANGELOG.md) | **🆕 变更日志**（v2.5 起按"刀"粒度登记每次改动） |
 > 📦 **远期规划稿**（未实施）已迁移至 [docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md](./archive/future/DATA-ANALYSIS-REQUIREMENTS.md)，不进 AI 主上下文。
+>
+> 📜 **滚动归档**（v2.6.8 起，见 [DEVELOPMENT.md §6.4](./DEVELOPMENT.md#64-文档滚动归档防膨胀)）：
+> - [archive/changelog/CHANGELOG-v2.5.0-v2.6.4.md](./archive/changelog/CHANGELOG-v2.5.0-v2.6.4.md) — 历史 CHANGELOG 段（v2.5.0 / v2.6.1 / v2.6.2 / v2.6.3 / v2.6.4）
+> - [archive/changelog/CHANGELOG-v2.5.1-v2.5.3.md](./archive/changelog/CHANGELOG-v2.5.1-v2.5.3.md) — 旧补丁段（v2.5.1 / v2.5.2 / v2.5.3）
+> - [archive/roadmap/ROADMAP-v2.6.1-v2.6.4-detail.md](./archive/roadmap/ROADMAP-v2.6.1-v2.6.4-detail.md) — 历史 ROADMAP 实施详情复盘
+>
+> ⚠️ `docs/archive/` 已 `.gitignore`，归档文件**不入库**，仅本地保留。
 
 ---
 
