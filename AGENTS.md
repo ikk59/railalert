@@ -17,6 +17,8 @@
 
 数据流：边缘设备(鲁班猫) → MQTT → FastAPI → SSE → React 实时展示
 
+**项目维护者背景**：非开发背景，代码主要由 agent 写，用户负责提需求、反思、学习。
+
 ---
 
 ## Startup order (must be sequential)
@@ -51,6 +53,19 @@ git tag -a v{ver} -m "v{ver}: {刀名}（tag message 即 changelog）"
 | 打主版本 tag 前（v{major}.0） | 全量 |
 
 **文档同步**：合并前扫一眼 `docs/CURRENT_STATE.md` 顶部版本号 + 事实段是否还对得上，触及 API 才更 `docs/API.md`。**不再维护 CHANGELOG / ROADMAP**（用 git tag 替代）。
+
+## 文档同步防漂移
+
+**触发**：每把刀结束（commit 前）。
+
+**范围**：事实类文档
+- `docs/CURRENT_STATE.md`（事实基准，最高优先级）
+- `docs/API.md`（API 表面）
+- `README.md`（项目入口）
+架构 / 数据流 / 部署 / 开发指南 / 知识点按需动。
+
+**动作**：对比代码事实 vs 文档版本号 / 文件清单 / API 路径 / 测试数 / 关键依赖，
+不一致则同步修改文档（agent 必写）。`git tag` 代替 CHANGELOG/ROADMAP 的立场不变。
 
 ---
 
