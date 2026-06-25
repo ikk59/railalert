@@ -168,3 +168,10 @@ Remove-Item -Recurse -Force dist
   - 写 UTF-8 文件用 `[System.IO.File]::WriteAllBytes($path, $bytes)` 显式控制编码
   - 验证文件健康度：`[System.IO.File]::ReadAllBytes($path).Length` vs `git cat-file -s <ref>:<file>`，字节级一致才算成功
   - 仓库级 `core.autocrlf = false` 避免 LF→CRLF 转换污染
+
+### 10. 流程瘦身后反转（v2.7.5 教训）
+
+- **现象**：v2.7.1 砍文档后，v2.7.2-2.7.4 三把刀全在做"漂移修复"，零功能开发
+- **根因**："git tag 代替文档维护"走极端；事实类文档不在过程类范围内
+- **教训**：事实类文档（CURRENT_STATE/API/README）由 agent 必写；
+  过程类（CHANGELOG/ROADMAP）继续用 git tag 代替
