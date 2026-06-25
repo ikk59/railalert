@@ -1,11 +1,11 @@
 # 开发指南
 
-> 本文档描述项目结构、代码规范、备份管理、目录约定。
+> 本文档描述项目结构、代码规范、踩过的坑。
 >
 > **环境搭建 / 启动命令** → 见 [DEPLOYMENT.md](./DEPLOYMENT.md)
 > **数据流细节** → 见 [DATA-FLOW.md](./DATA-FLOW.md)
 > **代码实际状态** → 见 [CURRENT_STATE.md](./CURRENT_STATE.md)
-> **前端代码规范** → 见 [FRONTEND-REDESIGN.md §十一](./FRONTEND-REDESIGN.md#十一技术约束与开发环境)
+> **架构 / 模块拆解** → 见 [ARCHITECTURE.md](./ARCHITECTURE.md)
 
 ---
 
@@ -22,10 +22,10 @@
 | 前端业务 | `frontend/src/hooks/` | useEvents / useSSE / useClock / useAI |
 | 前端数据层 | `frontend/src/services/api.ts` | HTTP + SSE 客户端（`VITE_USE_MOCK` env，默认 true；`VITE_USE_MOCK=false` 走真实后端，v2.6.5 起 Inspections/Knowledge 页已接真实 API） |
 | 前端 Mock | `frontend/src/mocks/static/` | events.json / inspections.json / knowledge.json |
-| 项目根 | `AGENTS.md` / `README.md` / `backup.py` | AI 引导 / 项目说明 / 版本备份 |
+| 项目根 | `AGENTS.md` / `README.md` | AI 引导 / 项目说明 |
 
 > ⚠️ `frontend/server.ts` 已删除（v2.3）。`backend/ai_service.py` 已删除（v2.3）。`frontend/src/stores/` / `frontend/src/router.tsx` / `frontend/src/mocks/dynamic/` 都不存在。
-> ⚠️ `docs/IMPROVEMENTS.md` / `docs/FRONTEND-BRIEF.md` 已并入其他文档（v2.5 整合）；`docs/DATA-ANALYSIS-REQUIREMENTS.md` 已归档至 [archive/future/](./archive/future/)（v2.6.2 文档瘦身）。
+> ⚠️ `backup.py` 已删除（v2.7.1），版本控制走 Git 全权负责。
 
 ---
 
@@ -42,13 +42,9 @@
 > ⚠️ `npm run dev` 是 `vite`（**不是** `tsx server.ts`）。
 
 清理构建产物（Windows）：
+
 ```powershell
 Remove-Item -Recurse -Force dist
-```
-
-备份项目（自动递增版本号）：
-```bash
-python backup.py
 ```
 
 > 详细启动流程见 [DEPLOYMENT.md](./DEPLOYMENT.md)。
@@ -60,9 +56,9 @@ python backup.py
 ### 3.1 后端
 
 - **框架**：FastAPI + async/await
-- **类型**：Pydantic 模型已定义在 `backend/models.py`，**但当前路由未使用**（v2.5 §阶段一 §4.1 待接入）
-- **日志**：✅ 已迁移到 `logging` 模块（v2.5 §6.1，2026-06-24）；v2.5.1 进一步加请求 ID `ContextVar` + `logging.Filter`、访问日志中间件（每请求一行）、全局异常兜底 handler
-- **错误处理**：✅ 已修复（2026-06-24）— `/api/ai-analyze` 出错时返回通用提示，完整堆栈保留在服务器日志；v2.5.1 进一步加 `unhandled_exception_handler` 兜底所有未捕获异常
+- **类型**：Pydantic 模型已定义在 `backend/models.py`
+- **日志**：已迁移到 `logging` 模块（v2.5.1）；请求 ID `ContextVar` + `logging.Filter`、访问日志中间件、全局异常兜底 handler
+- **错误处理**：`/api/ai-analyze` 出错时返回通用提示，完整堆栈保留在服务器日志
 - **AI 调用**：使用 `openai.AsyncOpenAI`（兼容模式）+ `qwen-plus`，不写自定义 SDK 封装
 
 ### 3.2 前端
@@ -73,12 +69,10 @@ python backup.py
 - **状态管理**：React useState/useEffect + 自定义 hooks（无 Redux/Zustand）
 - **业务逻辑**：抽取到 `hooks/` 目录，页面组件只负责渲染
 - **图表**：Recharts（统一工控风样式：硬边框、深色背景）
-- **动画**：Motion（原 Framer Motion，减少花哨动画，保留状态指示类动效）
+- **动画**：Motion（原 Framer Motion）
 - **图标**：Lucide React
 - **Markdown**：react-markdown
 - **字体**：JetBrains Mono（数据）+ Oxanium（标题）+ Noto Sans SC（中文）
-
-> 视觉规范（配色、字体、组件）见 [FRONTEND-REDESIGN.md §1.2-1.4](./FRONTEND-REDESIGN.md)。
 
 ### 3.3 数据文件组织规范
 
@@ -89,13 +83,8 @@ python backup.py
 - 字段：与未来 API 响应保持一致
 - 当前 3 个：`events.json`、`inspections.json`、`knowledge.json`
 
-**动态数据结构**（`mocks/dynamic/`）：
-- 用于定义 API 响应契约
-- 格式：TypeScript 类型文件
-- 用途：前后端接口对齐
-- **目录待创建**（ROADMAP §4.3.2 / §4.3.4）
-
 **数据流**：
+
 ```
 静态数据 (mocks/static/) → 初始渲染
     ↓
@@ -108,113 +97,64 @@ python backup.py
 
 ---
 
-## 四、备份与版本管理
-
-### 4.1 Git 版本控制（主）
-
-v2.6.5 起建立 Git 基线。每个"刀"（一组边界清晰的改动）走"分支 → 改 → 测 → 合并 → tag"流程：
-
-```bash
-git checkout -b v{ver}-{name}          # 切分支
-# ... 编辑 / 测试 ...
-git add . && git commit -m "{ver}: {刀名} ({scope})"
-git checkout main
-git merge --no-ff v{ver}-{name} -m "Merge ..."
-git tag -a v{ver} -m "v{ver}: {刀名}"
-```
-
-合并前测试门槛：`pytest tests/ -v` + `npm run lint` + `npx tsc -b` 全绿。完整流程与命名规范详见 **[AGENTS.md § 刀工作流（Git 化）](../AGENTS.md)**。
-
-### 4.2 backup.py 本地快照（辅）
-
-`backup.py` 是**本地不入库快照**（二保），用途：长刀中途本地保护、离线归档、整树回滚。archive/ 已在 `.gitignore`，不污染 Git。
-
-```bash
-# 自动递增版本号（v2.6.5 → v2.6.6 ...）
-python backup.py
-
-# 指定版本号
-python backup.py v3.0
-```
-
-脚本将项目文件复制到 `archive/v{version}/`，自动排除 `node_modules`、`__pycache__`、`.env`、`.git`、`archive/` 等。
-
-> 执行长刀中途可打 `python backup.py v{ver}-mid` 快照保护，出错可回退。
-
----
-
-## 五、安全提醒
+## 四、安全提醒
 
 - `backend/.env` 含真实 API Key，**绝不提交到代码仓库**
 - 根级 `.gitignore` 已保护 `backend/.env`
-- 生产环境应限制 CORS 来源（✅ 已修复 v2.5.0 — `ALLOWED_ORIGINS` env，默认 `http://localhost:3000`）
-- 生产环境 AI 接口应添加速率限制（✅ 已修复 v2.5.0 — `slowapi` 5/min）
-- 生产环境错误响应不应返回完整堆栈（✅ 已修复 2026-06-24）
+- 生产环境应限制 CORS 来源（✅ v2.5.0 — `ALLOWED_ORIGINS` env，默认 `http://localhost:3000`）
+- 生产环境 AI 接口应添加速率限制（✅ v2.5.0 — `slowapi` 5/min）
+- 生产环境错误响应不应返回完整堆栈（✅ 2026-06-24）
 
 ---
 
-## 六、文档约定
+## 五、踩过的坑
 
-> 本节说明项目文档组织原则，避免文档随代码漂移。
+> 格式：日期 | 现象 | 根因 | 教训
 
-### 6.1 单一事实基准
+### 1. MQTT 断连静默失败
 
-- **CURRENT_STATE.md** 是代码事实基准
-- 其他文档涉及"代码现状"的描述，**统一引用 CURRENT_STATE.md**
-- 改代码前先问"是否要同步 CURRENT_STATE"
+- **现象**：Broker 没启动或 IP 变了，后端照样启动不报错，前端始终显示"暂无数据"
+- **根因**：`mqtt_client.py` 用 daemon 线程连接，连接异常被 `try/except` 吞掉，只 `print()` 一行
+- **教训**：关键连接状态要在健康检查里反映，不能只靠 print
 
-### 6.2 文档分类
+### 2. 项目初始无 .gitignore
 
-| 类别 | 含义 | 当前文档 |
-|------|------|---------|
-| 事实类 | 描述代码"现在是什么" | CURRENT_STATE / ARCHITECTURE / API / DATA-FLOW / DEPLOYMENT / DEVELOPMENT / FRONTEND-REDESIGN |
-| 规划类 | 描述"应如何做 / 下一步" | ROADMAP（DATA-ANALYSIS-REQUIREMENTS 已归档至 archive/future/） |
-| 知识类 | 概念解释、踩坑记录 | LEARN / PITFALLS |
-| 过程类 | 记录代码/配置/文档的变更历史 | CHANGELOG |
+- **现象**：`backend/.env` 含真实 API Key，初始项目没有任何 .gitignore 保护
+- **根因**：项目从模板搭建时只创建了 `frontend/.gitignore`，忘了根级
+- **教训**：项目启动第一件事就是建 `.gitignore` + `.env.example`，且绝不把真 Key 写进文档
 
-### 6.3 文档维护规则
+### 3. 死代码分散导致改错文件
 
-1. 每次代码改动**先检查 CURRENT_STATE.md** 是否需要更新
-2. 删除/重命名文件 → 同步 DEVELOPMENT.md §一 项目结构
-3. 新增/修改 API 端点 → 同步 API.md + DATA-FLOW.md
-4. 完成任务 → 同步 ROADMAP.md 勾选
-5. 完成一个"刀"（一组改动） → 同步 [CHANGELOG.md](./CHANGELOG.md) 追加一段
-6. 发现新坑 → 追加 PITFALLS.md
+- **现象**：`ai_service.py` 和 `main.py` 各自有一套 AI 调用逻辑（不同模型、不同 SDK 用法）
+- **根因**：早期写了 `ai_service.py`，后来改成内联在 `main.py`，但没删旧文件
+- **教训**：一个功能一个文件负责，旧逻辑迁移完立刻删旧文件
 
-> 这一约定源于 [PITFALLS.md §7 文档随代码漂移](./PITFALLS.md) 的教训。
+### 4. 硬编码导致换环境崩溃
 
-### 6.4 文档滚动归档（防膨胀）
+- **现象**：MQTT Broker IP（`10.183.234.253`）、Express 代理地址（`localhost:8000`）全写死在代码里
+- **根因**：开发时图方便直接写死，没考虑换网络场景
+- **教训**：凡是可能变的值（IP、端口、Key），一律走环境变量
 
-> v2.6.8 起规范化。文档随"刀"积累会膨胀，超过阈值时**主动归档**，保持主 AI 上下文轻量。归档目标在 `docs/archive/` 下（已 `.gitignore`，**不入库**，仅本地保留）。
+### 5. Windows 兼容陷阱
 
-| 文档 | 阈值 | 归档位置 | 归档方式 |
-|------|------|----------|----------|
-| **CHANGELOG.md** | 超过 4 个版本段 | `docs/archive/changelog/CHANGELOG-v{from}-v{to}.md` | 把最旧段迁出；主 CHANGELOG 顶部保留 `📜 归档历史` 链接 + 滚动规则说明 |
-| **ROADMAP.md** | 附录"X 刀 N 实施详情"段超过 3 刀 | `docs/archive/roadmap/ROADMAP-v{from}-v{to}-detail.md` | 把"实施详情"复盘段从附录迁出；主 ROADMAP 保留执行顺序 + 任务勾选表 + "改动方案"段 |
-| **LEARN.md** | 单条知识 > 80 行 | 拆为独立 `docs/learn/{topic}.md` | 主 LEARN 留索引 + 1-2 句摘要；详细正文移到独立文件 |
-| **CURRENT_STATE.md** | 顶部版本号每次"刀"都会替换 | `docs/archive/snapshots/CURRENT_STATE-v{old_ver}.md` | 旧版完整快照保留；新版只换顶部版本号 + 事实段 |
+- **现象**：`npm run clean` 用 `rm -rf dist`，在 Windows PowerShell 直接报错
+- **根因**：模板是 Unix 环境创建的，没考虑 Windows 用户
+- **教训**：跨平台命令用 Node.js 自带 API 代替 Shell 命令
 
-**执行原则**：
-- **每把刀合并前**：检查这 4 项是否超阈值
-- **不超阈值**：不动归档；该刀正常合并
-- **超阈值**：该刀合并**前**先做归档（归档也算"刀"的一部分工作）
-- **归档文件不入库**：`docs/archive/` 已 `.gitignore`；主上下文只读主文档，archive/ 仅本地可读
+### 6. 文档与实际代码不一致
 
-> 📌 先例：v2.6.2 文档瘦身时把 v2.5.1 / v2.5.2 / v2.5.3 三个补丁段迁到 `archive/changelog/CHANGELOG-v2.5.1-v2.5.3.md`；v2.6.8 起把此动作规范化为 §6.4。
+- **现象**：`models.py` 定义了 Pydantic 模型但路由不用，AGENTS.md 写"稍后改"但实际一直没改
+- **根因**：写了 TODO 但没执行，文档成了摆设
+- **教训**：写完文档立刻执行，或标注 TODO 并限期
 
----
+### 7. 文档随代码漂移（v2.4 教训）
 
-## 七、v2.5 文档整合记录
+- **现象**：v2.3 切到纯 Vite + proxy、删除 `ai_service.py`、删除 `server.ts`、删除 `start`/`clean` 脚本后，AGENTS.md / ARCHITECTURE.md / DEPLOYMENT.md / DEVELOPMENT.md 仍然描述旧的 Express + Vite 混合架构
+- **根因**：项目代码快进，文档没同步；多份文档分散描述"代码实际状态"导致没人维护
+- **教训**：v2.4 起新建 [CURRENT_STATE.md](./CURRENT_STATE.md) 作为**单一事实基准**，其他文档涉及"代码现状"统一引用它
 
-| 操作 | 源 | 目标 |
-|------|----|------|
-| 合并 | `docs/IMPROVEMENTS.md`（9 个改进项 + 实施代码片段） | 并入 `docs/ROADMAP.md` 附录 |
-| 合并 | `docs/FRONTEND-BRIEF.md`（数据模型 + SSE 协议 + 告警分级 + 技术约束） | 并入 `docs/FRONTEND-REDESIGN.md` §六-§八、§十一 |
-| 精简 | `docs/DEVELOPMENT.md`（删除与 DEPLOYMENT 重复的环境搭建段） | 当前文档 |
-| 修复冲突 | DATA-FLOW.md "Express 代理" 表述 | 改为 "Vite proxy" |
-| 修复冲突 | FRONTEND-REDESIGN.md "待开发" 段 | 改为 "已完成" |
-| 修复冲突 | FRONTEND-REDESIGN.md `VITE_API_BASE_URL` 描述 | 改为 "硬编码 USE_MOCK" |
-| 删除 | `docs/archive/FRONTEND-BRIEF.md.old` / `FRONTEND-REDESIGN.md.old` | 内容已被 archive/v2.4/ 覆盖 |
-| 新增 | `docs/START-HERE.md` | 阅读路径指南 |
+### 8. 流程膨胀吃掉功能开发时间（v2.7.1 教训）
 
-> 整理后：docs/ 从 14 份核心文档 → 9 份核心 + 1 份阅读路径 + 1 份远期规划。
+- **现象**：v2.6.6-9 四把纯文档刀（漂移修复 / 工作流规范 / 归档 / 同步），零功能开发
+- **根因**：文档维护规则越来越重，每把刀必更 5 份文档；agent 越俎代庖写流程规范
+- **教训**：文档够用即止，业务逻辑由用户主写，agent 副驾（写测试 / debug / 查 API）；CHANGELOG/ROADMAP 用 git tag 替代
