@@ -94,4 +94,18 @@ git tag -a v{ver} -m "v{ver}: {刀名}（tag message 即 changelog）"
 - **`backend/.env` gitignored**，绝不入库
 - **`VITE_USE_MOCK` 默认 true**：true 时所有数据走 mock JSON，不走后端
 
-> 📖 完整状态 / 数据流 / API 端点：见 [docs/CURRENT_STATE.md](./docs/CURRENT_STATE.md) / [docs/DATA-FLOW.md](./docs/DATA-FLOW.md) / [docs/API.md](./docs/API.md)
+---
+
+## 文档地图
+
+| 想了解什么 | 读这个 |
+|---|---|
+| 代码事实（最权威） | [docs/CURRENT_STATE.md](./docs/CURRENT_STATE.md) |
+| API 端点 / 数据模型 | [docs/API.md](./docs/API.md) |
+| 架构 / 模块拆解 | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
+| 数据流细节 | [docs/DATA-FLOW.md](./docs/DATA-FLOW.md) |
+| 部署 / 启动 | [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) |
+| 开发规范 / 踩过的坑 | [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) |
+| 概念入门（MQTT / SSE / FastAPI / AI） | [docs/LEARN.md](./docs/LEARN.md) |
+
+> 📖 数据流 / API 详细端点：见 [docs/DATA-FLOW.md](./docs/DATA-FLOW.md) / [docs/API.md](./docs/API.md)
