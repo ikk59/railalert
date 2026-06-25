@@ -11,6 +11,38 @@
 
 ---
 
+## [2.6.9] - 2026-06-25
+
+README 漂移修复刀（L1 小刀）。**单文件、零代码逻辑变更**（README.md 15 处修复）。
+
+### Changed · README.md 漂移
+
+| # | 行 | 旧 | 新 |
+|---|----|---|---|
+| 1 | 3 | 顶部版本 v2.6.5 | v2.6.8 |
+| 2 | 28, 30 | `/inspections` `/knowledge` 后标 `(mock)` | 去掉（v2.6.5 起接真实 API） |
+| 3 | 39 | `v2.4 事实基准` | `v2.6.5 事实基准` |
+| 4 | 46, 48 | 链接 `FRONTEND-BRIEF.md` / `IMPROVEMENTS.md` | 删除（v2.5 文档整合已并入） |
+| 5 | 49 | 链接 `docs/DATA-ANALYSIS-REQUIREMENTS.md` | 改 `docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md`（v2.6.2 归档） |
+| 6 | 53 | `## 项目结构（v2.4 实际）` | `## 项目结构（v2.6.5 实际）` |
+| 7 | 64-66 | `domain/` `ingestion/` `storage/` 标"空目录（分层重构预留）" | 改 v2.6.1-2.6.5 实际填充状态 |
+| 8 | 147 | `跑 20 个 case` | `跑 22 个 case` |
+| 9 | 162, 216 | Vite proxy 标"硬编码" + 旧行号 16-20 | 改 `BACKEND_URL` env + 新行号 18-23 |
+| 10 | 206-212 | API 表缺 2 端点 | 加 `/api/inspections` + `/api/knowledge`（v2.6.5） |
+| 11 | 308 | `python backup.py v2.5` | `python backup.py v2.6.7` |
+
+### 验证
+
+- `git diff --stat` → 仅 `README.md` 修改
+- `Select-String` 死链 / 旧版号 / mock 标注 → 均无命中
+- `pytest 22/22` + `npm run lint` + `npx tsc -b` 全绿
+
+### 未做
+
+- `docs/` 其他文件扫荡（v2.6.6 文档同步刀已涵盖；本次范围限定 README）
+
+---
+
 ## [2.6.8] - 2026-06-25
 
 文档滚动归档刀（L2 标准）。**零代码逻辑变更**（4 份文档表述 + 2 个新归档文件）。

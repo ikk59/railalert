@@ -1,6 +1,6 @@
 # 铁路轨道异常检测数据流 + AI分析 + 实时可视化预警系统
 
-> v2.6.5（清理刀 + 前端真实接入·标准版，2026-06-25；Git 基线建立）
+> v2.6.8（文档滚动归档刀，2026-06-25；零代码变更）
 >
 > **代码实际状态**以 [docs/CURRENT_STATE.md](./docs/CURRENT_STATE.md) 为准。
 > **"刀"工作流（Git 化）**见 [AGENTS.md § 刀工作流](./AGENTS.md)。
@@ -25,9 +25,9 @@
     前端（React Router 多页面 :3000）
          ├─ /dashboard   实时监控大屏
          ├─ /alerts      告警管理
-         ├─ /inspections 巡检任务（mock）
+         ├─ /inspections 巡检任务
          ├─ /ai          AI 对话
-         └─ /knowledge   知识库（mock）
+         └─ /knowledge   知识库
 ```
 
 ## 项目文档
@@ -36,21 +36,19 @@
 
 | 文档 | 说明 |
 |------|------|
-| [代码实际状态](./docs/CURRENT_STATE.md) | v2.4 事实基准，优先阅读 |
+| [代码实际状态](./docs/CURRENT_STATE.md) | v2.6.5 事实基准，优先阅读 |
 | [系统架构](./docs/ARCHITECTURE.md) | 整体架构、模块拆解、技术栈 |
 | [API 文档](./docs/API.md) | 后端 HTTP 接口参考 |
 | [数据流](./docs/DATA-FLOW.md) | MQTT → 后端 → SSE → 前端完整链路 |
 | [部署指南](./docs/DEPLOYMENT.md) | 环境搭建、启动流程、生产部署 |
 | [开发指南](./docs/DEVELOPMENT.md) | 项目结构、代码规范、注意事项 |
 | [前端重设计方案](./docs/FRONTEND-REDESIGN.md) | 工业控制风格重设计方案 |
-| [前端开发指南](./docs/FRONTEND-BRIEF.md) | 前端应如何写代码 |
 | [路线图](./docs/ROADMAP.md) | 开发进度与待办任务 |
-| [改进清单](./docs/IMPROVEMENTS.md) | 按优先级排序的改进方案 |
-| [数据分析需求](./docs/DATA-ANALYSIS-REQUIREMENTS.md) | 数据分析功能需求（v1.0 早期需求稿） |
+| [数据分析需求](./docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | 远期规划稿（v1.0，⏸ 未实施，已归档） |
 | [知识点](./docs/LEARN.md) | 核心概念通俗解释 |
 | [踩坑记录](./docs/PITFALLS.md) | 开发问题与解决方案 |
 
-## 项目结构（v2.4 实际）
+## 项目结构（v2.6.5 实际）
 
 ```
 rail_ai/
@@ -61,9 +59,9 @@ rail_ai/
 │   ├── models.py           # Pydantic模型（路由未引用）
 │   ├── tests/              # pytest 单元测试套件（v2.5.3 起，v2.6.5 扩到 22 cases）
 │   ├── requirements-dev.txt # 开发依赖（pytest，仅测试用）
-│   ├── domain/             # 空目录（分层重构预留）
-│   ├── ingestion/          # 空目录（分层重构预留）
-│   ├── storage/            # 空目录（分层重构预留）
+│   ├── domain/             # 领域层（v2.6.3 填充，alarm.py v2.6.5 删）
+│   ├── ingestion/          # 接入层（v2.6.2 填充）
+│   ├── storage/            # 数据层（v2.6.1 填充；v2.6.5 加 inspections/knowledge repo）
 │   ├── .env                # 环境变量（DASHSCOPE_API_KEY，gitignored）
 │   └── requirements.txt    # Python依赖
 ├── frontend/               # 前端（React Router 多页面）
@@ -144,7 +142,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```bash
 cd backend
 pip install -r requirements-dev.txt   # 一次性安装 pytest
-python -m pytest tests/ -v           # 跑 20 个 case，约 2 秒
+python -m pytest tests/ -v           # 跑 22 个 case，约 5 秒
 ```
 
 测试套件覆盖 `db.py` / `/health` / 中间件 / 基础 API / AI 接口（mock OpenAI），无需 MQTT Broker 或真实 API Key。详细见 [docs/CHANGELOG.md § 2.5.3](./docs/CHANGELOG.md#253---2026-06-24)。
@@ -159,7 +157,7 @@ npm install
 npm run dev
 ```
 
-> `npm run dev` 运行的是 `vite`（**不是** `tsx server.ts`）。Vite proxy 在 `vite.config.ts:16-20` 中配置，把 `/api` / `/latest` / `/history` / `/health` 转发到 `http://localhost:8000`（硬编码）。
+> `npm run dev` 运行的是 `vite`（**不是** `tsx server.ts`）。Vite proxy 在 `vite.config.ts:18-23` 中配置，把 `/api` / `/latest` / `/history` / `/health` 转发到 `BACKEND_URL` env（默认 `http://localhost:8000`）。
 
 ### 访问系统
 
@@ -207,13 +205,15 @@ npm run dev
 | `/api/events/recent` | GET | 获取最近50条监测数据 |
 | `/api/stream` | GET | SSE实时数据流（30s keepalive，新连接回放10条历史，每条间隔100ms） |
 | `/api/ai-analyze` | POST | AI分析对话（调用Qwen-Plus） |
+| `/api/inspections` | GET | 获取全部巡检任务列表（v2.6.5） |
+| `/api/knowledge` | GET | 获取知识库全部分类数据（v2.6.5） |
 | `/latest` | GET | 获取最新检测数据 |
 | `/history` | GET | 获取所有历史数据 |
 | `/health` | GET | 健康检查（**不反映MQTT状态**） |
 
 ### 前端代理（Vite proxy :3000）
 
-前端通过 Vite proxy（`vite.config.ts:16-20`）将 `/api` / `/latest` / `/history` / `/health` 请求转发到 FastAPI 后端 `localhost:8000`。
+前端通过 Vite proxy（`vite.config.ts:18-23`）将 `/api` / `/latest` / `/history` / `/health` 请求转发到 FastAPI 后端，地址由 `BACKEND_URL` env 决定（默认 `http://localhost:8000`）。
 
 ## AI 分析接口
 
@@ -304,7 +304,7 @@ AI 调用使用 OpenAI SDK 兼容模式，模型为 `qwen-plus`，通过阿里�
 python backup.py
 
 # 指定版本号
-python backup.py v2.5
+python backup.py v2.6.7
 ```
 
 详见 [docs/DEVELOPMENT.md#备份与版本管理](./docs/DEVELOPMENT.md#备份与版本管理)。
