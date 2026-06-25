@@ -92,6 +92,7 @@ tag 命名 `v{major}.{minor}.{patch}`（annotated tag）。多把子刀合并到
 - `docs/CHANGELOG.md` — 追加一段（必更）
 - 触及 API / 文件清单 → `docs/API.md` / `docs/DEVELOPMENT.md`
 - 触及任务勾选 → `docs/ROADMAP.md`
+- **超阈值归档** → 详见 [docs/DEVELOPMENT.md §6.4 文档滚动归档](./docs/DEVELOPMENT.md#64-文档滚动归档防膨胀)
 
 详见 [docs/DEVELOPMENT.md §6.3 文档维护规则](./docs/DEVELOPMENT.md#63-文档维护规则)。
 
