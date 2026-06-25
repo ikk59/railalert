@@ -1,0 +1,343 @@
+# 系统架构文档
+
+> 铁路轨道异常检测数据流 + AI分析 + 实时可视化预警系统
+>
+> **代码实际状态**以 [CURRENT_STATE.md](./CURRENT_STATE.md) 为准。本文档描述**架构设计**与**模块拆解**。
+
+---
+
+## 整体架构
+
+```
+边缘设备（鲁班猫/摄像头）
+         ↓ MQTT (topic: railway/foreign_body/detect)
+    MQTT Broker（Mosquitto 10.183.234.253:1883）
+         ↓
+    后端服务（Python FastAPI :8000）
+         ↓
+    ① 存SQLite  ② 调AI分析  ③ SSE实时推送
+         ↓ HTTP API + SSE (经 Vite 代理)
+    前端（React Router 多页面 :3000）
+         ├─ /dashboard   实时监控大屏
+         ├─ /alerts      告警管理
+         ├─ /inspections 巡检任务（mock）
+         ├─ /ai          AI 对话
+         └─ /knowledge   知识库（mock）
+```
+
+---
+
+## 服务概览
+
+| 服务 | 目录 | 技术栈 | 端口 |
+|------|------|--------|------|
+| Backend | `backend/` | Python 3.9 + FastAPI + paho-mqtt + openai SDK | 8000 |
+| Frontend | `frontend/` | React 19 + Vite 8 + TypeScript 6 + TailwindCSS 4 | 3000 |
+
+> ⚙️ 实际版本号、文件清单、依赖见 [CURRENT_STATE.md](./CURRENT_STATE.md#一-后端) 与 [CURRENT_STATE.md § 二、前端](./CURRENT_STATE.md#二-前端)。
+
+---
+
+## 后端架构
+
+### 目录结构（v2.6.4 实际）
+
+```
+backend/
+├── main.py              # FastAPI 入口、路由定义、SSE生成器；改用 detection_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.4 删 latest_result 死代码 + 迁 client 到 lifespan（252 → 245 行）
+├── mqtt_client.py       # MQTTSubscriber 类，硬编码 Broker IP
+├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 物理位置保留
+├── models.py            # Pydantic 模型（DetectionData, AIAnalyzeRequest）— AI 入口已接
+├── domain/              # v2.6.3 填充（3 文件：metrics + detection + ai）
+│   ├── __init__.py      # 导出 detection_service / ai_analyzer + 2 个类
+│   ├── detection.py     # DetectionService(process_incoming/summarize_recent) + 单例
+│   ├── ai.py            # AIAnalyzer(__init__/analyze) + _SYSTEM_PROMPT + 单例(None)
+│   └── metrics.py       # Metrics(dict) + 单例 metrics
+├── ingestion/           # v2.6.2 填充
+│   ├── __init__.py
+│   └── sse_handler.py   # SseBroker + 单例 sse_broker
+├── storage/             # v2.6.1 填充
+│   ├── __init__.py      # 导出 detection_repo
+│   └── repository.py    # DetectionRepository(save/get_all/get_latest/count)
+├── .env                 # 环境变量（DASHSCOPE_API_KEY）
+└── requirements.txt     # Python 依赖
+```
+
+> ⚠️ `ai_service.py` 已删除（v2.3 死代码清理完成）。
+> ⚠️ `db.py` 物理位置保留（v2.6.1 决策：保留向后兼容，由 `storage/repository.py` 包装；切 MySQL 时只动 repository）。
+
+### 后端核心模块
+
+| 文件 | 职责 | 状态 |
+|------|------|------|
+| `main.py` | FastAPI 入口、路由、SSE、AI 分析 | AI 调用使用 `openai.AsyncOpenAI` + `qwen-plus`，通过阿里云百炼兼容模式 API |
+| `mqtt_client.py` | MQTT 客户端订阅 | 使用 `paho-mqtt==1.6.1`（旧版 API） |
+| `db.py` | 数据持久化 | SQLite（`sqlite3` 模块，`data.db` 文件），重启数据不丢 |
+| `models.py` | Pydantic 模型定义 | `DetectionData`, `AIAnalyzeRequest` — AI 入口已接，MQTT 入口留 v2.6+ |
+
+### 后端分层架构（v2.6.4 进展）
+
+后端采用经典分层架构，按职责分离（**v2.6.1 起逐步实现；v2.6.4 起 4/4 全部完成**）：
+
+```
+backend/
+├── main.py          # 路由层（FastAPI 路由定义、SSE 生成器）— 4.5.4 ✅ v2.6.4：AI 分析已抽到 domain.ai；删 latest_result 死代码；迁 client 到 lifespan
+├── domain/          # 领域层（业务逻辑）— 4.5.1 ✅ v2.6.3（metrics / detection / alarm / ai）
+├── storage/         # 数据层（数据持久化）— 4.5.2 ✅ v2.6.1
+│   ├── db.py        # SQLite 后端实现（物理位置保留）
+│   └── repository.py # 数据访问接口
+├── ingestion/       # 接入层（MQTT、SSE）— 4.5.3 ✅ v2.6.2（sse_handler）；mqtt_client 物理位置保留
+├── models.py        # 类型层（Pydantic 模型）— AI 入口已接，MQTT 入口留 v2.6+
+└── (ai_service.py 已删除)
+```
+
+**职责划分**：
+- **路由层** (`main.py`)：接收 HTTP 请求、参数校验、调用业务逻辑、返回响应
+- **领域层** (`domain/`)：核心业务逻辑（告警等级判定、AI 触发条件、数据加工）
+- **数据层** (`storage/`)：数据访问接口，屏蔽底层存储细节
+- **接入层** (`ingestion/`)：外部数据接入（MQTT 订阅、客户端连接管理）
+- **类型层** (`models.py`)：Pydantic 数据模型，用于请求/响应校验
+
+**优点**：
+- 路由、业务逻辑、数据访问分离
+- 预留目录充分利用
+- 后续扩展（SQLite/MySQL）只需替换 `storage/` 层
+- 便于单元测试（业务逻辑与框架解耦）
+
+### 生命周期管理
+
+`main.py:64-69` 使用 `@asynccontextmanager` lifespan：
+- 启动时：创建 `MQTTSubscriber` 实例并启动后台线程
+- 关闭时：调用 `subscriber.stop()` 断开 MQTT 连接
+
+### SSE 实现
+
+`main.py:67-90`（`event_generator`）+ `backend/ingestion/sse_handler.py`（`SseBroker`）：
+- 每个 SSE 连接由 `sse_broker.register()` 创建独立的 `asyncio.Queue`
+- 新连接先推送最近 10 条历史数据（`all_data[-10:]`），**每条间隔 100ms**
+- 之后等待队列消息，30 秒超时发送 keepalive 心跳
+- 连接断开时由 `sse_broker.unregister(queue)` 移除（幂等）
+- **跨线程安全**：`SseBroker.broadcast` 用 `loop.call_soon_threadsafe` 调度 MQTT 回调线程的 `put_nowait`，规避 Python 3.10+ 弃用警告
+
+### AI 分析
+
+- **路由入口**：`main.py:204-223`（`ai_analyze` 端点）— 仅做参数解析 + 限流 + 异常兜底
+- **业务实现**：`backend/domain/ai.py`（`AIAnalyzer.analyze`）— Prompt 构建 + Qwen 调用
+- **客户端构造**：`main.py:97-100`（lifespan 内 `openai_client = AsyncOpenAI(...)`）— v2.6.4 起从顶层常量迁入，避免模块级副作用
+- 使用 OpenAI SDK 兼容模式调用阿里云百炼 Qwen-Plus
+- `base_url`: `https://dashscope.aliyuncs.com/compatible-mode/v1`
+- API Key 从 `.env` 读取（`DASHSCOPE_API_KEY`）
+
+**Prompt 设计**：
+```
+System: 你是一个针对智能铁路监控系统设计的高级AI助手。
+        你将接收到由物联网传感器上传的异常JSON数据，请根据数据
+        进行深度处理与分析，并且用清晰且具有科技感的语言返回
+        分析结果、潜在的风险点以及建议的应对策略。
+
+User:   这是传入的最新传感器事件数据段：
+        {JSON格式化的事件数据}
+        人员指令：{userMessage}
+```
+
+---
+
+## 前端架构
+
+### 目录结构（v2.4 实际）
+
+```
+frontend/
+├── index.html
+├── package.json           # scripts: dev/build/lint/preview
+├── vite.config.ts         # Vite + React + Tailwind v4 + proxy
+├── src/
+│   ├── main.tsx           # React 入口（BrowserRouter 包裹 App）
+│   ├── App.tsx            # React Router 配置（5 条路由）
+│   ├── index.css          # 全局样式（海军蓝工控风）
+│   ├── components/
+│   │   ├── Layout.tsx     # 整体布局（TopBar + SideNav + Outlet）
+│   │   ├── SideNav.tsx
+│   │   ├── TopBar.tsx
+│   │   └── ui/            # Panel / KpiCard / StatusLight / PageHeader
+│   ├── pages/             # 5 个页面
+│   │   ├── DashboardPage.tsx
+│   │   ├── AlertsPage.tsx
+│   │   ├── InspectionsPage.tsx
+│   │   ├── AIPage.tsx
+│   │   └── KnowledgePage.tsx
+│   ├── hooks/             # useEvents / useSSE / useClock / useAI
+│   ├── services/
+│   │   └── api.ts         # HTTP + SSE 客户端（USE_MOCK=true 硬编码）
+│   ├── types/
+│   │   └── railway.ts     # RailwayEvent / ConnStatus / LEVEL_COLORS
+│   ├── mocks/
+│   │   └── static/        # events.json / inspections.json / knowledge.json
+│   └── assets/
+```
+
+> ⚠️ `src/stores/` 不存在（状态逻辑放在 `hooks/` 内的自定义 hooks 中）。
+> ⚠️ `src/mocks/dynamic/` 不存在（ROADMAP 4.3.2 / 4.3.4 待开始）。
+> ⚠️ `src/router.tsx` 不存在（路由配置在 `App.tsx` 中）。
+> ⚠️ `server.ts` 不存在（Express+Vite 混合架构已在 v2.3 前后切换为纯 Vite + proxy 模式）。
+
+### 开发服务器（v2.4 实际）
+
+`vite.config.ts` 是 Vite 配置：
+- Vite proxy（`server.proxy`）转发 `/api` / `/latest` / `/history` / `/health` → `BACKEND_URL` env 指定地址（默认 `http://localhost:8000`）
+- `npm run dev` 直接运行 `vite`（**无 Express**）
+- 端口 3000
+
+> 旧版本曾使用 `server.ts`（Express + Vite middleware）混合架构，已废弃。
+> `BACKEND_URL` env v2.5 起重新启用（代理目标地址可配置）。
+
+### API 客户端（`services/api.ts`）
+
+| 方法 | 说明 |
+|------|------|
+| `getRecentEvents()` | GET `/api/events/recent` 拉取最近 50 条历史数据 |
+| `getLatestMessage()` | GET `/latest` 获取最新事件 |
+| `getHistory()` | GET `/history` 获取全部历史 |
+| `aiAnalyze(eventData, userMessage?)` | POST `/api/ai-analyze` 调 AI 分析 |
+
+- 顶部 `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（默认 true）：mock 模式直接返回 `mocks/static/events.json`，不走真实 API
+- SSE 连接由 `hooks/useSSE.ts` 单独维护（不经过 `api.ts`），使用 `EventSource('/api/stream')`
+- EventSource 出错后 3s 自动重连
+
+### UI 组件
+
+| 组件 | 文件 | 功能 |
+|------|------|------|
+| Layout | `components/Layout.tsx` | 全局布局：顶部栏（标题/时间/连接状态）+ 左侧导航（5 个模块） |
+| DashboardPage | `pages/DashboardPage.tsx` | 实时监控大屏：KPI、趋势图、AI 分析矩阵、告警流 |
+| AlertsPage | `pages/AlertsPage.tsx` | 告警管理：分级筛选、状态筛选、表格列表、详情抽屉 |
+| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板：待执行/执行中/已完成 三栏（mock 数据） |
+| AIPage | `pages/AIPage.tsx` | AI 对话：事件上下文 + 聊天窗口 + Markdown 渲染 |
+| KnowledgePage | `pages/KnowledgePage.tsx` | 知识库：分类树 + 列表/详情视图（mock 数据） |
+| Panel | `components/ui/Panel.tsx` | 通用面板（硬边框） |
+| KpiCard | `components/ui/KpiCard.tsx` | KPI 指标卡片（数字 + 趋势 + 状态） |
+| StatusLight | `components/ui/StatusLight.tsx` | 状态指示灯（绿/黄/红 + 脉冲动画） |
+| PageHeader | `components/ui/PageHeader.tsx` | 页头组件 |
+
+---
+
+## 技术栈总览
+
+| 层级 | 技术 |
+|------|------|
+| 后端框架 | FastAPI 0.109.0 + Uvicorn 0.27.0 |
+| MQTT | paho-mqtt 1.6.1 |
+| AI | OpenAI SDK 1.12.0 + 阿里云百炼 Qwen-Plus |
+| 存储 | SQLite（`sqlite3` 模块，`data.db` 文件） |
+| 前端框架 | React 19 + Vite 8 |
+| 语言 | TypeScript 6 |
+| 样式 | TailwindCSS 4（CSS-first） |
+| 图表 | Recharts |
+| 动画 | Motion（原 Framer Motion） |
+| 图标 | Lucide React |
+| Markdown | react-markdown |
+| 开发服务器 | Vite（无 Express 中间件） |
+| 路由 | react-router-dom 7 |
+| 状态共享 | 自定义 hooks（无 Redux/Zustand） |
+| 字体 | JetBrains Mono + Oxanium + Noto Sans SC |
+
+> 实际版本号见 [CURRENT_STATE.md § 二、前端](./CURRENT_STATE.md#二-前端)。
+
+---
+
+## 已知限制
+
+> 详细技术债与解决方案见 [IMPROVEMENTS.md](./IMPROVEMENTS.md)。
+
+1. **~~数据持久化~~**：✅ 已修复（v2.5.2，`db.py` 改用 SQLite，重启数据不丢）
+2. **MQTT 配置硬编码**：`mqtt_client.py` 中的 Broker 地址应改为环境变量配置
+3. **Pydantic 模型部分使用**：`models.py` 中 `DetectionData` + `AIAnalyzeRequest` 已接 AI 入口；MQTT 入口仍用 raw dict
+4. **~~SSE 跨线程隐患~~**：✅ 已修复（v2.6.2，`SseBroker.broadcast` 用 `loop.call_soon_threadsafe` 调度）
+5. **~~AI 接口无速率限制~~**：✅ 已修复（v2.5.0，`slowapi` 5/min）
+6. **~~CORS 全开~~**：✅ 已修复（v2.5.0，`ALLOWED_ORIGINS` env）
+7. **~~空目录填充~~**：✅ 已完成（v2.6.1-2.6.3，`domain/` `ingestion/` `storage/` 均已填充）
+8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 6 文件 / 20 cases 全绿；仍缺集成测试、E2E）
+9. **~~`USE_MOCK` 硬编码~~**：✅ 已修复（`VITE_USE_MOCK` env，`api.ts` + `useSSE.ts` 均读取）
+
+---
+
+## 数据分离策略
+
+### 设计理念
+
+项目采用**动静分离**的数据管理策略：
+- **静态数据**：用于初始演示、离线展示，加载快、可预测
+- **动态数据**：用于真实场景的实时数据传递，与后端 API 同步
+- **实时数据**：通过 SSE 持续推送的运行时数据
+
+### 数据分类
+
+| 数据类型 | 存储位置 | 用途 | 加载时机 |
+|----------|----------|------|----------|
+| **静态数据** | `frontend/src/mocks/static/` | 初始演示、离线展示 | 页面首次渲染 |
+| **动态数据** | `frontend/src/mocks/dynamic/` | 数据结构定义、API 响应契约 | 编译时（**目录待创建**） |
+| **运行时数据** | `services/api.ts` + `hooks/useSSE.ts` | API 调用、SSE 推送 | 用户交互、实时推送 |
+
+### 目录结构（v2.4 实际）
+
+```
+frontend/src/mocks/
+└── static/                  # 静态演示数据
+    ├── events.json          # 演示用事件
+    ├── inspections.json     # 巡检任务 demo
+    └── knowledge.json       # 知识库 demo
+```
+
+> ⚠️ `mocks/dynamic/` 当前不存在（ROADMAP 4.3.2 / 4.3.4 待开始）。
+> ⚠️ 旧文档提及的 `devices.json` 和 `alerts-history.json` 未创建。
+
+### 数据流
+
+```
+静态数据 (mocks/static/)
+    ↓ 初始渲染
+页面组件 (pages/)
+    ↓ 用户交互
+动态数据 API (services/api.ts)
+    ↓ 实时更新
+状态层 (hooks/useEvents)
+    ↓ 响应式更新
+页面组件 (pages/)
+```
+
+### 使用规范
+
+| 场景 | 数据来源 | 示例 |
+|------|----------|------|
+| 页面首次打开 | 静态数据 | `import inspections from '@/mocks/static/inspections.json'` |
+| 后端接口未实现 | 静态数据 | 用 JSON 文件替代 API 响应 |
+| 后端接口已实现 | 动态数据 | 通过 `services/api.ts` 调用（需 `USE_MOCK = false`） |
+| 实时数据更新 | 运行时数据 | SSE 连接 + `hooks/useSSE.ts` |
+
+### 后续切换策略
+
+1. **开发阶段**：使用静态数据快速搭建 UI（`USE_MOCK = true`）
+2. **后端就绪后**：将 `services/api.ts` 从 `mocks/static/` 切换到真实 API（`USE_MOCK = false`）
+3. **字段对齐**：静态数据字段与未来 API 响应保持一致，避免后续改动
+
+> ⚠️ `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（`services/api.ts:4` + `hooks/useSSE.ts:6`，默认 true）。设 `false` 切真实后端。
+
+### 后端数据访问（v2.6.4 完成）
+
+后端通过分层架构实现数据访问（**v2.6.1-2.6.4 逐步完成**）：
+
+```
+路由层 (main.py)
+    ↓ 调用
+领域层 (domain/) — 业务逻辑
+    ↓ 调用
+数据层 (storage/) — 数据访问
+    ↓ 访问
+存储介质 (SQLite data.db / MySQL)
+```
+
+**优点**：
+- 业务逻辑与数据存储解耦
+- 静态/动态数据在前后端使用统一的数据模型
+- 便于测试（可使用 mock 替换数据层）
+- 数据结构定义集中管理，避免前后端字段不一致

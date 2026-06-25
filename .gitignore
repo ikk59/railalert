@@ -1,0 +1,32 @@
+# Backend secrets
+backend/.env
+
+# Backend database
+*.db
+
+# Backend cache
+backend/__pycache__/
+backend/*.pyc
+
+# Backend test logs
+backend/*.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Archive (optional, but keeps it clean)
+archive/
+
+__pycache__/
+**/skills/
+rail_ai_architecture_review*.md

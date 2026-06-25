@@ -1,0 +1,260 @@
+@import "tailwindcss";
+
+/* =============================================================
+   铁路轨道智能监测系统 — SCADA 工业控制风格设计令牌
+   ============================================================= */
+
+@theme {
+  /* 字体族 */
+  --font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --font-display: "Oxanium", "Noto Sans SC", sans-serif;
+  --font-sans: "Noto Sans SC", system-ui, sans-serif;
+
+  /* 配色 — 背景 / 面板 / 边框 */
+  --color-bg-base: #0f1b30;
+  --color-bg-0: #152238;
+  --color-bg-1: #1c2d4a;
+  --color-panel-0: #1f3658;
+  --color-panel-1: #243b5e;
+  --color-panel-2: #2a4068;
+  --color-border-line: #2e4470;
+  --color-border-hard: #3a5585;
+  --color-border-soft: #4a6590;
+
+  /* 配色 — 强调色 */
+  --color-cyan: #06b6d4;
+  --color-cyan-soft: rgba(6, 182, 212, 0.14);
+  --color-emerald: #10b981;
+  --color-amber: #f59e0b;
+  --color-red: #ef4444;
+  --color-orange: #f97316;
+  --color-yellow: #fbbf24;
+
+  /* 配色 — 文字 */
+  --color-text-hi: #e5e7eb;
+  --color-text-mid: #9ca3af;
+  --color-text-lo: #64748b;
+
+  /* 组件半径 */
+  --radius-hard: 0px;
+  --radius-soft: 4px;
+
+  /* 动画 */
+  --ease-industrial: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* =============================================================
+   全局基础样式
+   ============================================================= */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: var(--color-bg-0);
+  color: var(--color-text-hi);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  background-image:
+    linear-gradient(rgba(58, 85, 133, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(58, 85, 133, 0.08) 1px, transparent 1px);
+  background-size: 72px 72px;
+}
+
+/* 滚动条 — 工控风 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-bg-1);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-hard);
+  border: 2px solid var(--color-bg-1);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-cyan);
+}
+
+/* 选中文字 */
+::selection {
+  background: var(--color-cyan-soft);
+  color: var(--color-text-hi);
+}
+
+/* =============================================================
+   动画工具类
+   ============================================================= */
+
+@keyframes pulse-light {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes blink-row {
+  0%, 100% { background-color: rgba(6, 182, 212, 0.10); }
+  50% { background-color: rgba(6, 182, 212, 0.02); }
+}
+
+@keyframes scanline {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100vh); }
+}
+
+@keyframes count-flicker {
+  0%, 92%, 100% { opacity: 1; }
+  93%, 96% { opacity: 0.7; }
+  94% { opacity: 1; }
+}
+
+.anim-pulse {
+  animation: pulse-light 2s var(--ease-industrial) infinite;
+}
+.anim-blink-row {
+  animation: blink-row 1.8s var(--ease-industrial) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-pulse,
+  .anim-blink-row {
+    animation: none;
+  }
+}
+
+/* =============================================================
+   Markdown 内容样式 — 海军蓝主题
+   ============================================================= */
+
+.prose-content {
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.prose-content h1,
+.prose-content h2,
+.prose-content h3,
+.prose-content h4 {
+  color: #e5e7eb;
+  font-weight: 600;
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.prose-content h1 { font-size: 1.25em; }
+.prose-content h2 { font-size: 1.125em; }
+.prose-content h3 { font-size: 1em; }
+
+.prose-content p {
+  margin: 0.5em 0;
+}
+
+.prose-content ul,
+.prose-content ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.prose-content li {
+  margin: 0.25em 0;
+}
+
+.prose-content ul li::marker {
+  color: #06b6d4;
+}
+
+.prose-content ol li::marker {
+  color: #06b6d4;
+  font-weight: 600;
+}
+
+.prose-content code {
+  background: #152238;
+  border: 1px solid #2e4470;
+  padding: 0.1em 0.3em;
+  font-size: 0.9em;
+  color: #06b6d4;
+  border-radius: 2px;
+}
+
+.prose-content pre {
+  background: #152238;
+  border: 1px solid #2e4470;
+  padding: 0.75em;
+  margin: 0.75em 0;
+  overflow-x: auto;
+  border-radius: 4px;
+}
+
+.prose-content pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #9ca3af;
+}
+
+.prose-content blockquote {
+  border-left: 3px solid #06b6d4;
+  padding-left: 1em;
+  margin: 0.75em 0;
+  color: #9ca3af;
+  font-style: italic;
+}
+
+.prose-content a {
+  color: #06b6d4;
+  text-decoration: underline;
+}
+
+.prose-content a:hover {
+  color: #22d3ee;
+}
+
+.prose-content strong {
+  color: #e5e7eb;
+  font-weight: 600;
+}
+
+.prose-content em {
+  color: #9ca3af;
+}
+
+.prose-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75em 0;
+  font-size: 0.9em;
+}
+
+.prose-content th,
+.prose-content td {
+  border: 1px solid #2e4470;
+  padding: 0.5em 0.75em;
+  text-align: left;
+}
+
+.prose-content th {
+  background: #1a2f50;
+  color: #06b6d4;
+  font-weight: 600;
+}
+
+.prose-content td {
+  color: #9ca3af;
+}
+
+.prose-content hr {
+  border: none;
+  border-top: 1px solid #2e4470;
+  margin: 1em 0;
+}

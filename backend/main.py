@@ -1,0 +1,245 @@
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse, JSONResponse
+from contextlib import asynccontextmanager
+import json
+import asyncio
+import logging
+import traceback
+import time
+import uuid
+from contextvars import ContextVar
+from openai import AsyncOpenAI
+from dotenv import load_dotenv
+import os
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+
+from mqtt_client import MQTTSubscriber
+from storage.repository import detection_repo
+from ingestion.sse_handler import sse_broker
+from domain import ai as domain_ai
+from domain.metrics import metrics
+from domain.detection import detection_service
+from domain.ai import AIAnalyzer
+from models import AIAnalyzeRequest
+
+load_dotenv()
+
+
+class _RequestIdFilter(logging.Filter):
+    def filter(self, record):
+        record.request_id = _request_id_var.get()
+        return True
+
+
+_request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
+
+
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s [%(levelname)s] [%(request_id)s] %(name)s: %(message)s",
+)
+for _h in logging.getLogger().handlers:
+    _h.addFilter(_RequestIdFilter())
+logger = logging.getLogger(__name__)
+
+START_TIME = time.monotonic()
+
+
+def on_mqtt_message(client, userdata, msg):
+    try:
+        data = json.loads(msg.payload.decode())
+        logger.info("收到MQTT数据 alarm_id=%s", data.get("alarm_id", "unknown"))
+
+        data = detection_service.process_incoming(data)
+        detection_repo.save(data)
+        metrics["mqtt_msgs_total"] += 1
+
+        sse_broker.broadcast(data)
+
+        logger.info("SSE推送 已向 %d 个客户端发送数据", sse_broker.subscriber_count)
+    except Exception as e:
+        logger.error("处理MQTT消息异常: %s", str(e))
+
+
+async def event_generator(request: Request):
+    queue = sse_broker.register()
+    metrics["sse_connections_total"] += 1
+    start = time.monotonic()
+    client_ip = request.client.host if request.client else "-"
+    try:
+        all_data = detection_repo.get_all()
+        for item in all_data[-10:]:
+            yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+            await asyncio.sleep(0.1)
+
+        while True:
+            try:
+                data = await asyncio.wait_for(queue.get(), timeout=30)
+                yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+            except asyncio.TimeoutError:
+                yield ": keepalive\n\n"
+    finally:
+        sse_broker.unregister(queue)
+        duration_ms = (time.monotonic() - start) * 1000
+        logger.info(
+            "访问日志 method=GET path=/api/stream status=200 duration_ms=%.1f client=%s",
+            duration_ms, client_ip,
+        )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("铁路轨道异常检测系统启动")
+    sse_broker.bind(asyncio.get_running_loop())
+    openai_client = AsyncOpenAI(
+        api_key=os.getenv("DASHSCOPE_API_KEY", "sk-placeholder"),
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+    )
+    domain_ai.ai_analyzer = AIAnalyzer(openai_client, "qwen-plus")
+    subscriber = MQTTSubscriber(on_message_callback=on_mqtt_message)
+    subscriber.start()
+    yield
+    subscriber.stop()
+    logger.info("铁路轨道异常检测系统关闭")
+
+
+app = FastAPI(
+    title="铁路轨道异常检测系统",
+    description="基于MQTT的铁路轨道异常检测数据流 + AI分析 + 实时可视化预警系统",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+_allowed_origins_raw = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
+_allowed_origins = [o.strip() for o in _allowed_origins_raw.split(",") if o.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+logger.info("CORS 允许来源: %s", _allowed_origins)
+
+limiter = Limiter(key_func=get_remote_address)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.middleware("http")
+async def access_log_middleware(request: Request, call_next):
+    if request.url.path == "/api/stream":
+        return await call_next(request)
+    start = time.monotonic()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        duration_ms = (time.monotonic() - start) * 1000
+        client_ip = request.client.host if request.client else "-"
+        logger.info(
+            "访问日志 method=%s path=%s status=%d duration_ms=%.1f client=%s",
+            request.method, request.url.path, status_code, duration_ms, client_ip,
+        )
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+    token = _request_id_var.set(rid)
+    request.state.request_id = rid
+    try:
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = rid
+        return response
+    finally:
+        _request_id_var.reset(token)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    rid = getattr(request.state, "request_id", "-")
+    logger.error(
+        "未捕获异常 request_id=%s path=%s err=%s",
+        rid, request.url.path, exc, exc_info=True,
+    )
+    response = JSONResponse(
+        status_code=500,
+        content={"error": "服务内部错误，请稍后重试", "request_id": rid},
+    )
+    response.headers["X-Request-ID"] = rid
+    return response
+
+
+@app.get("/")
+def root():
+    return {"message": "铁路轨道异常检测系统 API", "status": "running"}
+
+
+@app.get("/api/events/recent")
+def get_recent_events():
+    all_data = detection_repo.get_all()
+    return all_data[-50:] if all_data else []
+
+
+@app.get("/api/stream")
+async def stream_events(request: Request):
+    return StreamingResponse(
+        event_generator(request),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        }
+    )
+
+
+@app.post("/api/ai-analyze")
+@limiter.limit("5/minute")
+async def ai_analyze(request: Request, payload: AIAnalyzeRequest):
+    try:
+        metrics["ai_calls_total"] += 1
+        logger.info("AI分析 收到请求")
+        result = await domain_ai.ai_analyzer.analyze(
+            payload.eventData.model_dump(),
+            payload.userMessage,
+        )
+        return {"result": result}
+    except Exception as e:
+        metrics["ai_errors_total"] += 1
+        error_detail = traceback.format_exc()
+        logger.error("AI分析 错误: %s", str(e))
+        logger.error("AI分析 详细堆栈:\n%s", error_detail)
+        return JSONResponse(
+            status_code=500,
+            content={"error": "AI分析服务暂时不可用，请稍后重试"}
+        )
+
+
+@app.get("/latest")
+def get_latest():
+    return detection_repo.get_latest()
+
+
+@app.get("/history")
+def get_history():
+    return detection_repo.get_all()
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "healthy",
+        "version": app.version,
+        "uptime_seconds": round(time.monotonic() - START_TIME, 2),
+        "data_count": detection_repo.count(),
+        "sse_clients": sse_broker.subscriber_count,
+        "counters": metrics.snapshot(),
+    }
