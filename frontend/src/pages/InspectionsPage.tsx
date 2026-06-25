@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import KpiCard from "@/components/ui/KpiCard";
 import StatusLight from "@/components/ui/StatusLight";
-import mockInspections from "@/mocks/static/inspections.json";
+import { getInspections } from "@/services/api";
+import type { Inspection } from "@/types/railway";
 
 const PRIORITY_COLORS: Record<string, string> = {
   "高": "#ef4444",
@@ -17,27 +18,33 @@ const STATUS_GROUPS = [
   { key: "已完成", title: "已完成", code: "DONE", tone: "emerald" as const },
 ];
 
-interface Inspection {
-  id: string;
-  title: string;
-  rail_section: string;
-  area: string;
-  planned_start: string;
-  planned_end: string;
-  actual_start: string | null;
-  actual_end: string | null;
-  assignee_type: string;
-  assignee_name: string;
-  status: string;
-  priority: string;
-  progress: number;
-  result: { issues_found: number; description: string; images_count: number } | null;
-  created_at: string;
-}
-
 export default function InspectionsPage() {
-  const tasks = mockInspections as Inspection[];
+  const [tasks, setTasks] = useState<Inspection[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getInspections()
+      .then((data) => {
+        if (!cancelled) {
+          setTasks(data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const kpis = useMemo(() => {
     const total = tasks.length;
@@ -57,8 +64,22 @@ export default function InspectionsPage() {
       <PageHeader
         code="03 · INSPECTIONS"
         title="巡检任务管理"
-        count={`${kpis.total} TASKS · MOCK DATA`}
+        count={
+          isLoading
+            ? "LOADING..."
+            : error
+              ? `ERROR · ${error}`
+              : `${kpis.total} TASKS`
+        }
       />
+
+      {isLoading && (
+        <div className="text-[11px] font-mono text-[#64748b] py-4">[ 加载巡检任务... ]</div>
+      )}
+
+      {error && !isLoading && (
+        <div className="text-[11px] font-mono text-[#ef4444] py-4">[ 加载失败: {error} ]</div>
+      )}
 
       <div className="grid grid-cols-4 gap-3 mb-3">
         <KpiCard code="TOTAL" label="总任务数" value={kpis.total.toString()} unit="项" tone="cyan" />

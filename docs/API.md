@@ -157,6 +157,65 @@ eventSource.onmessage = (event) => {
 
 ---
 
+### GET `/api/inspections`
+
+获取全部巡检任务列表（v2.6.5 实现）。
+
+**响应示例**：
+```json
+[
+  {
+    "id": "INSP-001",
+    "title": "下行线 K050-K060 常规巡检",
+    "rail_section": "下行线",
+    "area": "K050+000 ~ K060+000",
+    "planned_start": "2026-06-22 06:00",
+    "planned_end": "2026-06-22 10:00",
+    "actual_start": "2026-06-22 06:05",
+    "actual_end": "2026-06-22 09:48",
+    "assignee_type": "人工",
+    "assignee_name": "李工",
+    "status": "已完成",
+    "priority": "中",
+    "progress": 100,
+    "result": {
+      "issues_found": 1,
+      "description": "K055+200 处发现小型塑料垃圾，已清理。",
+      "images_count": 4
+    },
+    "created_at": "2026-06-21 16:00"
+  }
+]
+```
+
+**说明**：
+- 数据来自 SQLite `inspections` 表
+- 后端启动时若表为空，自动从 `frontend/src/mocks/static/inspections.json` 导入种子数据
+- 前端通过 `VITE_USE_MOCK=false` 切换为真实 API
+
+---
+
+### GET `/api/knowledge`
+
+获取知识库全部分类数据（v2.6.5 实现）。
+
+**响应示例**：
+```json
+{
+  "devices": [...],
+  "repairs": [...],
+  "regulations": [...],
+  "cases": [...]
+}
+```
+
+**说明**：
+- 数据来自 SQLite `knowledge_items` 表，按 `category` 列分组返回
+- 后端启动时若表为空，自动从 `frontend/src/mocks/static/knowledge.json` 导入种子数据
+- 每个条目的业务分类标签保留在 `category` 字段中（如"轨道设备"），存储桶 key 为 JSON 顶层 key（如 `devices`）
+
+---
+
 ### POST `/api/ai-analyze`
 
 AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
@@ -216,23 +275,24 @@ Request:  { "status": "confirmed" | "resolved" }
 Response: { "success": true }
 ```
 
-### 巡检任务
+### 巡检任务（只读已实现，写操作待后续刀）
 
 ```
-GET    /api/inspections       — 获取任务列表
-POST   /api/inspections       — 创建任务
-GET    /api/inspections/:id   — 获取任务详情
-PUT    /api/inspections/:id   — 更新任务
-DELETE /api/inspections/:id   — 删除任务
+GET    /api/inspections       ✅ 已实现（v2.6.5）
+POST   /api/inspections       — 创建任务（待实现）
+GET    /api/inspections/:id   — 获取任务详情（待实现）
+PUT    /api/inspections/:id   — 更新任务（待实现）
+DELETE /api/inspections/:id   — 删除任务（待实现）
 ```
 
-### 知识库
+### 知识库（只读已实现，按分类独立端点待后续刀）
 
 ```
-GET /api/knowledge/devices      — 设备档案列表
-GET /api/knowledge/repairs      — 维修记录列表
-GET /api/knowledge/regulations  — 规程文档列表
-GET /api/knowledge/cases        — 历史案例列表
+GET /api/knowledge            ✅ 已实现（v2.6.5），返回全部 4 类
+GET /api/knowledge/devices      — 待实现
+GET /api/knowledge/repairs      — 待实现
+GET /api/knowledge/regulations  — 待实现
+GET /api/knowledge/cases        — 待实现
 ```
 
 ### Mock 数据结构（前端先行）
@@ -280,11 +340,11 @@ GET /api/knowledge/cases        — 历史案例列表
 - `api-responses.ts` — API 响应契约（**目录待创建**）
 
 **切换策略**：
-1. **开发阶段**：使用静态数据快速搭建 UI（`USE_MOCK = true`，硬编码在 `src/services/api.ts:4`）
-2. **后端就绪后**：将 `services/api.ts` 从 `mocks/static/` 切换到真实 API（修改 `USE_MOCK = false`）
+1. **开发阶段**：使用静态数据快速搭建 UI（`VITE_USE_MOCK` 默认 `true`）
+2. **后端就绪后**：设 `VITE_USE_MOCK=false`，`services/api.ts` 切换到真实 API
 3. **字段对齐**：静态数据字段与 API 响应保持一致
 
-> ⚠️ `USE_MOCK` 当前为硬编码布尔值，**不通过环境变量控制**。旧文档提及的 `VITE_USE_MOCK=true` 未实现。
+> ✅ `VITE_USE_MOCK` 已统一通过环境变量控制（`src/services/api.ts:4`，v2.6.5 完成）。
 
 ---
 

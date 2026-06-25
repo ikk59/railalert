@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, ConfigDict
 
 
 class DetectionData(BaseModel):
@@ -26,3 +28,44 @@ class DetectionData(BaseModel):
 class AIAnalyzeRequest(BaseModel):
     eventData: DetectionData
     userMessage: str = "请帮我评估当前的告警详情，并预测后续可能发生的影响，给出排障建议。"
+
+
+class InspectionResult(BaseModel):
+    issues_found: int
+    description: str
+    images_count: int
+
+
+class Inspection(BaseModel):
+    id: str
+    title: str
+    rail_section: str
+    area: str
+    planned_start: str
+    planned_end: str
+    actual_start: Optional[str] = None
+    actual_end: Optional[str] = None
+    assignee_type: str
+    assignee_name: str
+    status: str
+    priority: str
+    progress: int
+    result: Optional[InspectionResult] = None
+    created_at: str
+
+
+class KnowledgeItem(BaseModel):
+    id: str
+    title: str
+    category: str
+    tags: List[str]
+    description: str
+    status: str
+    model_config = ConfigDict(extra="allow")
+
+
+class KnowledgeCollection(BaseModel):
+    devices: List[KnowledgeItem]
+    repairs: List[KnowledgeItem]
+    regulations: List[KnowledgeItem]
+    cases: List[KnowledgeItem]

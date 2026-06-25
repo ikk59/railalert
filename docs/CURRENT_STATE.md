@@ -1,9 +1,9 @@
-# 代码实际状态快照（v2.6.4）
+# 代码实际状态快照（v2.6.5）
 
-> 本文档是 v2.6.4 main.py 全面瘦身 + 后端分层重构 4/4 完成后的事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
+> 本文档是 v2.6.5 前端真实接入·标准版完成后的事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-06-25
-> 适用版本：v2.6.4（v2.6.3 → v2.6.4，后端分层重构第四刀：main.py 全面瘦身 — 删 `latest_result` 死代码 + 迁 `client` 到 lifespan + 删未用 import）
+> 适用版本：v2.6.5（v2.6.4 → v2.6.5，前端真实接入刀：巡检 / 知识库后端接口 + 启动自动 seed + 前端 mock/real 切换）
 
 ---
 
@@ -13,19 +13,19 @@
 
 ```
 backend/
-├── main.py              # FastAPI 入口、路由、SSE、AI 分析（已抽到 domain.ai）、可观测中间件（请求 ID / 访问日志 / 全局异常）、/health 增强；改用 detection_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.4 删 latest_result 死代码 + 迁 client 到 lifespan（252 → 245 行）
+├── main.py              # FastAPI 入口、路由、SSE、AI 分析（已抽到 domain.ai）、可观测中间件（请求 ID / 访问日志 / 全局异常）、/health 增强；改用 detection_repo + inspection_repo + knowledge_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.5 新增 /api/inspections 与 /api/knowledge，lifespan 内调用 db.seed_initial_data()
 ├── mqtt_client.py       # MQTTSubscriber 类，硬编码 Broker IP
-├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 物理位置保留，由 `storage.repository` 包装
-├── models.py            # Pydantic 模型（DetectionData/AIAnalyzeRequest）— AI 入口已接
+├── db.py                # SQLite 持久化存储（sqlite3，data.db）— detections / inspections / knowledge_items 三张表；启动自动 seed（表空时从 frontend mocks 导入）
+├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection）
 ├── requirements.txt     # 生产依赖
 ├── requirements-dev.txt # 开发依赖（pytest，仅测试用）
-├── tests/               # pytest 单元测试套件（v2.5.3 新增，6 文件 / 20 cases）
+├── tests/               # pytest 单元测试套件（v2.5.3 新增，6 文件 / 22 cases）
 │   ├── __init__.py
 │   ├── conftest.py      # 4 个 fixture：tmp_db_path / main_module / db_module / client；main_module 重置范围 9 模块（v2.6.5 删 domain.alarm）
 │   ├── test_db.py       # 4 cases
 │   ├── test_health.py   # 3 cases
 │   ├── test_middleware.py # 5 cases
-│   ├── test_api.py      # 4 cases
+│   ├── test_api.py      # 6 cases（v2.6.5 新增 inspections / knowledge 只读接口测试）
 │   └── test_ai.py       # 4 cases — patch 目标 `main_module.domain_ai.ai_analyzer._client`（v2.6.3 起；v2.6.4 起 test_middleware.py 1 case 也改用此路径）
 ├── .env                 # 环境变量（DASHSCOPE_API_KEY）
 ├── domain/              # v2.6.3 填充
@@ -37,8 +37,10 @@ backend/
 │   ├── __init__.py      # 导出 sse_broker
 │   └── sse_handler.py   # SseBroker(register/unregister/broadcast/bind/subscriber_count) + 单例 sse_broker
 └── storage/             # v2.6.1 填充
-    ├── __init__.py      # 导出 detection_repo
-    └── repository.py    # DetectionRepository(save/get_all/get_latest/count)
+    ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo
+    ├── repository.py    # DetectionRepository(save/get_all/get_latest/count)
+    ├── inspection_repository.py  # InspectionRepository(save/get_all)
+    └── knowledge_repository.py   # KnowledgeRepository(save/get_all/get_by_category)
 ```
 
 > ⚠️ `ai_service.py` 已删除（v2.3 完成的死代码清理）。
@@ -74,7 +76,7 @@ python-dotenv==1.0.1
 | AI 接口限流 | `5/minute`（每 IP） | `main.py:205` `@limiter.limit` | 硬编码（slowapi 装饰器） |
 | 启动时间戳 | `time.monotonic()` | `main.py:48` `START_TIME` | 进程内常量，供 `/health` 计算 uptime |
 
-> 前端对应 env：`VITE_USE_MOCK`（`src/services/api.ts:4`，默认 true）、`BACKEND_URL`（`vite.config.ts`，默认 `http://localhost:8000`）。
+> 前端对应 env：`VITE_USE_MOCK`（`src/services/api.ts:4`，默认 true；v2.6.5 起 `InspectionsPage` / `KnowledgePage` 已接真实 API，设 `false` 即走后端）、`BACKEND_URL`（`vite.config.ts`，默认 `http://localhost:8000`）。
 
 ### 1.4 启动命令
 
@@ -111,7 +113,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 | 无全局异常兜底 | — | ✅ 已修复 2026-06-24 v2.5.1（`unhandled_exception_handler` 返回 500 JSON + request_id） |
 | 无运行计数器 | — | ✅ 已修复 2026-06-24 v2.5.1（4 项：mqtt_msgs / ai_calls / ai_errors / sse_connections） |
 | `/health` 不反映 MQTT 状态 | — | ⏭️ 留 v2.6+（设备不便测试，7.2 同步跳过） |
-| 无后端单元测试 | — | ✅ 已修复 2026-06-24 v2.5.3（pytest 套件 6 文件 / 20 cases 全绿） |
+| 无后端单元测试 | — | ✅ 已修复 2026-06-24 v2.5.3（pytest 套件 6 文件 / 22 cases 全绿，v2.6.5） |
 
 ### 1.6 后端分层架构完成状态
 
@@ -121,7 +123,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 |----|------|---------------|------|
 | **路由层** | `backend/main.py` | 11 个 FastAPI 路由 + 4 个中间件 + lifespan | ✅ 4.5.4 完成（v2.6.4：删 `latest_result` 死代码 + 迁 `client` 到 lifespan） |
 | **领域层** | `backend/domain/` | `metrics` / `detection_service` / `ai_analyzer` | ✅ 4.5.1 完成（v2.6.2 metrics + v2.6.3 detection/ai） |
-| **数据层** | `backend/storage/` | `detection_repo: DetectionRepository` | ✅ 4.5.2 完成（v2.6.1） |
+| **数据层** | `backend/storage/` | `detection_repo` / `inspection_repo` / `knowledge_repo` | ✅ 4.5.2 完成（v2.6.1 detection；v2.6.5 inspections/knowledge） |
 | **接入层** | `backend/ingestion/` | `sse_broker: SseBroker` | ✅ 4.5.3 完成（v2.6.2） |
 
 > 📖 详细架构图与职责划分：[ARCHITECTURE.md §后端分层架构](./ARCHITECTURE.md#后端分层架构)
@@ -251,7 +253,7 @@ server: {
 
 > ⚠️ `mocks/dynamic/` 目录不存在（ROADMAP 4.3.2 / 4.3.4 待开始）。
 > ⚠️ `devices.json` 和 `alerts-history.json` 旧文档提及但实际未创建。
-> ⚠️ `services/api.ts` 顶部 `USE_MOCK = true` 硬编码为 true，所有数据源走 mock。
+> ✅ `services/api.ts` 顶部 `USE_MOCK` 读取 `import.meta.env.VITE_USE_MOCK`（默认 true）。`InspectionsPage` / `KnowledgePage` v2.6.5 起已接真实 API，设 `VITE_USE_MOCK=false` 即走后端。
 
 ### 2.7 视觉风格
 
@@ -289,6 +291,8 @@ server: {
 | POST | `/api/ai-analyze` | AI 分析（Qwen-Plus） | `main.py:125-163` |
 | GET | `/latest` | 最新一条事件（无数据返 `null`） | `main.py:166-168` |
 | GET | `/history` | 全部历史 | `main.py:171-173` |
+| GET | `/api/inspections` | 全部巡检任务（v2.6.5） | `main.py:176-178` |
+| GET | `/api/knowledge` | 知识库 4 类数据（v2.6.5） | `main.py:181-183` |
 
 > CORS：`allow_origins` 来自 `ALLOWED_ORIGINS` env，默认 `http://localhost:3000`（`main.py:88-89`）。
 >

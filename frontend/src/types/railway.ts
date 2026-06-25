@@ -43,3 +43,41 @@ export interface NavItem {
   label: string;
   code: string;
 }
+
+// 巡检任务
+export interface Inspection {
+  id: string;
+  title: string;
+  rail_section: string;
+  area: string;
+  planned_start: string;
+  planned_end: string;
+  actual_start: string | null;
+  actual_end: string | null;
+  assignee_type: string;
+  assignee_name: string;
+  status: string;
+  priority: string;
+  progress: number;
+  result: { issues_found: number; description: string; images_count: number } | null;
+  created_at: string;
+}
+
+// 知识库条目（各 category 字段不同，使用索引签名容纳扩展字段）
+export interface KnowledgeItem {
+  id: string;
+  title: string;
+  category: string;
+  tags: string[];
+  description: string;
+  status: string;
+  [key: string]: string | string[] | number | null | undefined;
+}
+
+// 知识库集合
+export interface KnowledgeCollection {
+  devices: KnowledgeItem[];
+  repairs: KnowledgeItem[];
+  regulations: KnowledgeItem[];
+  cases: KnowledgeItem[];
+}

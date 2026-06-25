@@ -6,5 +6,14 @@ or add caching later by replacing this module's implementation only.
 """
 
 from .repository import detection_repo, DetectionRepository
+from .inspection_repository import inspection_repo, InspectionRepository
+from .knowledge_repository import knowledge_repo, KnowledgeRepository
 
-__all__ = ["detection_repo", "DetectionRepository"]
+__all__ = [
+    "detection_repo",
+    "DetectionRepository",
+    "inspection_repo",
+    "InspectionRepository",
+    "knowledge_repo",
+    "KnowledgeRepository",
+]

@@ -1,6 +1,6 @@
-# AGENTS.md — rail_ai（v2.6.4 文档快照）
+# AGENTS.md — rail_ai（v2.6.5 文档快照）
 
-> 文档快照：v2.6.4（v2.6.3 patch，后端分层重构第四刀：main.py 全面瘦身 — 删 `latest_result` 死代码 + 迁 `client` 到 lifespan + 删未用 import，2026-06-25）
+> 文档快照：v2.6.5（v2.6.4 → v2.6.5，前端真实接入刀：巡检 / 知识库后端接口 + 启动自动 seed + 前端 mock/real 切换，2026-06-25）
 >
 > 本文件供 AI 编码助手快速了解项目结构。**所有"代码实际状态"的细节请引用 [docs/CURRENT_STATE.md](./docs/CURRENT_STATE.md)**。
 
@@ -37,8 +37,8 @@
 - **AI provider**: DashScope (阿里云百炼) Qwen-Plus, key from `.env` → `DASHSCOPE_API_KEY`. Uses OpenAI SDK compatible mode (`openai.AsyncOpenAI`).
 - **SSE endpoint**: `GET /api/stream` — pushes new MQTT events to all connected clients, 30s keepalive
 - **CORS**: `ALLOWED_ORIGINS` env, default `http://localhost:3000` (v2.5.0 收紧)
-- **Tests**: `backend/tests/` 6 文件 / 20 cases pytest 套件（v2.5.3）。命令：`cd backend && python -m pytest tests/ -v`
-- **`models.py` Pydantic models** — `DetectionData` + `AIAnalyzeRequest` used by AI entry (`/api/ai-analyze`); MQTT entry still uses raw dicts.
+- **Tests**: `backend/tests/` 6 文件 / 22 cases pytest 套件（v2.5.3 / v2.6.5）。命令：`cd backend && python -m pytest tests/ -v`
+- **`models.py` Pydantic models** — `DetectionData` + `AIAnalyzeRequest` + `Inspection` + `KnowledgeItem` + `KnowledgeCollection`; AI entry uses `DetectionData`; new `/api/inspections` and `/api/knowledge` use the new models.
 - **`ai_service.py` has been deleted** (v2.3 dead code cleanup). AI logic lives in `domain/ai.py` (`AIAnalyzer.analyze`); `main.py` lifespan constructs the `AsyncOpenAI` client and injects it.
 - **Layered architecture complete** (`domain/` `ingestion/` `storage/` all filled v2.6.1-2.6.4). `domain/alarm.py` removed v2.6.5 (dead code, 0 consumers).
 
@@ -77,7 +77,7 @@ python-dotenv==1.0.1
 - **No `start` / `clean` scripts** (removed in v2.3)
 - **Routing**: defined in `src/App.tsx` (NOT `src/router.tsx`)
 - **State management**: custom hooks in `src/hooks/` (`useEvents`, `useSSE`, `useClock`, `useAI`). No `src/stores/` directory.
-- **Data layer**: `src/services/api.ts` — single HTTP/SSE client with `USE_MOCK` env switch (default true)
+- **Data layer**: `src/services/api.ts` — single HTTP/SSE client with `VITE_USE_MOCK` env switch (default true); `getInspections()` / `getKnowledge()` now fetch from real backend when mock is off
 - **TypeScript types**: `src/types/railway.ts` (NOT `src/types.ts`)
 - **UI components**: `src/components/ui/` (`Panel`, `KpiCard`, `StatusLight`, `PageHeader`) + `src/components/Layout.tsx`, `SideNav.tsx`, `TopBar.tsx`
 - **Mock data**: `src/mocks/static/` with 3 JSON files (`events.json`, `inspections.json`, `knowledge.json`). No `dynamic/` subdirectory.
@@ -110,13 +110,16 @@ python-dotenv==1.0.1
 
 ```
 backend/
-  main.py        — FastAPI app, routes, SSE, 4 middlewares, lifespan (245 lines)
+  main.py        — FastAPI app, routes, SSE, 4 middlewares, lifespan (+ /api/inspections / /api/knowledge)
   mqtt_client.py — MQTTSubscriber class, hardcoded broker IP
-  db.py          — SQLite storage (sqlite3, data.db)
-  models.py      — Pydantic models (DetectionData, AIAnalyzeRequest) — AI entry uses them
+  db.py          — SQLite storage (sqlite3, data.db) + inspections / knowledge_items tables + startup seed
+  models.py      — Pydantic models (DetectionData, AIAnalyzeRequest, Inspection, KnowledgeItem, KnowledgeCollection)
   domain/        — Business logic (detection / ai / metrics; alarm.py removed v2.6.5)
   ingestion/     — Data ingestion (SSE handler / sse_broker)
   storage/       — Data access layer (repository pattern over db.py)
+    repository.py              — DetectionRepository
+    inspection_repository.py   — InspectionRepository
+    knowledge_repository.py    — KnowledgeRepository
 
 frontend/
   index.html

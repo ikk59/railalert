@@ -25,3 +25,22 @@ def test_history_empty_returns_list(client):
     res = client.get("/history")
     assert res.status_code == 200
     assert res.json() == []
+
+
+def test_api_inspections_returns_list(client):
+    res = client.get("/api/inspections")
+    assert res.status_code == 200
+    body = res.json()
+    assert isinstance(body, list)
+    assert len(body) > 0
+    assert body[0]["id"].startswith("INSP-")
+
+
+def test_api_knowledge_returns_collection(client):
+    res = client.get("/api/knowledge")
+    assert res.status_code == 200
+    body = res.json()
+    for key in ("devices", "repairs", "regulations", "cases"):
+        assert key in body
+        assert isinstance(body[key], list)
+        assert len(body[key]) > 0
