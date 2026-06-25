@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse
 from contextlib import asynccontextmanager
@@ -27,7 +27,7 @@ from domain import ai as domain_ai
 from domain.metrics import metrics
 from domain.detection import detection_service
 from domain.ai import AIAnalyzer
-from models import AIAnalyzeRequest, Inspection, KnowledgeCollection
+from models import AIAnalyzeRequest, Inspection, KnowledgeCollection, AlertStatusUpdate
 import db
 
 load_dotenv()
@@ -202,6 +202,23 @@ def get_inspections():
 @app.get("/api/knowledge", response_model=KnowledgeCollection)
 def get_knowledge():
     return knowledge_repo.get_all()
+
+
+@app.put("/api/alerts/{alarm_id}/status")
+def update_alert_status(alarm_id: str, payload: AlertStatusUpdate):
+    """Update the acknowledged status of an alert by alarm_id.
+
+    The original detection event stream remains immutable; this writes a
+    status override that is merged at read time. The merged event is also
+    broadcast via SSE so all connected clients see the change immediately.
+    """
+    merged = detection_repo.set_alert_status(alarm_id, payload.status)
+    if merged is None:
+        raise HTTPException(status_code=404, detail=f"alarm_id '{alarm_id}' 不存在")
+    metrics["alert_status_updates_total"] += 1
+    sse_broker.broadcast(merged)
+    logger.info("告警状态变更 alarm_id=%s status=%s", alarm_id, payload.status)
+    return merged
 
 
 @app.get("/api/stream")

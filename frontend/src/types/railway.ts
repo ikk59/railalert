@@ -21,6 +21,9 @@ export interface RailwayEvent {
   confidence: number;
 }
 
+// 告警状态（可手工覆盖的值）
+export type AlertStatus = "未确认" | "已确认";
+
 // 连接状态
 export type ConnStatus = "connected" | "connecting" | "disconnected";
 

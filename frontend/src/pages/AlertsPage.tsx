@@ -3,7 +3,8 @@ import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import { LEVEL_COLORS, LEVEL_LABEL } from "@/types/railway";
 import { useEvents } from "@/hooks/useEvents";
-import type { RailwayEvent } from "@/types/railway";
+import { updateAlertStatus } from "@/services/api";
+import type { RailwayEvent, AlertStatus } from "@/types/railway";
 
 const LEVEL_FILTERS = [
   { key: "all", label: "全部" },
@@ -40,10 +41,12 @@ function DetailField({ label, value }: { label: string; value: string }) {
 }
 
 export default function AlertsPage() {
-  const { events, isLoading } = useEvents();
+  const { events, setEvents, isLoading } = useEvents();
   const [levelFilter, setLevelFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     return events.filter((e) => {
@@ -57,6 +60,28 @@ export default function AlertsPage() {
     if (!selectedId) return null;
     return events.find((e) => e.alarm_id === selectedId) || null;
   }, [events, selectedId]);
+
+  const handleStatusChange = async (alarmId: string, status: AlertStatus) => {
+    setPendingId(alarmId);
+    setActionError(null);
+    try {
+      const updated = await updateAlertStatus(alarmId, status);
+      // Optimistically update local state; real-time SSE broadcast will reconcile.
+      setEvents((prev) => prev.map((e) => (e.alarm_id === alarmId ? updated : e)));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg === "MOCK_MODE_NO_BACKEND") {
+        // Mock mode has no backend persistence; update local state only.
+        setEvents((prev) =>
+          prev.map((e) => (e.alarm_id === alarmId ? { ...e, alarm_status: status } : e))
+        );
+      } else {
+        setActionError(msg);
+      }
+    } finally {
+      setPendingId(null);
+    }
+  };
 
   const openCount = events.filter((e) => e.alarm_status === "未确认").length;
 
@@ -176,7 +201,12 @@ export default function AlertsPage() {
           className="self-start"
         >
           {selected ? (
-            <DetailContent event={selected} />
+            <DetailContent
+              event={selected}
+              isPending={pendingId === selected.alarm_id}
+              error={actionError}
+              onStatusChange={handleStatusChange}
+            />
           ) : (
             <div className="py-12 text-center text-[#64748b] text-xs font-mono">
               选择一条告警查看详情
@@ -188,7 +218,14 @@ export default function AlertsPage() {
   );
 }
 
-function DetailContent({ event: e }: { event: RailwayEvent }) {
+interface DetailContentProps {
+  event: RailwayEvent;
+  isPending: boolean;
+  error: string | null;
+  onStatusChange: (alarmId: string, status: AlertStatus) => Promise<void>;
+}
+
+function DetailContent({ event: e, isPending, error, onStatusChange }: DetailContentProps) {
   const c = LEVEL_COLORS[e.alarm_level] || { dot: "#64748B", text: "#64748B", bar: "#64748B" };
 
   return (
@@ -258,6 +295,31 @@ function DetailContent({ event: e }: { event: RailwayEvent }) {
           <DetailField label="服务器时间" value={formatDateTime(e.server_time ?? "")} />
           <DetailField label="时间戳" value={e.timestamp?.toString() ?? "—"} />
         </div>
+      </div>
+
+      <div className="flex flex-col gap-2 pt-2 border-t border-[#2e4470]">
+        <div className="flex gap-2">
+          {e.alarm_status === "未确认" ? (
+            <button
+              onClick={() => onStatusChange(e.alarm_id, "已确认")}
+              disabled={isPending}
+              className="flex-1 px-3 py-2 bg-[#10b981]/10 border border-[#10b981]/40 text-[#10b981] font-mono text-[11px] uppercase tracking-wider hover:bg-[#10b981]/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {isPending ? "处理中..." : "确认告警"}
+            </button>
+          ) : (
+            <button
+              onClick={() => onStatusChange(e.alarm_id, "未确认")}
+              disabled={isPending}
+              className="flex-1 px-3 py-2 bg-[#f59e0b]/10 border border-[#f59e0b]/40 text-[#f59e0b] font-mono text-[11px] uppercase tracking-wider hover:bg-[#f59e0b]/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {isPending ? "处理中..." : "撤销确认"}
+            </button>
+          )}
+        </div>
+        {error && (
+          <div className="text-[10px] text-[#ef4444] font-mono">{error}</div>
+        )}
       </div>
     </div>
   );

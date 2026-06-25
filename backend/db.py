@@ -1,7 +1,7 @@
 import sqlite3
 import json
 import os
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "data.db"))
@@ -44,6 +44,13 @@ def _ensure_table():
         conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_knowledge_category
             ON knowledge_items(category)
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS alert_overrides (
+                alarm_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
         """)
         conn.commit()
     finally:
@@ -111,6 +118,40 @@ def count_data() -> int:
     try:
         row = conn.execute("SELECT COUNT(*) AS n FROM detections").fetchone()
         return row["n"]
+    finally:
+        conn.close()
+
+
+def get_all_overrides() -> Dict[str, str]:
+    """Return {alarm_id: status} mapping for all manual status overrides."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute("SELECT alarm_id, status FROM alert_overrides").fetchall()
+        return {row["alarm_id"]: row["status"] for row in rows}
+    finally:
+        conn.close()
+
+
+def get_alert_override(alarm_id: str) -> Optional[str]:
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT status FROM alert_overrides WHERE alarm_id = ?", (alarm_id,)
+        ).fetchone()
+        return row["status"] if row else None
+    finally:
+        conn.close()
+
+
+def set_alert_override(alarm_id: str, status: str) -> None:
+    """Upsert a status override for the given alarm_id."""
+    conn = _get_conn()
+    try:
+        conn.execute(
+            "INSERT OR REPLACE INTO alert_overrides (alarm_id, status, updated_at) VALUES (?, ?, ?)",
+            (alarm_id, status, datetime.now().isoformat()),
+        )
+        conn.commit()
     finally:
         conn.close()
 

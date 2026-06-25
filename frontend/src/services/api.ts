@@ -1,4 +1,4 @@
-import type { RailwayEvent, Inspection, KnowledgeCollection } from "@/types/railway";
+import type { RailwayEvent, Inspection, KnowledgeCollection, AlertStatus } from "@/types/railway";
 import mockEvents from "@/mocks/static/events.json";
 import mockInspections from "@/mocks/static/inspections.json";
 import mockKnowledge from "@/mocks/static/knowledge.json";
@@ -51,6 +51,27 @@ export async function getKnowledge(): Promise<KnowledgeCollection> {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
+
+export async function updateAlertStatus(
+  alarmId: string,
+  status: AlertStatus,
+): Promise<RailwayEvent> {
+  if (USE_MOCK) {
+    // Mock mode: no backend persistence. The caller updates local state.
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch(`/api/alerts/${encodeURIComponent(alarmId)}/status`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 
 export async function aiAnalyze(
   eventData: RailwayEvent,

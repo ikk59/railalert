@@ -216,6 +216,43 @@ eventSource.onmessage = (event) => {
 
 ---
 
+### PUT `/api/alerts/{alarm_id}/status`
+
+更新指定告警的人工确认状态（v2.7.0 实现）。
+
+**请求体**：
+```json
+{
+  "status": "已确认"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `status` | string | 是 | 仅允许 `"未确认"` 或 `"已确认"` |
+
+**成功响应**（200）：
+返回 merge 后的完整事件对象：
+```json
+{
+  "alarm_id": "rail_cam_01_1713340800",
+  "alarm_status": "已确认",
+  "alarm_level": "紧急告警",
+  "device_id": "rail_cam_01",
+  "...": "..."
+}
+```
+
+**错误响应**：
+- `404`：`alarm_id` 不存在
+- `422`：`status` 不是 `"未确认"` / `"已确认"`
+
+**说明**：
+- 原始 MQTT 事件流保持不可变；状态覆盖写入 `alert_overrides` 表
+- 成功后会向所有 SSE 客户端广播该 merge 后的事件，前端实时同步
+
+---
+
 ### POST `/api/ai-analyze`
 
 AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
@@ -269,11 +306,7 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 ### 告警管理
 
-```
-PUT /api/alerts/:id/status
-Request:  { "status": "confirmed" | "resolved" }
-Response: { "success": true }
-```
+- ✅ `PUT /api/alerts/:id/status` — 已实现（v2.7.0），请求/响应见上节
 
 ### 巡检任务（只读已实现，写操作待后续刀）
 
@@ -305,6 +338,8 @@ GET /api/knowledge/cases        — 待实现
 
 > 字段名需与未来后端接口保持一致，避免后续对接时改字段。
 
+> 类型定义策略：建议未来使用 `openapi-typescript` 从 FastAPI OpenAPI schema 自动生成 `src/types/api-generated.ts`，替代手写 `src/types/railway.ts` 与 `mocks/dynamic/`（v2.7.0 已取消该目录计划）。
+
 ### 静态数据文件（前端演示用）
 
 > 数据分离策略：前端通过静态 JSON 文件提供初始演示数据，后端接口就绪后切换到动态 API。详见 [ARCHITECTURE.md](./ARCHITECTURE.md#数据分离策略)。
@@ -318,7 +353,7 @@ GET /api/knowledge/cases        — 待实现
 | `knowledge.json` | 知识库演示数据 | 实际存在 |
 
 > ⚠️ 旧文档提及的 `devices.json`、`alerts-history.json` **未创建**，已从计划中移除。
-> ⚠️ `mocks/dynamic/` 目录不存在（ROADMAP 4.3.2 / 4.3.4 待开始）。
+> ⚠️ `mocks/dynamic/` 目录已取消；ROADMAP 4.3.2 / 4.3.4 不再实施，改为「后端 Pydantic → 前端 TS 类型自动生成（openapi-typescript）」任务。
 
 **数据结构示例**（inspections.json）：
 ```json
@@ -335,10 +370,6 @@ GET /api/knowledge/cases        — 待实现
 ]
 ```
 
-**动态数据结构**（`frontend/src/mocks/dynamic/`）：
-- `types.ts` — 数据结构 TypeScript 类型定义（**目录待创建**）
-- `api-responses.ts` — API 响应契约（**目录待创建**）
-
 **切换策略**：
 1. **开发阶段**：使用静态数据快速搭建 UI（`VITE_USE_MOCK` 默认 `true`）
 2. **后端就绪后**：设 `VITE_USE_MOCK=false`，`services/api.ts` 切换到真实 API
@@ -353,6 +384,8 @@ GET /api/knowledge/cases        — 待实现
 > 📖 RailwayEvent 完整字段表（20 字段）+ 完整 JSON 示例，详见 [CURRENT_STATE.md §三、API 实际暴露](./CURRENT_STATE.md#三-api-实际暴露) 与 [FRONTEND-REDESIGN.md §六、数据模型](./FRONTEND-REDESIGN.md#六数据模型)。
 >
 > 后端 Pydantic 模型 `DetectionData`（19 字段，定义于 `backend/models.py:6-25`）由 `AIAnalyzeRequest` 引用做入参强校验；MQTT 上行仍走 raw dict。
+>
+> v2.7.0 新增 `AlertStatusUpdate` 模型（`backend/models.py`），用于 `PUT /api/alerts/{alarm_id}/status` 入参校验。
 
 ## 告警等级说明
 
