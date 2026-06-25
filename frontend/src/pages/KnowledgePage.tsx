@@ -1,28 +1,22 @@
-import { useMemo, useState } from "react";
+
+
+import { useEffect, useMemo, useState } from "react";
 import { Cpu, Wrench, FileText, History } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
-import mockKnowledge from "@/mocks/static/knowledge.json";
+import { getKnowledge } from "@/services/api";
+import type { KnowledgeItem, KnowledgeCollection } from "@/types/railway";
 
 const CATEGORIES = [
   { key: "devices", title: "设备档案", code: "DEV", icon: Cpu, count: 0 },
   { key: "repairs", title: "维修记录", code: "RPR", icon: Wrench, count: 0 },
   { key: "regulations", title: "规程文档", code: "REG", icon: FileText, count: 0 },
   { key: "cases", title: "历史案例", code: "CASE", icon: History, count: 0 },
-];
+] as const;
 
 type CategoryKey = "devices" | "repairs" | "regulations" | "cases";
 
-interface BaseItem {
-  id: string;
-  title: string;
-  category: string;
-  tags: string[];
-  description: string;
-  status: string;
-}
-
-interface DeviceItem extends BaseItem {
+interface DeviceItem extends KnowledgeItem {
   location: string;
   model: string;
   manufacturer: string;
@@ -30,7 +24,7 @@ interface DeviceItem extends BaseItem {
   last_maintenance: string | null;
 }
 
-interface RepairItem extends BaseItem {
+interface RepairItem extends KnowledgeItem {
   location: string;
   repair_date: string;
   executor: string;
@@ -38,14 +32,14 @@ interface RepairItem extends BaseItem {
   duration: string;
 }
 
-interface RegulationItem extends BaseItem {
+interface RegulationItem extends KnowledgeItem {
   doc_type: string;
   version: string;
   publish_date: string;
   author: string;
 }
 
-interface CaseItem extends BaseItem {
+interface CaseItem extends KnowledgeItem {
   location: string;
   event_date: string;
   alarm_level: string;
@@ -54,22 +48,50 @@ interface CaseItem extends BaseItem {
   confidence: number;
 }
 
-type KnowledgeItem = DeviceItem | RepairItem | RegulationItem | CaseItem;
-
 export default function KnowledgePage() {
+  const [knowledge, setKnowledge] = useState<KnowledgeCollection>({
+    devices: [],
+    repairs: [],
+    regulations: [],
+    cases: [],
+  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<CategoryKey>("devices");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    getKnowledge()
+      .then((data) => {
+        if (!cancelled) {
+          setKnowledge(data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const categories = useMemo(() => {
     return CATEGORIES.map((c) => ({
       ...c,
-      count: (mockKnowledge as Record<string, unknown[]>)[c.key]?.length ?? 0,
+      count: knowledge[c.key]?.length ?? 0,
     }));
-  }, []);
+  }, [knowledge]);
 
   const items = useMemo(() => {
-    const data = (mockKnowledge as Record<string, KnowledgeItem[]>)[activeCategory] ?? [];
+    const data = knowledge[activeCategory] ?? [];
     if (!searchQuery.trim()) return data;
     const q = searchQuery.toLowerCase();
     return data.filter(
@@ -77,7 +99,7 @@ export default function KnowledgePage() {
         item.title.toLowerCase().includes(q) ||
         item.tags.some((t) => t.toLowerCase().includes(q))
     );
-  }, [activeCategory, searchQuery]);
+  }, [knowledge, activeCategory, searchQuery]);
 
   const selected = useMemo(() => {
     if (!selectedId) return null;
@@ -91,8 +113,22 @@ export default function KnowledgePage() {
       <PageHeader
         code="05 · KNOWLEDGE"
         title="知识库管理"
-        count={`${categories.reduce((s, c) => s + c.count, 0)} RECORDS · MOCK`}
+        count={
+          isLoading
+            ? "LOADING..."
+            : error
+              ? `ERROR · ${error}`
+              : `${categories.reduce((s, c) => s + c.count, 0)} RECORDS`
+        }
       />
+
+      {isLoading && (
+        <div className="text-[11px] font-mono text-[#64748b] py-4">[ 加载知识库... ]</div>
+      )}
+
+      {error && !isLoading && (
+        <div className="text-[11px] font-mono text-[#ef4444] py-4">[ 加载失败: {error} ]</div>
+      )}
 
       <div className="grid gap-3" style={{ gridTemplateColumns: "200px 1fr" }}>
         <Panel title="分类" code="CATEG">

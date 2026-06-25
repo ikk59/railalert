@@ -1,5 +1,7 @@
-import type { RailwayEvent } from "@/types/railway";
+import type { RailwayEvent, Inspection, KnowledgeCollection } from "@/types/railway";
 import mockEvents from "@/mocks/static/events.json";
+import mockInspections from "@/mocks/static/inspections.json";
+import mockKnowledge from "@/mocks/static/knowledge.json";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
 
@@ -28,6 +30,24 @@ export async function getHistory(): Promise<RailwayEvent[]> {
     return mockEvents as RailwayEvent[];
   }
   const res = await fetch("/history");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getInspections(): Promise<Inspection[]> {
+  if (USE_MOCK) {
+    return mockInspections as Inspection[];
+  }
+  const res = await fetch("/api/inspections");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getKnowledge(): Promise<KnowledgeCollection> {
+  if (USE_MOCK) {
+    return mockKnowledge as KnowledgeCollection;
+  }
+  const res = await fetch("/api/knowledge");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }

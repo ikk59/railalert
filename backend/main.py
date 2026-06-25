@@ -1,3 +1,5 @@
+from typing import List
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse
@@ -18,12 +20,15 @@ from slowapi.errors import RateLimitExceeded
 
 from mqtt_client import MQTTSubscriber
 from storage.repository import detection_repo
+from storage.inspection_repository import inspection_repo
+from storage.knowledge_repository import knowledge_repo
 from ingestion.sse_handler import sse_broker
 from domain import ai as domain_ai
 from domain.metrics import metrics
 from domain.detection import detection_service
 from domain.ai import AIAnalyzer
-from models import AIAnalyzeRequest
+from models import AIAnalyzeRequest, Inspection, KnowledgeCollection
+import db
 
 load_dotenv()
 
@@ -93,6 +98,7 @@ async def event_generator(request: Request):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("铁路轨道异常检测系统启动")
+    db.seed_initial_data()
     sse_broker.bind(asyncio.get_running_loop())
     openai_client = AsyncOpenAI(
         api_key=os.getenv("DASHSCOPE_API_KEY", "sk-placeholder"),
@@ -186,6 +192,16 @@ def root():
 def get_recent_events():
     all_data = detection_repo.get_all()
     return all_data[-50:] if all_data else []
+
+
+@app.get("/api/inspections", response_model=List[Inspection])
+def get_inspections():
+    return inspection_repo.get_all()
+
+
+@app.get("/api/knowledge", response_model=KnowledgeCollection)
+def get_knowledge():
+    return knowledge_repo.get_all()
 
 
 @app.get("/api/stream")
