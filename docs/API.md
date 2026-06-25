@@ -300,9 +300,9 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 ---
 
-## 规划中的接口（前端重设计）
+## 规划中的接口
 
-> 以下接口由 [FRONTEND-REDESIGN.md](./FRONTEND-REDESIGN.md) 阶段四定义，目前后端尚未实现。前端将使用 Mock 数据，详见 [ROADMAP.md](./ROADMAP.md) 阶段四 4.2 任务。
+> 以下接口为后续刀待实现。前端将使用 Mock 数据。开发路线查询：`git log --oneline --grep v2.7.x`。
 
 ### 告警管理
 
@@ -338,7 +338,7 @@ GET /api/knowledge/cases        — 待实现
 
 > 字段名需与未来后端接口保持一致，避免后续对接时改字段。
 
-> 类型定义策略：建议未来使用 `openapi-typescript` 从 FastAPI OpenAPI schema 自动生成 `src/types/api-generated.ts`，替代手写 `src/types/railway.ts` 与 `mocks/dynamic/`（v2.7.0 已取消该目录计划）。
+> 类型定义策略：建议未来使用 `openapi-typescript` 从 FastAPI OpenAPI schema 自动生成 `src/types/api-generated.ts`，替代手写 `src/types/railway.ts`（v2.7.0 已取消 `mocks/dynamic/` 目录计划）。
 
 ### 静态数据文件（前端演示用）
 
@@ -353,7 +353,7 @@ GET /api/knowledge/cases        — 待实现
 | `knowledge.json` | 知识库演示数据 | 实际存在 |
 
 > ⚠️ 旧文档提及的 `devices.json`、`alerts-history.json` **未创建**，已从计划中移除。
-> ⚠️ `mocks/dynamic/` 目录已取消；ROADMAP 4.3.2 / 4.3.4 不再实施，改为「后端 Pydantic → 前端 TS 类型自动生成（openapi-typescript）」任务。
+> ⚠️ `mocks/dynamic/` 目录已取消（v2.7.1 任务砍）；类型生成改走 `openapi-typescript`（v2.7.0 规划，未启动）。
 
 **数据结构示例**（inspections.json）：
 ```json
@@ -381,7 +381,7 @@ GET /api/knowledge/cases        — 待实现
 
 ## 数据模型
 
-> 📖 RailwayEvent 完整字段表（20 字段）+ 完整 JSON 示例，详见 [CURRENT_STATE.md §三、API 实际暴露](./CURRENT_STATE.md#三-api-实际暴露) 与 [FRONTEND-REDESIGN.md §六、数据模型](./FRONTEND-REDESIGN.md#六数据模型)。
+> 📖 RailwayEvent 完整字段表（20 字段）+ 完整 JSON 示例，详见 [CURRENT_STATE.md §三、API 实际暴露](./CURRENT_STATE.md#三-api-实际暴露)。
 >
 > 后端 Pydantic 模型 `DetectionData`（19 字段，定义于 `backend/models.py:6-25`）由 `AIAnalyzeRequest` 引用做入参强校验；MQTT 上行仍走 raw dict。
 >
@@ -389,7 +389,7 @@ GET /api/knowledge/cases        — 待实现
 
 ## 告警等级说明
 
-> 详见 [FRONTEND-REDESIGN.md §八、告警分级体系](./FRONTEND-REDESIGN.md#八告警分级体系)（紧急 / 重要 / 一般 三级与对应配色）。
+> 紧急 / 重要 / 一般 三级与对应配色（`#EF4444` / `#F59E0B` / `#06B6D4`），详见 [CURRENT_STATE.md §2.7 视觉风格](./CURRENT_STATE.md#27-视觉风格) 与 `frontend/src/types/railway.ts:LEVEL_COLORS`。
 
 ## 依赖清单
 

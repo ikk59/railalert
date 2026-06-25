@@ -128,7 +128,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 | **接入层** | `backend/ingestion/` | `sse_broker: SseBroker` | ✅ 4.5.3 完成（v2.6.2） |
 
 > 📖 详细架构图与职责划分：[ARCHITECTURE.md §后端分层架构](./ARCHITECTURE.md#后端分层架构)
-> 📖 4 刀详细实施记录：[CHANGELOG.md v2.6.1 / v2.6.2 / v2.6.3 / v2.6.4](./CHANGELOG.md)
+> 📖 4 刀详细实施记录：通过 git log / git tag 查询（v2.6.1 / v2.6.2 / v2.6.3 / v2.6.4）
 
 ---
 
@@ -252,7 +252,7 @@ server: {
 | `src/mocks/static/inspections.json` | 巡检任务演示数据 |
 | `src/mocks/static/knowledge.json` | 知识库演示数据 |
 
-> ⚠️ `mocks/dynamic/` 目录不存在；ROADMAP 4.3.2 / 4.3.4 已取消，改为「后端 Pydantic → 前端 TS 类型自动生成（openapi-typescript）」任务。
+> ⚠️ `mocks/dynamic/` 目录不存在（v2.7.1 任务砍）；类型生成改走 `openapi-typescript`（v2.7.0 规划，未启动）。
 > ⚠️ `devices.json` 和 `alerts-history.json` 旧文档提及但实际未创建。
 > ✅ `services/api.ts` 顶部 `USE_MOCK` 读取 `import.meta.env.VITE_USE_MOCK`（默认 true）。`InspectionsPage` / `KnowledgePage` v2.6.5 起已接真实 API，设 `VITE_USE_MOCK=false` 即走后端。
 
@@ -375,14 +375,9 @@ X-Accel-Buffering: no
 - [DEVELOPMENT.md](./DEVELOPMENT.md) — 开发指南与代码规范
 - [API.md](./API.md) — 后端 API 参考
 - [DATA-FLOW.md](./DATA-FLOW.md) — 数据流细节
-- [ROADMAP.md](./ROADMAP.md) — 开发路线图与进度（含原 IMPROVEMENTS.md 附录）
-- [CHANGELOG.md](./CHANGELOG.md) — 变更日志（按"刀"粒度）
-- [FRONTEND-REDESIGN.md](./FRONTEND-REDESIGN.md) — 前端重设计方案（应如何写）
-- [FRONTEND-BRIEF.md](./FRONTEND-BRIEF.md) — 前端开发指南（应如何写）
 - [LEARN.md](./LEARN.md) — 知识点通俗解释
-- [PITFALLS.md](./PITFALLS.md) — 踩坑记录
 
-> ⚠️ 原 [IMPROVEMENTS.md](./IMPROVEMENTS.md) 已被并入 [ROADMAP.md](./ROADMAP.md) 附录（v2.5 文档整合），引用统一指向 ROADMAP。
+> v2.7.1 起 `ROADMAP.md` / `CHANGELOG.md` / `PITFALLS.md` / `FRONTEND-REDESIGN.md` / `FRONTEND-BRIEF.md` / `IMPROVEMENTS.md` 已统一并入 git tag + DEVELOPMENT.md §五，引用统一指向 git 历史（`git log --oneline --grep v2.6.x`）。
 
 > 涉及"代码现状"的描述（如版本号、文件清单、API 路径）应统一指向本文件。
-> 涉及"开发指南"或"应如何实现"的内容引用 [FRONTEND-BRIEF.md](./FRONTEND-BRIEF.md)。
+> 涉及"开发指南"或"应如何实现"的内容引用 [DEVELOPMENT.md](./DEVELOPMENT.md)。

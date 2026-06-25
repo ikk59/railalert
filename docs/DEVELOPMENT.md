@@ -158,3 +158,13 @@ Remove-Item -Recurse -Force dist
 - **现象**：v2.6.6-9 四把纯文档刀（漂移修复 / 工作流规范 / 归档 / 同步），零功能开发
 - **根因**：文档维护规则越来越重，每把刀必更 5 份文档；agent 越俎代庖写流程规范
 - **教训**：文档够用即止，业务逻辑由用户主写，agent 副驾（写测试 / debug / 查 API）；CHANGELOG/ROADMAP 用 git tag 替代
+
+### 9. PowerShell 重定向破坏 UTF-8 文件（v2.7.3 教训）
+
+- **现象**：v2.7.2 commit 的 `docs/LEARN.md` blob 损坏（31522 字节），中文显示乱码，git 标记为 `Binary files differ`
+- **根因**：PowerShell 5.1 的 `>` 重定向用 ANSI 编码处理 stdout 字节流，把 `git show` 输出的 UTF-8 中文（0xE4 0xB8 ...）破坏成 ANSI 不可映射字节（0x3F 等），git 收到乱码字节无法识别为文本差异
+- **教训**：
+  - 恢复文件用 `git checkout <ref> -- <file>`，不经过 shell 重定向
+  - 写 UTF-8 文件用 `[System.IO.File]::WriteAllBytes($path, $bytes)` 显式控制编码
+  - 验证文件健康度：`[System.IO.File]::ReadAllBytes($path).Length` vs `git cat-file -s <ref>:<file>`，字节级一致才算成功
+  - 仓库级 `core.autocrlf = false` 避免 LF→CRLF 转换污染
