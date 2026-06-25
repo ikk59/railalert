@@ -110,8 +110,27 @@ python backup.py
 
 ## 四、备份与版本管理
 
+### 4.1 Git 版本控制（主）
+
+v2.6.5 起建立 Git 基线。每个"刀"（一组边界清晰的改动）走"分支 → 改 → 测 → 合并 → tag"流程：
+
 ```bash
-# 自动递增版本号（v2.5 → v2.6 ...）
+git checkout -b v{ver}-{name}          # 切分支
+# ... 编辑 / 测试 ...
+git add . && git commit -m "{ver}: {刀名} ({scope})"
+git checkout main
+git merge --no-ff v{ver}-{name} -m "Merge ..."
+git tag -a v{ver} -m "v{ver}: {刀名}"
+```
+
+合并前测试门槛：`pytest tests/ -v` + `npm run lint` + `npx tsc -b` 全绿。完整流程与命名规范详见 **[AGENTS.md § 刀工作流（Git 化）](../AGENTS.md)**。
+
+### 4.2 backup.py 本地快照（辅）
+
+`backup.py` 是**本地不入库快照**（二保），用途：长刀中途本地保护、离线归档、整树回滚。archive/ 已在 `.gitignore`，不污染 Git。
+
+```bash
+# 自动递增版本号（v2.6.5 → v2.6.6 ...）
 python backup.py
 
 # 指定版本号
@@ -120,10 +139,7 @@ python backup.py v3.0
 
 脚本将项目文件复制到 `archive/v{version}/`，自动排除 `node_modules`、`__pycache__`、`.env`、`.git`、`archive/` 等。
 
-> 执行任何重大改动前，建议先做一次备份。
-> 备份是回滚的最后保障。
->
-> 📌 **v2.6.7 起版本管理双轨**：Git 是主版本控制（分支 + tag），`backup.py` 是本地不入库快照（二保），用于长刀中途本地保护或离线归档。详见 [AGENTS.md § 刀工作流（Git 化）](../AGENTS.md)。
+> 执行长刀中途可打 `python backup.py v{ver}-mid` 快照保护，出错可回退。
 
 ---
 
