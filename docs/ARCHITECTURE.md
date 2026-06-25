@@ -40,25 +40,27 @@
 
 ## 后端架构
 
-### 目录结构（v2.6.4 实际）
+### 目录结构（v2.7.2 实际）
 
 ```
 backend/
-├── main.py              # FastAPI 入口、路由定义、SSE生成器；改用 detection_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.4 删 latest_result 死代码 + 迁 client 到 lifespan（252 → 245 行）
+├── main.py              # FastAPI 入口、路由定义、SSE生成器；改用 detection_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.4 删 latest_result 死代码 + 迁 client 到 lifespan；v2.7.0 加 PUT /api/alerts/:id/status + slowapi 限流
 ├── mqtt_client.py       # MQTTSubscriber 类，硬编码 Broker IP
-├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 物理位置保留
-├── models.py            # Pydantic 模型（DetectionData, AIAnalyzeRequest）— AI 入口已接
+├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 4 表：detections / inspections / knowledge_items / alert_overrides（v2.7.0）
+├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate(v2.7.0)）— AI 入口已接
 ├── domain/              # v2.6.3 填充（3 文件：metrics + detection + ai）
 │   ├── __init__.py      # 导出 detection_service / ai_analyzer + 2 个类
 │   ├── detection.py     # DetectionService(process_incoming/summarize_recent) + 单例
 │   ├── ai.py            # AIAnalyzer(__init__/analyze) + _SYSTEM_PROMPT + 单例(None)
-│   └── metrics.py       # Metrics(dict) + 单例 metrics
+│   └── metrics.py       # Metrics(dict) + 单例 metrics；v2.7.0 加 alert_status_updates 计数
 ├── ingestion/           # v2.6.2 填充
 │   ├── __init__.py
 │   └── sse_handler.py   # SseBroker + 单例 sse_broker
 ├── storage/             # v2.6.1 填充
-│   ├── __init__.py      # 导出 detection_repo
-│   └── repository.py    # DetectionRepository(save/get_all/get_latest/count)
+│   ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo（v2.6.5）
+│   ├── repository.py    # DetectionRepository(save/get_all/get_latest/count/set_alert_status)；get_all/get_latest 自动 merge alert_overrides（v2.7.0）
+│   ├── inspection_repository.py  # InspectionRepository（v2.6.5）
+│   └── knowledge_repository.py   # KnowledgeRepository（v2.6.5）
 ├── .env                 # 环境变量（DASHSCOPE_API_KEY）
 └── requirements.txt     # Python 依赖
 ```
@@ -81,13 +83,15 @@ backend/
 
 ```
 backend/
-├── main.py          # 路由层（FastAPI 路由定义、SSE 生成器）— 4.5.4 ✅ v2.6.4：AI 分析已抽到 domain.ai；删 latest_result 死代码；迁 client 到 lifespan
-├── domain/          # 领域层（业务逻辑）— 4.5.1 ✅ v2.6.3（metrics / detection / alarm / ai）
-├── storage/         # 数据层（数据持久化）— 4.5.2 ✅ v2.6.1
-│   ├── db.py        # SQLite 后端实现（物理位置保留）
-│   └── repository.py # 数据访问接口
+├── main.py          # 路由层（FastAPI 路由定义、SSE 生成器）— 4.5.4 ✅ v2.6.4 + v2.7.0：AI 抽 domain.ai；删 latest_result；迁 client 到 lifespan；加 PUT /api/alerts/:id/status + slowapi
+├── domain/          # 领域层（业务逻辑）— 4.5.1 ✅ v2.6.3（metrics / detection / ai）
+├── storage/         # 数据层（数据持久化）— 4.5.2 ✅ v2.6.1 + v2.6.5 + v2.7.0
+│   ├── db.py        # SQLite 后端实现（物理位置保留，4 表）
+│   ├── repository.py # DetectionRepository（v2.7.0 加 set_alert_status + alert_overrides merge）
+│   ├── inspection_repository.py
+│   └── knowledge_repository.py
 ├── ingestion/       # 接入层（MQTT、SSE）— 4.5.3 ✅ v2.6.2（sse_handler）；mqtt_client 物理位置保留
-├── models.py        # 类型层（Pydantic 模型）— AI 入口已接，MQTT 入口留 v2.6+
+├── models.py        # 类型层（Pydantic 模型）— AI 入口已接，MQTT 入口留 v2.6+；v2.7.0 加 AlertStatusUpdate
 └── (ai_service.py 已删除)
 ```
 
@@ -124,9 +128,17 @@ backend/
 - **路由入口**：`main.py:204-223`（`ai_analyze` 端点）— 仅做参数解析 + 限流 + 异常兜底
 - **业务实现**：`backend/domain/ai.py`（`AIAnalyzer.analyze`）— Prompt 构建 + Qwen 调用
 - **客户端构造**：`main.py:97-100`（lifespan 内 `openai_client = AsyncOpenAI(...)`）— v2.6.4 起从顶层常量迁入，避免模块级副作用
+- **速率限制**：`@limiter.limit("5/minute")`（slowapi 0.1.10，每 IP）
 - 使用 OpenAI SDK 兼容模式调用阿里云百炼 Qwen-Plus
 - `base_url`: `https://dashscope.aliyuncs.com/compatible-mode/v1`
 - API Key 从 `.env` 读取（`DASHSCOPE_API_KEY`）
+
+### 告警状态变更（v2.7.0）
+
+- **路由入口**：`PUT /api/alerts/{alarm_id}/status`（`main.py:186-199`）— 接收 `AlertStatusUpdate`，调用 `detection_repo.set_alert_status()`
+- **数据层**：`detection_overrides` 表 + `DetectionRepository.get_all/get_latest` read-time merge；原始 MQTT 事件流保持不可变
+- **SSE 广播**：状态变更后向所有 SSE 客户端 broadcast merge 后事件，前端 `useEvents` in-place replace（按 `alarm_id`）
+- **限流**：同 AI 接口走 slowapi 全局 limiter
 
 **Prompt 设计**：
 ```
@@ -177,7 +189,6 @@ frontend/
 ```
 
 > ⚠️ `src/stores/` 不存在（状态逻辑放在 `hooks/` 内的自定义 hooks 中）。
-> ⚠️ `src/mocks/dynamic/` 不存在（ROADMAP 4.3.2 / 4.3.4 待开始）。
 > ⚠️ `src/router.tsx` 不存在（路由配置在 `App.tsx` 中）。
 > ⚠️ `server.ts` 不存在（Express+Vite 混合架构已在 v2.3 前后切换为纯 Vite + proxy 模式）。
 
@@ -249,7 +260,7 @@ frontend/
 
 ## 已知限制
 
-> 详细技术债与解决方案见 [IMPROVEMENTS.md](./IMPROVEMENTS.md)。
+> 详细技术债与解决方案见 [DEVELOPMENT.md §五、踩过的坑](./DEVELOPMENT.md)。
 
 1. **~~数据持久化~~**：✅ 已修复（v2.5.2，`db.py` 改用 SQLite，重启数据不丢）
 2. **MQTT 配置硬编码**：`mqtt_client.py` 中的 Broker 地址应改为环境变量配置
@@ -258,7 +269,7 @@ frontend/
 5. **~~AI 接口无速率限制~~**：✅ 已修复（v2.5.0，`slowapi` 5/min）
 6. **~~CORS 全开~~**：✅ 已修复（v2.5.0，`ALLOWED_ORIGINS` env）
 7. **~~空目录填充~~**：✅ 已完成（v2.6.1-2.6.3，`domain/` `ingestion/` `storage/` 均已填充）
-8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 6 文件 / 22 cases 全绿，v2.6.5 扩；仍缺集成测试、E2E）
+8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 6 文件 / 26 cases 全绿，v2.7.0 扩；仍缺集成测试、E2E）
 9. **~~`USE_MOCK` 硬编码~~**：✅ 已修复（`VITE_USE_MOCK` env，`api.ts` + `useSSE.ts` 均读取）
 
 ---
@@ -277,10 +288,9 @@ frontend/
 | 数据类型 | 存储位置 | 用途 | 加载时机 |
 |----------|----------|------|----------|
 | **静态数据** | `frontend/src/mocks/static/` | 初始演示、离线展示 | 页面首次渲染 |
-| **动态数据** | `frontend/src/mocks/dynamic/` | 数据结构定义、API 响应契约 | 编译时（**目录待创建**） |
 | **运行时数据** | `services/api.ts` + `hooks/useSSE.ts` | API 调用、SSE 推送 | 用户交互、实时推送 |
 
-### 目录结构（v2.4 实际）
+### 目录结构（v2.7.2 实际）
 
 ```
 frontend/src/mocks/
@@ -290,7 +300,7 @@ frontend/src/mocks/
     └── knowledge.json       # 知识库 demo
 ```
 
-> ⚠️ `mocks/dynamic/` 当前不存在（ROADMAP 4.3.2 / 4.3.4 待开始）。
+> ✅ `mocks/dynamic/` 已取消（v2.7.1 任务砍）；类型生成改走 `openapi-typescript`（v2.7.0 规划，未启动）。
 > ⚠️ 旧文档提及的 `devices.json` 和 `alerts-history.json` 未创建。
 
 ### 数据流

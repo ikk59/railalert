@@ -72,7 +72,7 @@ async def event_generator():
         sse_broker.unregister(queue)
 ```
 
-> v2.6.2 修复：MQTT 回调线程通过 `SseBroker.broadcast()` 的 `loop.call_soon_threadsafe` 调度投递，规避 Python 3.10+ `Queue.put_nowait` 跨线程弃用警告。详见 [CHANGELOG §2.6.2](./CHANGELOG.md)。
+> v2.6.2 修复：MQTT 回调线程通过 `SseBroker.broadcast()` 的 `loop.call_soon_threadsafe` 调度投递，规避 Python 3.10+ `Queue.put_nowait` 跨线程弃用警告。详见 `git log --grep v2.6.2`。
 
 ### 4. 前端接收并展示
 
@@ -169,7 +169,7 @@ FastAPI 返回 all_data[-50:]
 
 ## 告警等级
 
-> 详见 [FRONTEND-REDESIGN.md §八、告警分级体系](./FRONTEND-REDESIGN.md#八告警分级体系)（紧急 / 重要 / 一般 三级 + 对应配色）。
+> 紧急 / 重要 / 一般 三级 + 对应配色（`#EF4444` / `#F59E0B` / `#06B6D4`），详见 [CURRENT_STATE.md §2.7 视觉风格](./CURRENT_STATE.md#27-视觉风格) 与 `frontend/src/types/railway.ts:LEVEL_COLORS`。
 
 ---
 
