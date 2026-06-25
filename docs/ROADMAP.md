@@ -64,7 +64,7 @@
 | [x] 7.1.x 全局异常兜底 | ✅ 已完成 2026-06-24 v2.5.1 | `main.py:173-185`；未捕获异常 → 500 JSON + request_id |
 | [x] 7.1.x 轻量内存计数器 | ✅ 已完成 2026-06-24 v2.5.1 | `main.py:45-50`；4 项供 `/health` 读取 |
 | [ ] 7.2 `/health` 反映 MQTT 状态 + MQTT 断连告警/重连 | ⏭️ 暂不实施 | 设备不便测试，留 v2.6+ 设备可达时再做 |
-| [x] 8.1 后端单元测试 | ✅ 已完成 2026-06-24 v2.5.3 | pytest 套件 6 文件 / 20 cases 全绿；详见 [CURRENT_STATE.md § 1.1](./CURRENT_STATE.md#11-文件清单) 与 [CHANGELOG § 2.5.3](./CHANGELOG.md#253---2026-06-24) |
+| [x] 8.1 后端单元测试 | ✅ 已完成 2026-06-24 v2.5.3；v2.6.5 扩到 22 cases | pytest 套件 6 文件 / 22 cases 全绿；详见 [CURRENT_STATE.md § 1.1](./CURRENT_STATE.md#11-文件清单) 与 [CHANGELOG § 2.5.3](./CHANGELOG.md#253---2026-06-24) |
 | [ ] 9.1 npm 脚本跨平台 | 已取消 | start/clean 已删除，无此问题 |
 | [ ] 后端分层重构（domain/ingestion/storage 填充） | 待开始 | 见 [ARCHITECTURE.md § 后端分层架构](./ARCHITECTURE.md#后端分层架构重构方向-未来) |
 
@@ -74,7 +74,7 @@
 |------|------|------|
 | [ ] 前端 UI 优化 | 进行中 | 工业控制风格重设计，详见 [FRONTEND-REDESIGN.md](./FRONTEND-REDESIGN.md) |
 | [ ] 数据分析能力扩展 | 待定 | 详见 [archive/future/DATA-ANALYSIS-REQUIREMENTS.md](./archive/future/DATA-ANALYSIS-REQUIREMENTS.md)（远期需求稿，⏸ 未实施） |
-| [ ] 后端新功能 | 待定 | 告警管理 / 巡检任务 / 知识库后端 API |
+| [ ] 后端新功能 | 部分完成 v2.6.5 | 巡检任务 / 知识库只读 API 已实现；告警状态变更（PUT /api/alerts/:id/status）待做 |
 
 ---
 
@@ -126,10 +126,28 @@
 
 | 任务 | 状态 | 说明 |
 |------|------|------|
-| [x] 4.5.1 填充 `domain/` 目录 | ✅ 已完成 2026-06-25 v2.6.3 | `domain/detection.py` `DetectionService` + `domain/alarm.py` `AlarmClassifier` + `domain/ai.py` `AIAnalyzer` + `domain/metrics.py`（v2.6.2）；3 个单例 `detection_service` / `alarm_classifier` / `ai_analyzer` |
+| [x] 4.5.1 填充 `domain/` 目录 | ✅ 已完成 2026-06-25 v2.6.3；`domain/alarm.py` v2.6.5 删除（死代码，0 消费者） | `domain/detection.py` `DetectionService` + `domain/ai.py` `AIAnalyzer` + `domain/metrics.py`（v2.6.2）；`domain/alarm.py` 已删；2 个单例 `detection_service` / `ai_analyzer` |
 | [x] 4.5.2 填充 `storage/` 目录 | ✅ 已完成 2026-06-25 v2.6.1 | `storage/repository.py` `DetectionRepository` 包装 `db.py`；`db.py` 保留原位 |
 | [x] 4.5.3 填充 `ingestion/` 目录 | ✅ 已完成 2026-06-25 v2.6.2 | `ingestion/sse_handler.py` `SseBroker` + `domain/metrics.py` `Metrics`；`mqtt_client.py` 保留原位 |
 | [x] 4.5.4 路由层与业务逻辑解耦 | ✅ 已完成 2026-06-25 v2.6.4 | `main.py` 仅路由 + 中间件 + lifespan；删 `latest_result` 死代码（3 处）+ 删 `client = AsyncOpenAI(...)` 顶层常量（迁到 lifespan）+ 删未用 `typing.List` import（252 → 245 行）；后端分层 4/4 ✅ |
+
+### 4.6 v2.6.5 清理 + 前端真实接入
+
+| 任务 | 状态 | 说明 |
+|------|------|------|
+| [x] 清理 `domain/alarm.py` 死代码 | ✅ v2.6.5 | `AlarmClassifier` 0 消费者；同步删 `__init__.py` 导出 + conftest reload 列表 |
+| [x] SSE 队列设 `maxsize=100` | ✅ v2.6.5 | `ingestion/sse_handler.py`；慢消费者不再无界堆积 |
+| [x] `repository.count()` 改 O(1) | ✅ v2.6.5 | `db.count_data()` 用 `SELECT COUNT(*)` |
+| [x] `backup.py` 正则支持 3 段版本号 | ✅ v2.6.5 | `get_next_version()` 实测 `v2.6.4` |
+| [x] `useSSE.ts` mock 开关 env 化 | ✅ v2.6.5 | 读 `import.meta.env.VITE_USE_MOCK`（与 `api.ts` 统一） |
+| [x] 删 `models.py` dead models | ✅ v2.6.5 | `AIAnalysisResult` / `DetectionResult` |
+| [x] 巡检/知识库后端只读 API | ✅ v2.6.5 | `GET /api/inspections` + `GET /api/knowledge`；启动自动 seed |
+| [x] 前端 InspectionsPage 接真实 API | ✅ v2.6.5 | `useEffect` + loading/error；`VITE_USE_MOCK=false` 走后端 |
+| [x] 前端 KnowledgePage 接真实 API | ✅ v2.6.5 | 同上 |
+| [x] Git 基线建立 | ✅ v2.6.5 | initial commit + tag v2.6.5；archive/ + backup.py 降为二保 |
+| [ ] 告警状态变更 API | 待做 | `PUT /api/alerts/:id/status` + AlertsPage 按钮；独立刀 |
+| [ ] 巡检/知识库 CRUD | 待做 | UI 有"+新增"按钮但无表单；独立刀 |
+| [ ] ErrorBoundary / 全局 fetch 拦截 | 待做 | 完整版范围；独立刀 |
 
 ---
 
@@ -158,7 +176,7 @@ v2.5.1（已完成）：基础可观测性（请求 ID / 访问日志 / 全局�
   ↓
 v2.5.2（已完成）：数据持久化（db.py 内存列表 → SQLite）
   ↓
-v2.5.3（已完成）：后端单元测试（pytest 套件 6 文件 / 20 cases）
+v2.5.3（已完成）：后端单元测试（pytest 套件 6 文件 / 22 cases，v2.6.5 扩）
   ↓
 v2.6.1（已完成）：分层重构 刀 1（`storage/repository.py` 数据层包装）
   ↓
@@ -170,9 +188,11 @@ v2.6.4（已完成）：分层重构 刀 4（main.py 全面瘦身：删 `latest_
   ↓
 **v2.6.4 起后端分层重构 4/4 全部完成** — 后续可转入新功能开发或质量门禁建设
   ↓
-v2.7+：数据分析 API / Alarm/Inspection/Knowledge 后端 API / 前端真实接入 / 测试覆盖率门禁 / MQTT 可观测性
+v2.6.5（已完成）：清理刀（删 `domain/alarm.py` 死代码 / SSE 队列限界 / `repository.count()` O(1) / `backup.py` 正则修复 / `useSSE` env 化）+ 前端真实接入·标准版（巡检/知识库 2 端点 + 启动 seed + 前端 2 页接入真实 API，mock/real 切换零风险）+ **Git 基线建立**（initial commit + tag v2.6.5）
   ↓
-新功能开发：数据分析（DATA-ANALYSIS-REQUIREMENTS）、告警管理/巡检/知识库后端 API
+v2.7+：告警状态变更 API（PUT /api/alerts/:id/status）/ 巡检/知识库 CRUD / 数据分析 API / 测试覆盖率门禁 / MQTT 可观测性
+  ↓
+新功能开发：数据分析（DATA-ANALYSIS-REQUIREMENTS）
 ```
 
 每个阶段完成后更新此文档，勾选对应任务。
@@ -438,7 +458,7 @@ def health_check():
 
 #### 8.1 后端单元测试
 
-> ✅ **已完成**（2026-06-24 v2.5.3）— pytest 套件 6 文件 / 20 cases 全绿。详见 [CHANGELOG § 2.5.3](./CHANGELOG.md#253---2026-06-24)。
+> ✅ **已完成**（2026-06-24 v2.5.3；v2.6.5 扩到 22 cases）— pytest 套件 6 文件 / 22 cases 全绿。详见 [CHANGELOG § 2.5.3](./CHANGELOG.md#253---2026-06-24)。
 >
 > 实施详情：
 > - 新建 `backend/requirements-dev.txt`（pytest / pytest-asyncio / httpx）
@@ -509,7 +529,7 @@ def test_save_and_get():
 **v2.6.3 刀 3 实施详情**（领域层填充）：
 
 - **新增** `backend/domain/detection.py`：`DetectionService`（`process_incoming` / `summarize_recent`）+ 单例 `detection_service`
-- **新增** `backend/domain/alarm.py`：`AlarmClassifier`（`classify`）+ `AlarmLevel` 类型别名 + 单例 `alarm_classifier`
+- **新增** `backend/domain/alarm.py`：`AlarmClassifier`（`classify`）+ `AlarmLevel` 类型别名 + 单例 `alarm_classifier`（**v2.6.5 已删除**：grep 确认 0 消费者，CHANGELOG [2.6.5] § 清理刀）
 - **新增** `backend/domain/ai.py`：`AIAnalyzer`（`__init__(client, model)` / `async analyze`）+ `_SYSTEM_PROMPT` 常量 + 单例 `ai_analyzer=None`（lifespan 时赋值）
 - **新增** `backend/domain/__init__.py`：聚合导出 3 个类 + 3 个单例
 - **改** `backend/main.py`：

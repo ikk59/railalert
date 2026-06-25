@@ -20,7 +20,7 @@
 | 后端数据 | `backend/db.py`（v2.6.1 起被 `storage/repository.py` 包装） | SQLite 持久化（`data.db`） |
 | 前端入口 | `frontend/src/main.tsx` → `App.tsx` | 5 条路由配置 |
 | 前端业务 | `frontend/src/hooks/` | useEvents / useSSE / useClock / useAI |
-| 前端数据层 | `frontend/src/services/api.ts` | HTTP + SSE 客户端（`USE_MOCK` 硬编码为 true） |
+| 前端数据层 | `frontend/src/services/api.ts` | HTTP + SSE 客户端（`VITE_USE_MOCK` env，默认 true；`VITE_USE_MOCK=false` 走真实后端，v2.6.5 起 Inspections/Knowledge 页已接真实 API） |
 | 前端 Mock | `frontend/src/mocks/static/` | events.json / inspections.json / knowledge.json |
 | 项目根 | `AGENTS.md` / `README.md` / `backup.py` | AI 引导 / 项目说明 / 版本备份 |
 
@@ -122,6 +122,8 @@ python backup.py v3.0
 
 > 执行任何重大改动前，建议先做一次备份。
 > 备份是回滚的最后保障。
+>
+> 📌 **v2.6.7 起版本管理双轨**：Git 是主版本控制（分支 + tag），`backup.py` 是本地不入库快照（二保），用于长刀中途本地保护或离线归档。详见 [AGENTS.md § 刀工作流（Git 化）](../AGENTS.md)。
 
 ---
 
@@ -129,9 +131,9 @@ python backup.py v3.0
 
 - `backend/.env` 含真实 API Key，**绝不提交到代码仓库**
 - 根级 `.gitignore` 已保护 `backend/.env`
-- 生产环境应限制 CORS 来源（当前 `allow_origins=["*"]`，v2.5 §2.3 待修复）
-- 生产环境 AI 接口应添加速率限制（当前无限制，v2.5 §2.2 待修复）
-- 生产环境错误响应不应返回完整堆栈（✅ §2.1 已修复 2026-06-24）
+- 生产环境应限制 CORS 来源（✅ 已修复 v2.5.0 — `ALLOWED_ORIGINS` env，默认 `http://localhost:3000`）
+- 生产环境 AI 接口应添加速率限制（✅ 已修复 v2.5.0 — `slowapi` 5/min）
+- 生产环境错误响应不应返回完整堆栈（✅ 已修复 2026-06-24）
 
 ---
 

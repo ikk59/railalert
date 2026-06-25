@@ -122,7 +122,7 @@ Vite proxy（vite.config.ts）→ FastAPI /api/ai-analyze
 
 ### CORS 跨域
 
-浏览器出于安全考虑，不允许网页从 A 网站请求 B 网站的接口。CORS 就是 B 网站告诉浏览器"我允许 A 网站来请求我"。本项目后端设了 `allow_origins=["*"]`，即允许所有网站——开发方便，但不安全。
+浏览器出于安全考虑，不允许网页从 A 网站请求 B 网站的接口。CORS 就是 B 网站告诉浏览器"我允许 A 网站来请求我"。本项目后端设了 `allow_origins=["*"]`，即允许所有网站——开发方便，但不安全。（v2.5 已改 `ALLOWED_ORIGINS` env，默认只允许 `http://localhost:3000`）
 
 ### Pydantic 校验
 
@@ -146,8 +146,8 @@ Vite proxy（vite.config.ts）→ FastAPI /api/ai-analyze
 **比喻**：Mock 就是"假数据"——餐厅开业前先摆塑料样品菜，不用真做也能拍菜单照片。
 
 **你的项目**：
-- `frontend/src/services/api.ts:4` 有一行 `USE_MOCK = ...` 控制开关
-- `USE_MOCK = true` → 前端读 `src/mocks/static/*.json`（假数据）
+- `frontend/src/services/api.ts:4` 有一行 `USE_MOCK = ...` 控制开关（读 `import.meta.env.VITE_USE_MOCK`，默认 true）
+- `USE_MOCK = true`（默认） → 前端读 `src/mocks/static/*.json`（假数据）
 - `USE_MOCK = false` → 前端真去 `fetch` 后端
 
 看 `api.ts:6-13`：

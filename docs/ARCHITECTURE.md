@@ -168,7 +168,7 @@ frontend/
 │   │   └── KnowledgePage.tsx
 │   ├── hooks/             # useEvents / useSSE / useClock / useAI
 │   ├── services/
-│   │   └── api.ts         # HTTP + SSE 客户端（USE_MOCK=true 硬编码）
+│   │   └── api.ts         # HTTP + SSE 客户端（VITE_USE_MOCK env，默认 true；v2.6.5 起 Inspections/Knowledge 接真实 API）
 │   ├── types/
 │   │   └── railway.ts     # RailwayEvent / ConnStatus / LEVEL_COLORS
 │   ├── mocks/
@@ -199,8 +199,10 @@ frontend/
 | `getLatestMessage()` | GET `/latest` 获取最新事件 |
 | `getHistory()` | GET `/history` 获取全部历史 |
 | `aiAnalyze(eventData, userMessage?)` | POST `/api/ai-analyze` 调 AI 分析 |
+| `getInspections()` | GET `/api/inspections` 拉取巡检任务（v2.6.5） |
+| `getKnowledge()` | GET `/api/knowledge` 拉取知识库 4 类（v2.6.5） |
 
-- 顶部 `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（默认 true）：mock 模式直接返回 `mocks/static/events.json`，不走真实 API
+- 顶部 `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（默认 true）：mock 模式直接返回 `mocks/static/*.json`，不走真实 API；设 `false` 时 5 个页面均走真实后端（Inspections/Knowledge v2.6.5 起接入）
 - SSE 连接由 `hooks/useSSE.ts` 单独维护（不经过 `api.ts`），使用 `EventSource('/api/stream')`
 - EventSource 出错后 3s 自动重连
 
@@ -211,9 +213,9 @@ frontend/
 | Layout | `components/Layout.tsx` | 全局布局：顶部栏（标题/时间/连接状态）+ 左侧导航（5 个模块） |
 | DashboardPage | `pages/DashboardPage.tsx` | 实时监控大屏：KPI、趋势图、AI 分析矩阵、告警流 |
 | AlertsPage | `pages/AlertsPage.tsx` | 告警管理：分级筛选、状态筛选、表格列表、详情抽屉 |
-| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板：待执行/执行中/已完成 三栏（mock 数据） |
+| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板：待执行/执行中/已完成 三栏（v2.6.5 起接真实 API） |
 | AIPage | `pages/AIPage.tsx` | AI 对话：事件上下文 + 聊天窗口 + Markdown 渲染 |
-| KnowledgePage | `pages/KnowledgePage.tsx` | 知识库：分类树 + 列表/详情视图（mock 数据） |
+| KnowledgePage | `pages/KnowledgePage.tsx` | 知识库：分类树 + 列表/详情视图（v2.6.5 起接真实 API） |
 | Panel | `components/ui/Panel.tsx` | 通用面板（硬边框） |
 | KpiCard | `components/ui/KpiCard.tsx` | KPI 指标卡片（数字 + 趋势 + 状态） |
 | StatusLight | `components/ui/StatusLight.tsx` | 状态指示灯（绿/黄/红 + 脉冲动画） |
@@ -256,7 +258,7 @@ frontend/
 5. **~~AI 接口无速率限制~~**：✅ 已修复（v2.5.0，`slowapi` 5/min）
 6. **~~CORS 全开~~**：✅ 已修复（v2.5.0，`ALLOWED_ORIGINS` env）
 7. **~~空目录填充~~**：✅ 已完成（v2.6.1-2.6.3，`domain/` `ingestion/` `storage/` 均已填充）
-8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 6 文件 / 20 cases 全绿；仍缺集成测试、E2E）
+8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 6 文件 / 22 cases 全绿，v2.6.5 扩；仍缺集成测试、E2E）
 9. **~~`USE_MOCK` 硬编码~~**：✅ 已修复（`VITE_USE_MOCK` env，`api.ts` + `useSSE.ts` 均读取）
 
 ---

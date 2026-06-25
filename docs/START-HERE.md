@@ -53,7 +53,7 @@
 
 **关键文件**：
 - `frontend/src/App.tsx` — 路由
-- `frontend/src/services/api.ts` — HTTP/SSE 客户端（**USE_MOCK 硬编码**）
+- `frontend/src/services/api.ts` — HTTP/SSE 客户端（`VITE_USE_MOCK` env，默认 mock）
 - `frontend/src/hooks/useSSE.ts` — SSE 封装（3s 自动重连）
 - `frontend/src/types/railway.ts` — 类型定义 + 告警等级配色
 

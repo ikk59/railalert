@@ -11,6 +11,107 @@
 
 ---
 
+## [2.6.5] - 2026-06-25
+
+v2.6.5 合并两把子刀：清理刀（third-party 架构 review 的 P0/P1 低风险清单）+ 前端真实接入·标准版。**Git 基线在此刀建立**（initial commit `a53b8d3`）。
+
+### Sub-Knife 1 · 清理刀
+
+依据第三方架构 review（`rail_ai_architecture_review_2026-06-25.md`）的 P0/P1 低风险清单逐项落地。**零功能变更**。
+
+#### Removed · 删死代码 / 临时快照
+
+- **`backend/domain/alarm.py`**（整个文件删除）— `AlarmClassifier.classify` 仅做白名单透传，0 消费者（grep 确认 `on_mqtt_message` 未调用 `alarm_classifier.classify`）；CHANGELOG v2.6.3 自承"无消费者调用，为未来留接口"。同步删 `backend/domain/__init__.py` 导出（`AlarmClassifier` / `AlarmLevel` / `alarm_classifier`）+ `backend/tests/conftest.py` reload 列表去掉 `domain.alarm`
+- **`backend/models.py::AIAnalysisResult` + `DetectionResult`** — Pydantic 模型定义后无路由引用（grep 0 命中），属 v2.5 死代码遗留
+- **`archive/v2.5-incomplete` / `archive/v2.5-pre` / `archive/v2.5-pre3rd`** — 3 个临时快照（review 命中"每次 backup.py 复制 ~16 个旧版"恶化点）；archive/ 从 11 → 8 个快照
+- **`backend/*.log`** — pytest 残留日志；同步 `.gitignore` 加 `backend/*.log`
+
+#### Changed · 修复 / 优化
+
+- **`backend/storage/repository.py::count()`** O(n) → O(1)：`len(self.get_all())` → `db.count_data()`（新增 `SELECT COUNT(*)` 函数）。`/health` 的 `data_count` 在数据量增长时不再随表扫描
+- **`backend/ingestion/sse_handler.py`** SSE 队列无界 → 有界：`asyncio.Queue()` → `asyncio.Queue(maxsize=100)`。慢消费者不再无限堆积内存
+- **`frontend/src/hooks/useSSE.ts`** mock 开关硬编码 `true` → 读 `import.meta.env.VITE_USE_MOCK`（与 `api.ts` 统一）
+- **`backup.py::get_next_version()`** 正则修复：`r"^v(\d+)\.(\d+)$"` → `r"^v(\d+)\.(\d+)(?:\.(\d+))?$"`，支持 3 段版本号（`v2.6.4`）；递增逻辑改为优先 patch。实测 `get_next_version()` 正确返回 `v2.6.4`
+- **5 份文档漂移**：DEPLOYMENT / DATA-FLOW / ARCHITECTURE / CURRENT_STATE / AGENTS — 修 CORS 表述、AI 代码位置、`USE_MOCK` env、`BACKEND_URL` env、"未来重构"→"已完成"等
+
+#### 验证（清理刀）
+
+- `python -m pytest tests/ -v` → **20/20 通过**
+- `npm run lint` / `npx tsc -b` → clean
+- `backup.py get_next_version()` 实测 → `v2.6.4` ✅
+- `git ls-files archive/` 确认 archive/ 已在 .gitignore，不污染新 Git 基线
+
+#### 技术决策（清理刀）
+
+- **保留 `DetectionService`** — `process_incoming` 虽薄壳透传，但 `main.py::on_mqtt_message` 实际调用它，删会破坏路由链路；只删真正 0 消费者的 `AlarmClassifier`
+- **`db.count_data()` 而非内联 SQL** — 保留 repository 边界，`count()` 仍走 `DetectionRepository`，未来切 MySQL 只动 `db.py`
+- **SSE `maxsize=100`** 满队列走默认 `put_nowait` 抛 `QueueFull`，由 SSE broker 的 `call_soon_threadsafe` 调度吞掉异常（不崩进程），相比无界队列是更安全的失败模式
+
+### Sub-Knife 2 · 前端真实接入·标准版
+
+目标：把 `VITE_USE_MOCK` 从 `true`（mock 模式）切到 `false` 不再让前端崩。新加巡检 / 知识库两个只读端点，前端两个页面接入真实 API。**对新功能开放**，但范围限于"只读 + seed 数据"，不做 CRUD / 状态变更（留独立刀）。
+
+#### Added · 后端
+
+- **`backend/models.py`** 新增 3 个 Pydantic 模型（`Inspection` 15 字段 / `KnowledgeItem` 含 `ConfigDict(extra="allow")` / `KnowledgeCollection` 4 类列表）
+- **`backend/db.py`** 新增 2 张表（`inspections` / `knowledge_items`，后者带 `category` 索引）+ 5 个函数（`save_inspection` / `get_all_inspections` / `save_knowledge_item(data, bucket=None)` / `get_knowledge_by_category` / `get_all_knowledge`）+ **`seed_initial_data()`**：表空时从 `frontend/src/mocks/static/*.json` 自动导入
+  - **`bucket` 参数**：存储分组 key（`devices` 等），item 自身的 `category` 字段（如"轨道设备"）保留在 `data` 内不动 —— 修复了首批实现误把中文 `category` 当桶 key 导致归类失败的 bug
+- **`backend/storage/inspection_repository.py`**（新建）：`InspectionRepository(save / get_all)`
+- **`backend/storage/knowledge_repository.py`**（新建）：`KnowledgeRepository(save(data, bucket) / get_all / get_by_category)`
+- **`backend/storage/__init__.py`** 导出扩展为 3 个 repo
+- **`backend/main.py`** 新增 2 个端点 + lifespan 调 seed：
+  - `GET /api/inspections` → `List[Inspection]`
+  - `GET /api/knowledge` → `KnowledgeCollection`
+  - lifespan 内 `db.seed_initial_data()`（MQTT 启动前）
+- **`backend/tests/test_api.py`** 加 2 个 case：`test_api_inspections_returns_list` / `test_api_knowledge_returns_collection`（→ 总 22 cases）
+
+#### Changed · 前端
+
+- **`frontend/src/types/railway.ts`** 新增 3 个类型（`Inspection` / `KnowledgeItem` 含索引签名 `[key: string]: string | string[] | number | null | undefined` / `KnowledgeCollection`）
+- **`frontend/src/services/api.ts`** 新增 `getInspections()` / `getKnowledge()`，沿用 `USE_MOCK ? mock : fetch` 模式
+- **`frontend/src/pages/InspectionsPage.tsx`** 去掉 `import mockInspections`，改 `useEffect` 拉 `getInspections()`，加 `isLoading` / `error` 占位；本地 `interface Inspection` 删除，改 import `@/types/railway`
+- **`frontend/src/pages/KnowledgePage.tsx`** 同上模式拉 `getKnowledge()`；本地 `interface BaseItem` 改为各 `DeviceItem` / `RepairItem` / `RegulationItem` / `CaseItem` 直接 `extends KnowledgeItem`（修复空接口 lint + downcast 类型错误）；`CATEGORIES` 加 `as const` 修 `string` 索引签名错误
+
+#### 验证（前端真实接入刀）
+
+- `python -m pytest tests/ -v` → **22/22 通过**（4.95s）
+- `npm run lint` / `npx tsc -b` → clean
+- `npm run build` → 2509 modules transformed，dist/ 生成正常
+- **后端 smoke test**（真实 uvicorn，端口 8001）：`/api/inspections` 返回 15 条 ✅；`/api/knowledge` 4 类均非空（devices 8 / repairs 6 / regulations 5 / cases 8）✅
+- **mock/real 切换**：`VITE_USE_MOCK=true`（默认）走 mock JSON；`false` 走 `/api/*`（同一套代码，env 控制），tsc 两路径都通过
+
+#### 技术决策（前端真实接入刀）
+
+- **启动自动 seed 而非 manual CLI** — 零配置开箱可用（`VITE_USE_MOCK=false` 一跑就有数据）；seed 仅在表空时执行，不覆盖已有数据；测试用 tmp DB，seed 也走真实路径，无需 mock
+- **`KnowledgeItem` 用 `ConfigDict(extra="allow")`** — 知识库 4 类字段差异大（device 有 model/manufacturer，case 有 confidence/foreign_body），强类型 union 会让渲染层大量 narrow；用索引签名 + downcast 更实用，前端已有 `(i as DeviceItem).location` 模式
+- **不补 Inspection/Knowledge 的 CRUD / 状态变更** — UI 有"+新增"按钮但无表单，工作量大；本刀目标是"mock→real 切换可用"，CRUD 留独立刀
+- **不补 Alerts 状态变更** — AlertsPage 当前无"确认"按钮后端接口；独立刀
+- **不加 ErrorBoundary / 全局 fetch 拦截** — 完整版范围，本刀只加每页本地 `error` 状态
+
+#### 文档同步（前端真实接入刀，已并刀 A）
+
+- `docs/API.md` 加 2 端点文档 + "规划中接口"状态更新 + USE_MOCK 切换段改为 env 化
+- `docs/CURRENT_STATE.md` 升级为 v2.6.5 快照（文件清单 / 22 cases / API 表 / env 说明）
+- `AGENTS.md` 更新版本号、22 cases、模型/存储层描述
+
+### Git 基线（v2.6.5）
+
+- **`git init` + initial commit** `a53b8d3` "v2.6.5: 清理刀 (initial commit)"
+- **commit** `e0feaad` "v2.6.5: 前端真实接入刀 (standard)" on `v2.6.5-real-mock` branch
+- **merge** `b05011d` "Merge v2.6.5-real-mock: 前端真实接入刀 (standard)" to `main`（`--no-ff`）
+- **tag** `v2.6.5`（annotated）
+- archive/ 8 个旧快照 + backup.py 是**本刀前的回滚二保**；Git 为主控
+
+### 未做
+
+- 刀 A 文档同步（CHANGELOG/ROADMAP/DEVELOPMENT/ARCHITECTURE... 漂移修复）— 留 v2.6.6
+- 刀 B Git 工作流规范化（AGENTS.md 加"刀工作流"节、DEVELOPMENT.md §四 拆分、backup.py 降二保）— 留 v2.6.7
+- AlertsPage "确认告警"按钮 + `PUT /api/alerts/:id/status` — 独立刀
+- 完整版：ErrorBoundary / 全局 fetch 拦截 / 骨架屏 — 独立刀
+- 覆盖率门禁（pytest-cov）+ CI 集成 — 独立刀
+
+---
+
 ## [2.6.4] - 2026-06-25
 
 后端分层重构 · 第四刀：main.py 全面瘦身。**零功能变更**（4.5.4 完成；后端分层重构 4/4 ✅）。
@@ -304,6 +405,7 @@ AI 接口速率限制，保护 Qwen 额度不被恶意/意外刷爆。
 
 > 📜 **v2.5.1 / v2.5.2 / v2.5.3** 三个补丁版本已归档至 [archive/changelog/CHANGELOG-v2.5.1-v2.5.3.md](./archive/changelog/CHANGELOG-v2.5.1-v2.5.3.md)，不在主 AI 上下文加载。
 >
-> 滚动规则：主 CHANGELOG 仅保留最近 3 个版本；超出后由 [DEVELOPMENT.md §6.3 文档维护规则](./DEVELOPMENT.md#63-文档维护规则)触发归档。
+> 滚动规则：主 CHANGELOG 仅保留最近 4 个版本（v2.6.5 / v2.6.4 / v2.6.3 / v2.6.2）；超出后由 [DEVELOPMENT.md §6.3 文档维护规则](./DEVELOPMENT.md#63-文档维护规则)触发归档。
 
 > 📌 **v2.6.4 顺手修正**：v2.6.3 段之前误插在底部，已按倒序规则上移到 v2.6.2 之前；v2.6.4 段同时加在顶部。
+> 📌 **v2.6.5 注册规则扩展**：本版含"清理刀"和"前端真实接入·标准版"两把子刀，按 [2.5.0] 三刀一段先例合并为单段，用 `### Sub-Knife` 细分。
