@@ -29,6 +29,98 @@
 
 ---
 
+## 刀工作流（Git 化）
+
+> 自 v2.6.5 起建立 Git 基线，"刀"（一组边界清晰的改动）是版本推进的固定粒度。每个刀走"分支 → 改 → 测 → 合并 → tag"。
+
+### 1. 切分支
+
+```bash
+git checkout -b v{ver}-{name}   # 例：v2.6.7-workflow
+```
+
+分支命名：`v{major}.{minor}.{patch}-{kebab-name}`，`{name}` 简短英文概括刀主题。
+
+### 2. 改
+
+- 在分支内编辑；commit 粒度灵活：短刀一分支一 commit，长刀可多 commit（都留在同一分支）
+- 长刀中途可打**不入库快照**保护（archive/ 已 gitignore，不会污染仓库）：
+  ```bash
+  python backup.py v{ver}-{name}-mid
+  ```
+
+### 3. 测（门槛）
+
+合并前**必须全绿**：
+
+```bash
+# 后端（在 backend/，需先 conda activate rail_ai）
+python -m pytest tests/ -v          # v2.6.5 起 22 cases
+
+# 前端（在 frontend/）
+npm run lint                         # eslint
+npx tsc -b                           # 类型检查
+npm run build                        # 生产构建（可选，改了前端代码时跑）
+```
+
+纯文档刀可只跑 grep 验证（无代码改动），不必强跑 pytest。
+
+### 4. 合并（保留分支结构）
+
+```bash
+git add .
+git commit -m "{ver}: {刀名} ({scope})"
+git checkout main
+git merge --no-ff v{ver}-{name} -m "Merge v{ver}-{name}: {刀名}"
+```
+
+`--no-ff` 强制生成 merge commit，保留分支拓扑。
+
+### 5. 打 tag
+
+```bash
+git tag -a v{ver} -m "v{ver}: {刀名}"
+```
+
+tag 命名 `v{major}.{minor}.{patch}`（annotated tag）。多把子刀合并到同一版本时共用一个 tag（先例：[2.5.0] 三刀一段、[2.6.5] 两刀一段）。
+
+### 6. 文档同步
+
+每个刀完成后同步：
+
+- `docs/CURRENT_STATE.md` — 事实基准（必更）
+- `docs/CHANGELOG.md` — 追加一段（必更）
+- 触及 API / 文件清单 → `docs/API.md` / `docs/DEVELOPMENT.md`
+- 触及任务勾选 → `docs/ROADMAP.md`
+
+详见 [docs/DEVELOPMENT.md §6.3 文档维护规则](./docs/DEVELOPMENT.md#63-文档维护规则)。
+
+---
+
+## 版本管理（Git 主 + backup.py 辅）
+
+**Git 是主版本控制**（分支 + tag，见上文"刀工作流"）。
+
+**`backup.py` 是本地不入库快照**（二保），用途：
+
+1. **长刀中途本地保护**：长刀跑 1-2 小时后打 `v{ver}-mid` 快照，出错可回退。
+2. **离线归档**：Git 不可用时仍能存档。
+3. **整树快照**：比 Git commit 更直观地回滚整个目录树。
+
+```bash
+# 自动递增版本号（v2.6.5 → v2.6.6 ...）
+python backup.py
+
+# 指定版本号
+python backup.py v3.0
+```
+
+脚本将项目文件复制到 `archive/v{version}/`，自动排除 `node_modules`、`__pycache__`、`.env`、`.git`、`archive/` 等。
+
+> archive/ 目录在 `.gitignore` 内，**不入库**，仅作本地保护。
+
+---
+
 ## Backend key facts
 
 - **Entry point**: `backend/main.py` → `uvicorn main:app`
@@ -173,20 +265,6 @@ frontend/
 | MQTT / SSE / FastAPI / AI 概念 | [docs/LEARN.md](./docs/LEARN.md) | 通俗解释 |
 | 开发中的坑 | [docs/PITFALLS.md](./docs/PITFALLS.md) | 经验 |
 | 后续数据分析需求（前端视角） | [docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md](./docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | v1.0 需求稿（已归档，⏸ 未实施） |
-
----
-
-## Backup / versioning
-
-```bash
-# 自动递增版本号（v2.4 → v2.5 ...）
-python backup.py
-
-# 指定版本号
-python backup.py v3.0
-```
-
-脚本将项目文件复制到 `archive/v{version}/`，自动排除 `node_modules`、`__pycache__`、`.env`、`.git`、`archive/` 等。执行任何重大改动前，建议先做一次备份。
 
 ---
 

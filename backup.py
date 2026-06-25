@@ -1,7 +1,14 @@
 """
-项目版本备份脚本
+项目本地版本快照脚本（二保）。
+
+定位：Git 是主版本控制（分支 + tag，见 AGENTS.md § 刀工作流）；
+本脚本用于本地不入库快照（archive/ 已 .gitignore），典型场景：
+  1. 长刀中途本地保护（跑 1-2 小时后打 v{ver}-mid 快照，出错可回退）
+  2. 离线归档（Git 不可用时仍能存档）
+  3. 整树快照（比 Git commit 更直观地回滚整个目录树）
+
 用法:
-  python backup.py                          # 自动递增版本号 (v2.6.2 -> v2.6.3)
+  python backup.py                          # 自动递增版本号 (v2.6.6 -> v2.6.7)
   python backup.py v3.0                     # 指定版本号
   python backup.py --docs-only v2.7-docs    # 仅备份 docs/ 目录到 archive/v2.7-docs/
 
