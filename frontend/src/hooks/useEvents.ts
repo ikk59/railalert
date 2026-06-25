@@ -5,6 +5,7 @@ import { useSSE } from "./useSSE";
 
 interface UseEventsReturn {
   events: RailwayEvent[];
+  setEvents: React.Dispatch<React.SetStateAction<RailwayEvent[]>>;
   latestEvent: RailwayEvent | null;
   isLoading: boolean;
   error: string | null;
@@ -42,17 +43,31 @@ export function useEvents(): UseEventsReturn {
 
   useEffect(() => {
     if (!initialLoaded.current || sseEvents.length === 0) return;
-    const newOnes = sseEvents.filter((e) => !processedIds.current.has(e.alarm_id));
-    if (newOnes.length === 0) return;
-    newOnes.forEach((e) => processedIds.current.add(e.alarm_id));
-    setEvents((prev) => [...newOnes, ...prev].slice(0, 200));
-  }, [sseEvents]);
 
-  const latestEvent = events[0] ?? null;
+    setEvents((prev) => {
+      const additions: RailwayEvent[] = [];
+      const updateById = new Map<string, RailwayEvent>();
+
+      for (const e of sseEvents) {
+        if (processedIds.current.has(e.alarm_id)) {
+          updateById.set(e.alarm_id, e);
+        } else {
+          processedIds.current.add(e.alarm_id);
+          additions.push(e);
+        }
+      }
+
+      const merged = prev.map((e) => updateById.get(e.alarm_id) ?? e);
+      // Remove any updates that were applied to events no longer in the window;
+      // they will be picked up on the next /api/events/recent refresh if needed.
+      return [...additions, ...merged].slice(0, 200);
+    });
+  }, [sseEvents]);
 
   return {
     events,
-    latestEvent,
+    setEvents,
+    latestEvent: events[0] ?? null,
     isLoading,
     error,
     connStatus,

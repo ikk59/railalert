@@ -11,6 +11,56 @@
 
 ---
 
+## [2.7.0] - 2026-06-25
+
+告警状态变更 API（L2 标准刀）。**事件流保持不可变**，人工确认状态通过独立 `alert_overrides` 表做 read-time merge，并广播 SSE 让多客户端实时同步。
+
+### Added · 后端
+
+- **`backend/db.py`**：`alert_overrides` 表（`alarm_id` PK / `status` / `updated_at`）+ `get_all_overrides` / `get_alert_override` / `set_alert_override` 3 函数
+- **`backend/models.py`**：`AlertStatus` Literal + `AlertStatusUpdate` Pydantic 模型
+- **`backend/storage/repository.py`**：`DetectionRepository.set_alert_status` + `_apply_overrides` + `_alarm_exists`；`get_all` / `get_latest` 返回 merge 后的 effective status
+- **`backend/main.py`**：`PUT /api/alerts/{alarm_id}/status`；校验 404（alarm_id 不存在）/ 422（非法状态）；成功后 `sse_broker.broadcast(merged_event)`
+- **`backend/domain/metrics.py`**：新增 `alert_status_updates_total` 计数器
+
+### Added · 前端
+
+- **`frontend/src/types/railway.ts`**：导出 `AlertStatus = "未确认" | "已确认"`
+- **`frontend/src/services/api.ts`**：`updateAlertStatus(alarmId, status)`；mock 模式抛 `MOCK_MODE_NO_BACKEND` 由调用方本地更新
+- **`frontend/src/hooks/useEvents.ts`**：SSE 合并逻辑改为「已存在的 `alarm_id` 替换 / 不存在追加」，支持状态变更实时同步到 Dashboard / AI / Alerts 三页
+- **`frontend/src/pages/AlertsPage.tsx`**：告警详情面板加「确认告警 / 撤销确认」按钮；loading + error 状态；mock/real 双路径
+
+### Changed · 文档清理
+
+- **`docs/ROADMAP.md`**：§4.6 勾选「告警状态变更 API」✅；删除 §4.3.2 `mocks/dynamic/` 与 §4.3.4 API 契约两项；新增「后端 Pydantic → 前端 TS 类型自动生成（openapi-typescript）」任务
+
+### 技术决策
+
+- **独立表覆盖，不改 detections** — 事件流（MQTT 原始数据）必须不可变；运维状态变更写在 `alert_overrides`，读时 merge
+- **Read-time merge 在 repository 层** — `db.py` 保持原始 JSON；所有读路径自动拿到 effective status
+- **2 态机而非 4 态** — 当前业务只需要「未确认 / 已确认」；转派/忽略等留独立刀
+- **SSE 广播 merged event** — 多客户端实时同步；`useEvents` in-place replace 保证 Dashboard / AI / Alerts 三页一致
+- **乐观更新 + SSE 兜底** — 前端先更新本地 state，SSE 到达后再次 reconcile，避免网络抖动导致 UI 闪烁
+- **`_alarm_exists` 当前 O(n) 扫描** — 测试与演示规模足够；后续数据量大时建 `alarm_id` 索引（独立刀）
+
+### 验证
+
+- `pytest` **26/26 passed**（原 22 + 新增 4）
+- `npm run lint` clean
+- `npx tsc -b` clean
+- `npm run build` 通过（可选）
+- 手动 smoke：mock 模式点确认 → 本地状态更新；real 模式点确认 → 后端持久化 + SSE 广播
+
+### 未做
+
+- 巡检/知识库 CRUD（按钮先 disabled 标建设中）
+- ErrorBoundary / 全局 fetch 拦截
+- MQTT 可观测性
+- openapi-typescript 自动生成 TS 类型
+- 数据分析 API
+
+---
+
 ## [2.6.9] - 2026-06-25
 
 README 漂移修复刀（L1 小刀）。**单文件、零代码逻辑变更**（README.md 15 处修复）。

@@ -1,6 +1,6 @@
-# AGENTS.md — rail_ai（v2.6.5 文档快照）
+# AGENTS.md — rail_ai（v2.7.0 文档快照）
 
-> 文档快照：v2.6.5（v2.6.4 → v2.6.5，前端真实接入刀：巡检 / 知识库后端接口 + 启动自动 seed + 前端 mock/real 切换，2026-06-25）
+> 文档快照：v2.7.0（v2.6.9 → v2.7.0，告警状态变更刀：独立 `alert_overrides` 表 + read-time merge + SSE 广播 + 前端确认按钮，2026-06-25）
 >
 > 本文件供 AI 编码助手快速了解项目结构。**所有"代码实际状态"的细节请引用 [docs/CURRENT_STATE.md](./docs/CURRENT_STATE.md)**。
 
@@ -55,7 +55,7 @@ git checkout -b v{ver}-{name}   # 例：v2.6.7-workflow
 
 ```bash
 # 后端（在 backend/，需先 conda activate rail_ai）
-python -m pytest tests/ -v          # v2.6.5 起 22 cases
+python -m pytest tests/ -v          # v2.7.0 起 26 cases
 
 # 前端（在 frontend/）
 npm run lint                         # eslint
@@ -130,8 +130,8 @@ python backup.py v3.0
 - **AI provider**: DashScope (阿里云百炼) Qwen-Plus, key from `.env` → `DASHSCOPE_API_KEY`. Uses OpenAI SDK compatible mode (`openai.AsyncOpenAI`).
 - **SSE endpoint**: `GET /api/stream` — pushes new MQTT events to all connected clients, 30s keepalive
 - **CORS**: `ALLOWED_ORIGINS` env, default `http://localhost:3000` (v2.5.0 收紧)
-- **Tests**: `backend/tests/` 6 文件 / 22 cases pytest 套件（v2.5.3 / v2.6.5）。命令：`cd backend && python -m pytest tests/ -v`
-- **`models.py` Pydantic models** — `DetectionData` + `AIAnalyzeRequest` + `Inspection` + `KnowledgeItem` + `KnowledgeCollection`; AI entry uses `DetectionData`; new `/api/inspections` and `/api/knowledge` use the new models.
+- **Tests**: `backend/tests/` 6 文件 / 26 cases pytest 套件（v2.5.3 / v2.7.0）。命令：`cd backend && python -m pytest tests/ -v`
+- **`models.py` Pydantic models** — `DetectionData` + `AIAnalyzeRequest` + `Inspection` + `KnowledgeItem` + `KnowledgeCollection` + `AlertStatusUpdate`; AI entry uses `DetectionData`; `/api/inspections` and `/api/knowledge` use the new models; `/api/alerts/{alarm_id}/status` uses `AlertStatusUpdate`.
 - **`ai_service.py` has been deleted** (v2.3 dead code cleanup). AI logic lives in `domain/ai.py` (`AIAnalyzer.analyze`); `main.py` lifespan constructs the `AsyncOpenAI` client and injects it.
 - **Layered architecture complete** (`domain/` `ingestion/` `storage/` all filled v2.6.1-2.6.4). `domain/alarm.py` removed v2.6.5 (dead code, 0 consumers).
 
@@ -194,6 +194,7 @@ python-dotenv==1.0.1
 - **Python version**: project uses Python 3.9
 - **Layered architecture complete**: `backend/domain/` `ingestion/` `storage/` all filled (v2.6.1-2.6.4). `domain/alarm.py` removed v2.6.5 (dead code, 0 consumers).
 - **`VITE_USE_MOCK` env (default true)** in `src/services/api.ts:4` + `src/hooks/useSSE.ts:6` — when true, all data flows through mock JSON, not real backend API
+- **Detection event stream is immutable** — `backend/db.py` detections table stores raw MQTT JSON; manual alert status changes go to `alert_overrides` and are merged at read time by `DetectionRepository`
 - **`backend/.env` is gitignored** — never commit real API keys
 - **`vite.config.ts` proxy target** is `BACKEND_URL` env (default `localhost:8000`) — changing backend port can use env or edit this file
 
@@ -203,14 +204,14 @@ python-dotenv==1.0.1
 
 ```
 backend/
-  main.py        — FastAPI app, routes, SSE, 4 middlewares, lifespan (+ /api/inspections / /api/knowledge)
+  main.py        — FastAPI app, routes, SSE, 4 middlewares, lifespan (+ /api/inspections / /api/knowledge / /api/alerts/:id/status)
   mqtt_client.py — MQTTSubscriber class, hardcoded broker IP
-  db.py          — SQLite storage (sqlite3, data.db) + inspections / knowledge_items tables + startup seed
-  models.py      — Pydantic models (DetectionData, AIAnalyzeRequest, Inspection, KnowledgeItem, KnowledgeCollection)
+  db.py          — SQLite storage (sqlite3, data.db) + inspections / knowledge_items / alert_overrides tables + startup seed
+  models.py      — Pydantic models (DetectionData, AIAnalyzeRequest, Inspection, KnowledgeItem, KnowledgeCollection, AlertStatusUpdate)
   domain/        — Business logic (detection / ai / metrics; alarm.py removed v2.6.5)
   ingestion/     — Data ingestion (SSE handler / sse_broker)
   storage/       — Data access layer (repository pattern over db.py)
-    repository.py              — DetectionRepository
+    repository.py              — DetectionRepository (read-time merge alert_overrides)
     inspection_repository.py   — InspectionRepository
     knowledge_repository.py    — KnowledgeRepository
 
@@ -277,7 +278,8 @@ frontend/
 3. Callback: save_data(data) → INSERT into SQLite
 4. Callback: push data to all SSE queues → clients receive via EventSource
 5. Frontend useSSE() → EventSource onmessage → useEvents merges into state
-6. User triggers AI analysis → POST /api/ai-analyze → AsyncOpenAI.chat.completions.create(qwen-plus)
+6. User confirms an alert → PUT /api/alerts/:id/status → write to alert_overrides → SSE broadcast → all clients update state
+7. User triggers AI analysis → POST /api/ai-analyze → AsyncOpenAI.chat.completions.create(qwen-plus)
 ```
 
 > 📖 完整数据流：见 [docs/DATA-FLOW.md](./docs/DATA-FLOW.md) 与 [docs/CURRENT_STATE.md § 四、SSE 行为](./docs/CURRENT_STATE.md#四-sse-行为)

@@ -74,7 +74,8 @@
 |------|------|------|
 | [ ] 前端 UI 优化 | 进行中 | 工业控制风格重设计，详见 [FRONTEND-REDESIGN.md](./FRONTEND-REDESIGN.md) |
 | [ ] 数据分析能力扩展 | 待定 | 详见 [archive/future/DATA-ANALYSIS-REQUIREMENTS.md](./archive/future/DATA-ANALYSIS-REQUIREMENTS.md)（远期需求稿，⏸ 未实施） |
-| [ ] 后端新功能 | 部分完成 v2.6.5 | 巡检任务 / 知识库只读 API 已实现；告警状态变更（PUT /api/alerts/:id/status）待做 |
+| [ ] 后端 Pydantic → 前端 TS 类型自动生成 | 新增 | 使用 `openapi-typescript` 从 FastAPI OpenAPI schema 生成 `src/types/api-generated.ts`，替代手写类型与已取消的 `mocks/dynamic/` |
+| [x] 后端新功能 | 部分完成 v2.7.0 | 巡检任务 / 知识库只读 API 已实现；告警状态变更已实现（PUT /api/alerts/:id/status） |
 
 ---
 
@@ -108,11 +109,11 @@
 | 任务 | 状态 | 说明 |
 |------|------|------|
 | [x] 4.3.1 创建 `mocks/static/` 目录 | 已完成 | 存放静态演示数据（JSON 文件） |
-| [ ] 4.3.2 创建 `mocks/dynamic/` 目录 | 待开始 | 定义动态数据结构（TypeScript 类型） |
 | [x] 4.3.3 填充演示数据 | 已完成 | events.json / inspections.json / knowledge.json（3 个） |
-| [ ] 4.3.4 定义 API 契约 | 待开始 | 在 `mocks/dynamic/` 中定义 API 响应类型，与未来后端接口对齐 |
+| [-] 4.3.2 / 4.3.4 `mocks/dynamic/` + API 契约 | 已取消 | 思路过时（v2.6.5 后 mock 弱化），改为 openapi-typescript 自动生成 TS 类型 |
 
 > 旧文档提及的 `devices.json`、`alerts-history.json` **未创建**，已从计划中移除。
+> `mocks/dynamic/` 计划已取消，替代任务见「后续功能规划」。
 
 ### 4.4 视觉优化
 
@@ -145,7 +146,7 @@
 | [x] 前端 InspectionsPage 接真实 API | ✅ v2.6.5 | `useEffect` + loading/error；`VITE_USE_MOCK=false` 走后端 |
 | [x] 前端 KnowledgePage 接真实 API | ✅ v2.6.5 | 同上 |
 | [x] Git 基线建立 | ✅ v2.6.5 | initial commit + tag v2.6.5；archive/ + backup.py 降为二保 |
-| [ ] 告警状态变更 API | 待做 | `PUT /api/alerts/:id/status` + AlertsPage 按钮；独立刀 |
+| [x] 告警状态变更 API | ✅ v2.7.0 | `PUT /api/alerts/:id/status` + `alert_overrides` 表 + SSE 广播 + AlertsPage 按钮 |
 | [ ] 巡检/知识库 CRUD | 待做 | UI 有"+新增"按钮但无表单；独立刀 |
 | [ ] ErrorBoundary / 全局 fetch 拦截 | 待做 | 完整版范围；独立刀 |
 
@@ -190,7 +191,9 @@ v2.6.4（已完成）：分层重构 刀 4（main.py 全面瘦身：删 `latest_
   ↓
 v2.6.5（已完成）：清理刀（删 `domain/alarm.py` 死代码 / SSE 队列限界 / `repository.count()` O(1) / `backup.py` 正则修复 / `useSSE` env 化）+ 前端真实接入·标准版（巡检/知识库 2 端点 + 启动 seed + 前端 2 页接入真实 API，mock/real 切换零风险）+ **Git 基线建立**（initial commit + tag v2.6.5）
   ↓
-v2.7+：告警状态变更 API（PUT /api/alerts/:id/status）/ 巡检/知识库 CRUD / 数据分析 API / 测试覆盖率门禁 / MQTT 可观测性
+v2.7.0（已完成）：告警状态变更 API（独立 `alert_overrides` 表 + read-time merge + SSE 广播 + AlertsPage 确认/撤销按钮）
+  ↓
+v2.7+：巡检/知识库 CRUD / 后端 Pydantic → 前端 TS 类型自动生成 / 数据分析 API / 测试覆盖率门禁 / MQTT 可观测性
   ↓
 新功能开发：数据分析（DATA-ANALYSIS-REQUIREMENTS）
 ```

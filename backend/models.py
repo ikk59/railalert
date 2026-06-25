@@ -1,6 +1,13 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
+
+
+AlertStatus = Literal["未确认", "已确认"]
+
+
+class AlertStatusUpdate(BaseModel):
+    status: AlertStatus
 
 
 class DetectionData(BaseModel):

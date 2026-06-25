@@ -1,9 +1,9 @@
-# 代码实际状态快照（v2.6.5）
+# 代码实际状态快照（v2.7.0）
 
-> 本文档是 v2.6.5 前端真实接入·标准版完成后的事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
+> 本文档是 v2.7.0 告警状态变更 API 完成后的事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-06-25
-> 适用版本：v2.6.5（v2.6.4 → v2.6.5，前端真实接入刀：巡检 / 知识库后端接口 + 启动自动 seed + 前端 mock/real 切换）
+> 适用版本：v2.7.0（v2.6.9 → v2.7.0，告警状态变更刀：独立 `alert_overrides` 表 + read-time merge + SSE 广播 + 前端确认按钮）
 
 ---
 
@@ -15,17 +15,17 @@
 backend/
 ├── main.py              # FastAPI 入口、路由、SSE、AI 分析（已抽到 domain.ai）、可观测中间件（请求 ID / 访问日志 / 全局异常）、/health 增强；改用 detection_repo + inspection_repo + knowledge_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.5 新增 /api/inspections 与 /api/knowledge，lifespan 内调用 db.seed_initial_data()
 ├── mqtt_client.py       # MQTTSubscriber 类，硬编码 Broker IP
-├── db.py                # SQLite 持久化存储（sqlite3，data.db）— detections / inspections / knowledge_items 三张表；启动自动 seed（表空时从 frontend mocks 导入）
-├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection）
+├── db.py                # SQLite 持久化存储（sqlite3，data.db）— detections / inspections / knowledge_items / alert_overrides 四张表；启动自动 seed（表空时从 frontend mocks 导入）
+├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate）
 ├── requirements.txt     # 生产依赖
 ├── requirements-dev.txt # 开发依赖（pytest，仅测试用）
-├── tests/               # pytest 单元测试套件（v2.5.3 新增，6 文件 / 22 cases）
+├── tests/               # pytest 单元测试套件（v2.5.3 新增，6 文件 / 26 cases）
 │   ├── __init__.py
 │   ├── conftest.py      # 4 个 fixture：tmp_db_path / main_module / db_module / client；main_module 重置范围 9 模块（v2.6.5 删 domain.alarm）
 │   ├── test_db.py       # 4 cases
 │   ├── test_health.py   # 3 cases
 │   ├── test_middleware.py # 5 cases
-│   ├── test_api.py      # 6 cases（v2.6.5 新增 inspections / knowledge 只读接口测试）
+│   ├── test_api.py      # 10 cases（v2.6.5 新增 inspections / knowledge；v2.7.0 新增 alert status 4 cases）
 │   └── test_ai.py       # 4 cases — patch 目标 `main_module.domain_ai.ai_analyzer._client`（v2.6.3 起；v2.6.4 起 test_middleware.py 1 case 也改用此路径）
 ├── .env                 # 环境变量（DASHSCOPE_API_KEY）
 ├── domain/              # v2.6.3 填充
@@ -38,7 +38,7 @@ backend/
 │   └── sse_handler.py   # SseBroker(register/unregister/broadcast/bind/subscriber_count) + 单例 sse_broker
 └── storage/             # v2.6.1 填充
     ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo
-    ├── repository.py    # DetectionRepository(save/get_all/get_latest/count)
+    ├── repository.py    # DetectionRepository(save/get_all/get_latest/count/set_alert_status)；get_all/get_latest 自动 merge alert_overrides
     ├── inspection_repository.py  # InspectionRepository(save/get_all)
     └── knowledge_repository.py   # KnowledgeRepository(save/get_all/get_by_category)
 ```
@@ -111,9 +111,10 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 | 无请求 ID | — | ✅ 已修复 2026-06-24 v2.5.1（`request_id_middleware` + `ContextVar` + `logging.Filter`，所有日志自动带 `request_id`） |
 | `/health` 过于简单 | — | ✅ 已修复 2026-06-24 v2.5.1（新增 uptime / version / data_count / sse_clients / counters） |
 | 无全局异常兜底 | — | ✅ 已修复 2026-06-24 v2.5.1（`unhandled_exception_handler` 返回 500 JSON + request_id） |
-| 无运行计数器 | — | ✅ 已修复 2026-06-24 v2.5.1（4 项：mqtt_msgs / ai_calls / ai_errors / sse_connections） |
+| 无运行计数器 | — | ✅ 已修复 2026-06-24 v2.5.1（4 项：mqtt_msgs / ai_calls / ai_errors / sse_connections；v2.7.0 加 alert_status_updates_total） |
 | `/health` 不反映 MQTT 状态 | — | ⏭️ 留 v2.6+（设备不便测试，7.2 同步跳过） |
-| 无后端单元测试 | — | ✅ 已修复 2026-06-24 v2.5.3（pytest 套件 6 文件 / 22 cases 全绿，v2.6.5） |
+| 无后端单元测试 | — | ✅ 已修复 2026-06-24 v2.5.3（pytest 套件 6 文件 / 26 cases 全绿，v2.7.0） |
+| AlertsPage 无状态变更入口 | — | ✅ 已修复 2026-06-25 v2.7.0（`PUT /api/alerts/:alarm_id/status` + 前端按钮 + SSE 广播） |
 
 ### 1.6 后端分层架构完成状态
 
@@ -251,7 +252,7 @@ server: {
 | `src/mocks/static/inspections.json` | 巡检任务演示数据 |
 | `src/mocks/static/knowledge.json` | 知识库演示数据 |
 
-> ⚠️ `mocks/dynamic/` 目录不存在（ROADMAP 4.3.2 / 4.3.4 待开始）。
+> ⚠️ `mocks/dynamic/` 目录不存在；ROADMAP 4.3.2 / 4.3.4 已取消，改为「后端 Pydantic → 前端 TS 类型自动生成（openapi-typescript）」任务。
 > ⚠️ `devices.json` 和 `alerts-history.json` 旧文档提及但实际未创建。
 > ✅ `services/api.ts` 顶部 `USE_MOCK` 读取 `import.meta.env.VITE_USE_MOCK`（默认 true）。`InspectionsPage` / `KnowledgePage` v2.6.5 起已接真实 API，设 `VITE_USE_MOCK=false` 即走后端。
 
@@ -293,6 +294,7 @@ server: {
 | GET | `/history` | 全部历史 | `main.py:171-173` |
 | GET | `/api/inspections` | 全部巡检任务（v2.6.5） | `main.py:176-178` |
 | GET | `/api/knowledge` | 知识库 4 类数据（v2.6.5） | `main.py:181-183` |
+| PUT | `/api/alerts/{alarm_id}/status` | 更新告警状态（v2.7.0） | `main.py:186-199` |
 
 > CORS：`allow_origins` 来自 `ALLOWED_ORIGINS` env，默认 `http://localhost:3000`（`main.py:88-89`）。
 >
@@ -338,7 +340,9 @@ interface RailwayEvent {
 | 每条历史间 100ms 间隔 | `main.py:52` (`await asyncio.sleep(0.1)`) |
 | 30s 无数据发送 keepalive | `main.py:56-59` |
 | MQTT 回调线程 → `asyncio.Queue.put_nowait` | `main.py:37-38`（⚠️ 跨线程隐患） |
+| 状态变更 → SSE broadcast | `main.py:186-199` 调用 `sse_broker.broadcast(merged_event)`（v2.7.0） |
 | 前端 EventSource 自动重连（3s 延迟） | `frontend/src/hooks/useSSE.ts:5,52` |
+| SSE 事件 in-place replace | `frontend/src/hooks/useEvents.ts`：已存在的 `alarm_id` 替换而非丢弃（v2.7.0） |
 
 ### 响应头
 
@@ -364,7 +368,7 @@ X-Accel-Buffering: no
 
 ## 六、引用关系
 
-本文件作为 v2.4 文档同步的事实基准，被以下文档引用：
+本文件作为 v2.7.0 文档同步的事实基准，被以下文档引用：
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — 整体架构与模块拆解
 - [DEPLOYMENT.md](./DEPLOYMENT.md) — 部署与启动
