@@ -25,7 +25,7 @@ frontend/dist/
 Thumbs.db
 
 # Archive (optional, but keeps it clean)
-archive/
+/archive/
 
 __pycache__/
 **/skills/

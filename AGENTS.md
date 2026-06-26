@@ -29,19 +29,31 @@
 
 ---
 
-## 刀工作流（3 步）
+## 开发工作流
 
-每个"刀"（一组边界清晰的改动）走：**分支 → 改 → 合并 + tag**。
+### 简单模式（默认）
+
+功能刀直接在 main 上改，功能完成时打 tag：
 
 ```bash
-git checkout -b v{ver}-{name}            # 切分支，例：v2.7.2-feature
+# 改代码...
+git add . && git commit -m "v{ver}: {描述}"
+git tag -a v{ver} -m "v{ver}: {描述}"
+```
+
+### 分支模式（大改动时可选）
+
+如果改动较大或不确定，可以走分支：
+
+```bash
+git checkout -b v{ver}-{name}
 # ... 改 ...
 git add . && git commit -m "{ver}: {刀名}"
 git checkout main && git merge --no-ff v{ver}-{name} -m "Merge ..."
-git tag -a v{ver} -m "v{ver}: {刀名}（tag message 即 changelog）"
+git tag -a v{ver} -m "v{ver}: {刀名}"
 ```
 
-**测试门槛（"改什么跑什么"）**：
+### 测试门槛（"改什么跑什么"）
 
 | 改了 | 跑 |
 |---|---|
@@ -52,20 +64,11 @@ git tag -a v{ver} -m "v{ver}: {刀名}（tag message 即 changelog）"
 | 跨多模块 / 文档大改 | **全量** `pytest tests/ -v` |
 | 打主版本 tag 前（v{major}.0） | 全量 |
 
-**文档同步**：合并前扫一眼 `docs/CURRENT_STATE.md` 顶部版本号 + 事实段是否还对得上，触及 API 才更 `docs/API.md`。**不再维护 CHANGELOG / ROADMAP**（用 git tag 替代）。
+### 文档同步
 
-## 文档同步防漂移
+功能刀结束时（打 tag 前）：检查 `docs/CURRENT_STATE.md` 版本号 + 核心内容是否还对得上，触及 API 才更 `docs/API.md`。
 
-**触发**：每把刀结束（commit 前）。
-
-**范围**：事实类文档
-- `docs/CURRENT_STATE.md`（事实基准，最高优先级）
-- `docs/API.md`（API 表面）
-- `README.md`（项目入口）
-架构 / 数据流 / 部署 / 开发指南 / 知识点按需动。
-
-**动作**：对比代码事实 vs 文档版本号 / 文件清单 / API 路径 / 测试数 / 关键依赖，
-不一致则同步修改文档（agent 必写）。`git tag` 代替 CHANGELOG/ROADMAP 的立场不变。
+**不强制每把刀都同步文档**，但功能完成时统一检查一次。
 
 ---
 
