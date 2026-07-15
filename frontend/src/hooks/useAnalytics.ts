@@ -2,33 +2,105 @@ import { useEffect, useState } from "react";
 import type { AnalyticsData } from "@/types/railway";
 import mockAnalytics from "@/mocks/static/analytics.json";
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
+// 默认启用 mock（除非明确设置为 false）
+const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
+
+// 每 8 秒更新一次数据
+const UPDATE_INTERVAL = 8000;
+
+/**
+ * 生成流动数据：模拟数据不断流入的效果
+ */
+function generateFlowingData(base: AnalyticsData): AnalyticsData {
+  // 1. Trend 数据：最右时间点数据增加，整体向左移动
+  const newTrend = [...base.trend];
+  const lastPoint = { ...newTrend[newTrend.length - 1] };
+  
+  // 当前时间点数据增加
+  lastPoint.total += Math.floor(Math.random() * 3);
+  lastPoint.紧急告警 += Math.floor(Math.random() * 2);
+  lastPoint.重要告警 += Math.floor(Math.random() * 2);
+  lastPoint.一般告警 += Math.floor(Math.random() * 2);
+  
+  // 移除最左，添加新时间点（模拟时间流逝）
+  newTrend.shift();
+  newTrend.push(lastPoint);
+  
+  // 2. Distribution 数据：随机微调
+  const newDistribution = base.distribution.map(item => ({
+    ...item,
+    count: item.count + Math.floor(Math.random() * 2),
+  }));
+  
+  // 重新计算百分比
+  const totalDist = newDistribution.reduce((sum, item) => sum + item.count, 0);
+  newDistribution.forEach(item => {
+    item.percentage = Math.round((item.count / totalDist) * 1000) / 10;
+  });
+  
+  // 3. LevelStats 数据：随机微调
+  const newLevelStats = base.levelStats.map(item => ({
+    ...item,
+    count: item.count + Math.floor(Math.random() * 2),
+  }));
+  
+  const totalLevel = newLevelStats.reduce((sum, item) => sum + item.count, 0);
+  newLevelStats.forEach(item => {
+    item.percentage = Math.round((item.count / totalLevel) * 1000) / 10;
+  });
+  
+  // 4. Summary 数据：根据新数据重新计算
+  const newSummary = {
+    totalAlerts: totalLevel,
+    avgPerHour: Math.round((totalLevel / newTrend.length) * 10) / 10,
+    peakHour: newTrend.reduce((max, p) => p.total > max.total ? p : max, newTrend[0]).time,
+    topType: newDistribution.reduce((max, d) => d.count > max.count ? d : max, newDistribution[0]).type,
+    criticalRate: Math.round((newLevelStats.find(l => l.level === "紧急告警")?.count || 0) / totalLevel * 1000) / 10,
+  };
+  
+  return {
+    trend: newTrend,
+    distribution: newDistribution,
+    levelStats: newLevelStats,
+    summary: newSummary,
+  };
+}
 
 export function useAnalytics(): { data: AnalyticsData | null; isLoading: boolean } {
-  const [data, setData] = useState<AnalyticsData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // 使用初始值函数，Mock 模式下直接返回 mock 数据
+  const [data, setData] = useState<AnalyticsData | null>(() => {
+    if (USE_MOCK) {
+      return mockAnalytics as AnalyticsData;
+    }
+    return null;
+  });
+  const [isLoading, setIsLoading] = useState(!USE_MOCK);
 
   useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        let result: AnalyticsData;
-        if (USE_MOCK) {
-          await new Promise((r) => setTimeout(r, 300));
-          result = mockAnalytics as AnalyticsData;
-        } else {
+    if (USE_MOCK) {
+      // Mock 模式：定时更新数据
+      const interval = setInterval(() => {
+        setData(prev => prev ? generateFlowingData(prev) : mockAnalytics as AnalyticsData);
+      }, UPDATE_INTERVAL);
+      
+      return () => clearInterval(interval);
+    } else {
+      // 真实 API 模式
+      let cancelled = false;
+      async function load() {
+        try {
           const res = await fetch("/api/analytics");
-          result = await res.json();
+          const result = await res.json();
+          if (!cancelled) setData(result);
+        } catch {
+          // ignore
+        } finally {
+          if (!cancelled) setIsLoading(false);
         }
-        if (!cancelled) setData(result);
-      } catch {
-        // ignore
-      } finally {
-        if (!cancelled) setIsLoading(false);
       }
+      load();
+      return () => { cancelled = true; };
     }
-    load();
-    return () => { cancelled = true; };
   }, []);
 
   return { data, isLoading };
