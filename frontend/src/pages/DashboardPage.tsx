@@ -124,7 +124,7 @@ export default function DashboardPage() {
           <Panel
             title="实时告警流"
             code="ALERT FEED"
-            className="h-56"
+            className="h-64"
             right={
               <span className={connStatus === "connected" ? "text-[#10b981]" : "text-[#64748b]"}>
                 {connStatus === "connected" ? "● LIVE" : "○ OFFLINE"}
@@ -153,7 +153,7 @@ export default function DashboardPage() {
             </ul>
           </Panel>
 
-          <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-56" right={<span>近 20 条</span>}>
+          <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-64" right={<span>近 20 条</span>}>
             {isLoading ? (
               <div className="h-full flex items-center justify-center text-[#64748b] text-xs">加载中...</div>
             ) : (
@@ -188,8 +188,8 @@ export default function DashboardPage() {
 
         {/* 右侧 */}
         <div className="col-span-3 flex flex-col gap-3">
-          {analytics && <TopDeviceChart data={analytics.topDevices} className="h-56" />}
-          <Panel title="设备状态面板" code={`DEVICE · ${devices.length}`} className="h-56">
+          {analytics && <TopDeviceChart data={analytics.topDevices} className="h-64" />}
+          <Panel title="设备状态面板" code={`DEVICE · ${devices.length}`} className="h-64">
             <ul className="flex flex-col gap-2 overflow-y-auto h-full">
               {devices.map((d) => (
                 <li key={d.device_id} className="flex items-center justify-between">
