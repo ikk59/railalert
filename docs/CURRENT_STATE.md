@@ -1,9 +1,9 @@
-# 代码实际状态快照（v2.9.0）
+# 代码实际状态快照（v3.0.1）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-06-25
-> 适用版本：v2.9.0
+> 适用版本：v3.0.1
 
 ---
 
@@ -143,6 +143,7 @@ CREATE TABLE knowledge_items (
 | Router | react-router-dom | 7.18.0 |
 | Styling | tailwindcss | 4.3.1 |
 | Charts | recharts | 3.8.1 |
+| Charts | echarts / echarts-for-react | 5.6.0 / 2.0.16 |
 | Animation | motion | 12.40.0 |
 | Icons | lucide-react | 1.21.0 |
 | Markdown | react-markdown | 10.1.0 |
