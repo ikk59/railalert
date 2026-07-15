@@ -133,11 +133,19 @@ export interface DeviceRankData {
   count: number;
 }
 
+export interface EnvironmentDataPoint {
+  time: string;
+  temperature: number;
+  humidity: number;
+  light: number;
+}
+
 export interface AnalyticsData {
   trend: TrendDataPoint[];
   distribution: DistributionDataPoint[];
   levelStats: LevelStatsDataPoint[];
   topDevices: DeviceRankData[];
+  environment: EnvironmentDataPoint[];
   summary: AnalyticsSummary;
   trends: AnalyticsTrends;
 }

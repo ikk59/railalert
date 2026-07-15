@@ -75,11 +75,23 @@ function generateFlowingData(base: AnalyticsData): AnalyticsData {
     avgConfidence: Math.round((base.trends.avgConfidence + (Math.random() - 0.5) * 0.1) * 10) / 10,
   };
   
+  // 7. Environment 数据：最右时间点数据微调，整体向左移动
+  const newEnvironment = [...base.environment];
+  const lastEnv = { ...newEnvironment[newEnvironment.length - 1] };
+  lastEnv.temperature = Math.round((lastEnv.temperature + (Math.random() - 0.5) * 0.5) * 10) / 10;
+  lastEnv.humidity = Math.max(40, Math.min(80, lastEnv.humidity + Math.floor((Math.random() - 0.5) * 3)));
+  lastEnv.light = Math.max(700, Math.min(1000, lastEnv.light + Math.floor((Math.random() - 0.5) * 20)));
+  
+  // 移除最左，添加新时间点
+  newEnvironment.shift();
+  newEnvironment.push(lastEnv);
+  
   return {
     trend: newTrend,
     distribution: newDistribution,
     levelStats: newLevelStats,
     topDevices: newTopDevices,
+    environment: newEnvironment,
     summary: newSummary,
     trends: newTrends,
   };

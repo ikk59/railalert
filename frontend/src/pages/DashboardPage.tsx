@@ -54,6 +54,9 @@ export default function DashboardPage() {
     return events.slice(0, 10);
   }, [events]);
 
+  // 使用 analytics 的环境数据（会流动），如果没有则使用 events 数据
+  const envData = analytics?.environment || chartData;
+
   return (
     <div>
       <PageHeader
@@ -121,7 +124,7 @@ export default function DashboardPage() {
           <Panel
             title="实时告警流"
             code="ALERT FEED"
-            className="h-48"
+            className="h-56"
             right={
               <span className={connStatus === "connected" ? "text-[#10b981]" : "text-[#64748b]"}>
                 {connStatus === "connected" ? "● LIVE" : "○ OFFLINE"}
@@ -150,12 +153,12 @@ export default function DashboardPage() {
             </ul>
           </Panel>
 
-          <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-48" right={<span>近 20 条</span>}>
+          <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-56" right={<span>近 20 条</span>}>
             {isLoading ? (
               <div className="h-full flex items-center justify-center text-[#64748b] text-xs">加载中...</div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData}>
+                <AreaChart data={envData}>
                   <defs>
                     <linearGradient id="colorTemp" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#06B6D4" stopOpacity={0.3} />
@@ -185,8 +188,8 @@ export default function DashboardPage() {
 
         {/* 右侧 */}
         <div className="col-span-3 flex flex-col gap-3">
-          {analytics && <TopDeviceChart data={analytics.topDevices} />}
-          <Panel title="设备状态面板" code={`DEVICE · ${devices.length}`} className="h-48">
+          {analytics && <TopDeviceChart data={analytics.topDevices} className="h-56" />}
+          <Panel title="设备状态面板" code={`DEVICE · ${devices.length}`} className="h-56">
             <ul className="flex flex-col gap-2 overflow-y-auto h-full">
               {devices.map((d) => (
                 <li key={d.device_id} className="flex items-center justify-between">
