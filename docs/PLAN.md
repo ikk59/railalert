@@ -81,36 +81,76 @@
 
 ---
 
-### 阶段 2：告警管理深化
+### 阶段 2：Agent 驱动告警管理
 
-**目标**：支持告警处置流程，记录处置历史。
+**目标**：引入 AI Agent 自动分析每条告警并给出处置建议，人工审批执行。人从"操作者"变为"审批者"。
+
+**核心设计**：
+- Agent 只建议，所有决策最终由人点击确认
+- 规则引擎处理 30-40%（免费、毫秒级），AI 处理 60-70%（付费、秒级）
+- UI 嵌入式（嵌入 AlertsPage），不设独立 Agent 页面
+- 参考 PagerDuty / Datadog / BigPanda 的 AIOps 模式
+
+**告警状态流转**：
+```
+新告警 → 规则引擎快速分流
+  ├── 规则命中（~30-40%）→ 生成建议 → 待审批（pending_review）
+  └── 规则未命中（~60-70%）→ AI 分析 → 生成建议 → 待审批（pending_review）
+
+待审批 → 人工决策
+  ├── 同意 Agent 建议 → approved
+  ├── 推翻 Agent 建议 → overridden
+  └── 忽略告警 → dismissed
+```
+
+**规则引擎 vs AI 分工**：
+```
+规则引擎（30-40%，免费）：
+  ├── confidence < 0.2 → 建议忽略（误报可能性极高）
+  ├── 同设备 5 分钟内重复告警 → 建议合并（去重）
+  └── 一般告警 + confidence > 0.95 → 建议确认
+
+AI 分析（60-70%，付费）：
+  └── 综合上下文分析，返回结构化建议 JSON
+```
 
 **前端任务**（mock 数据先行）：
-- [ ] AlertsPage 新增批量操作栏（批量确认、批量忽略）
-- [ ] 告警详情抽屉新增：处置表单（分配人员、添加备注）
-- [ ] 告警详情抽屉新增：处置历史时间线
-- [ ] 新增告警统计面板（处置时长分布、未确认积压量）
-- [ ] Mock 数据扩展：`mocks/static/events.json` 增加处置字段
+- [x] AlertsPage 顶部新增 Agent 状态栏（今日分析数 / 待审批数 / 规则/AI 比例）
+- [x] 告警列表新增 Agent 建议列（建议确认/忽略/升级 + 置信度进度条）
+- [x] 筛选标签新增：待审批 / 已同意 / 已驳回 / 已忽略
+- [x] 告警详情抽屉新增：Agent 分析卡片（来源、建议、置信度、理由）
+- [x] 告警详情抽屉新增：审批操作区（同意 / 驳回 / 覆写 + 备注）
+- [x] Dashboard 新增 Agent 统计栏（今日分析 / 待审批 / AI 占比 / 平均置信度）
+- [x] Mock 数据扩展：`mocks/static/events.json` 增加 Agent 决策字段 + `agent-stats.json`
 
 **后端任务**：
-- [ ] 数据库扩展 `alert_overrides` 表：
-  ```sql
-  ALTER TABLE alert_overrides ADD COLUMN assignee TEXT;      -- 处置人员
-  ALTER TABLE alert_overrides ADD COLUMN notes TEXT;         -- 处置备注（JSON 数组）
-  ALTER TABLE alert_overrides ADD COLUMN resolved_at TEXT;   -- 处置时间
-  ```
-- [ ] 新增 API：`PUT /api/alerts/{alarm_id}/assign` — 分配人员
-- [ ] 新增 API：`POST /api/alerts/{alarm_id}/notes` — 添加备注
-- [ ] 新增 API：`PUT /api/alerts/batch` — 批量操作
-- [ ] 修改 API：`GET /api/alerts` — 返回处置历史
+- [x] 数据库扩展 `alert_overrides` 表（新增 decided_by / agent_action / agent_confidence / agent_reasoning / agent_source / notes / resolved_at）
+- [x] 新建 `agent_decisions` 表（审计轨迹）
+- [x] 新建 `domain/agent.py`：Agent 引擎（规则分流 + AI 结构化分析）
+- [x] 新建 `storage/decision_repository.py`：agent_decisions 表 CRUD
+- [x] 改造 `on_mqtt_message()`：接入 Agent 分析（异步）
+- [x] 新增 API：`GET /api/alerts` — 告警列表（含 Agent 建议，支持 status 过滤）
+- [x] 新增 API：`GET /api/alerts/{alarm_id}/decisions` — 决策历史时间线
+- [x] 新增 API：`POST /api/alerts/{alarm_id}/review` — 人工审批
+- [x] 新增 API：`GET /api/agent/stats` — Agent 统计
 
 **联调验证**：
-- [ ] 批量操作后数据库正确更新
-- [ ] 处置历史 SSE 实时同步到多端
+- [x] 新告警到达后 Agent 自动分析并生成建议
+- [x] 人工审批后数据库正确更新（alert_overrides + agent_decisions）
+- [x] Agent 建议通过 SSE 实时同步到前端
+- [x] 前端 Agent 状态栏数据与后端一致
 
-**预估工作量**：前端 2-3 天，后端 2-3 天
+**预估工作量**：前端 2-3 天，后端 3-4 天
 
-**状态**：⏳ 待开始
+**状态**：✅ 已完成 v3.1.0（2026-07-16）
+
+**总结**：
+- 后端新增 `domain/agent.py` Agent 引擎，规则引擎处理 30-40%（低置信度忽略、高置信度确认），AI 分析 60-70%（结构化 JSON 输出）
+- 扩展 `alert_overrides` 表 7 个字段，新建 `agent_decisions` 审计轨迹表
+- 改造 `on_mqtt_message()` 异步接入 Agent 分析，通过 SSE 实时广播
+- 前端 AlertsPage 全面改造：Agent 状态栏、建议列、审批筛选、Agent 分析卡片、审批操作区
+- Dashboard 新增 Agent 统计栏
+- 关键决策：Agent 只建议不执行，所有决策需人工审批
 
 ---
 
@@ -237,17 +277,17 @@
 
 > 以下问题需要在实施前确定。
 
-### 4.1 数据分析可视化
+### 4.1 数据分析可视化（已随阶段 1 完成解决）
 
-- [ ] 图表展示位置：Dashboard 新增区域 or 独立页面？
-- [ ] 时间粒度：小时/天/周/月，默认哪个？
-- [ ] 数据范围：最近 7 天/30 天/全部？
+- [x] 图表展示位置：Dashboard 内嵌
+- [x] 时间粒度：4 小时桶
+- [x] 数据范围：全部数据，取最近 12 个桶
 
-### 4.2 告警管理
+### 4.2 告警管理（已随阶段 2 Agent 方案解决）
 
-- [ ] 处置人员：从现有用户列表选择 or 手动输入？
-- [ ] 处置流程：是否需要审批环节？
-- [ ] 历史记录：处置历史如何展示？
+- [x] 处置人员：Agent 给建议，人工审批（无需独立用户系统）
+- [x] 处置流程：Agent 建议 + 人工审批（无独立审批环节）
+- [x] 历史记录：Agent 自动生成处置时间线
 
 ### 4.3 巡检任务
 
@@ -335,7 +375,7 @@ docs/
 | v2.9.1 | mock数据流动效果 + 一键启动脚本 | ✅ 已完成 |
 | v3.0.0 | 看板升级 - ECharts + 新布局 | ✅ 已完成 |
 | v3.0.1 | 添加归档文档和 PowerShell 启动脚本 | ✅ 已完成 |
-| v3.1.0 | 阶段 2：告警管理深化 | ⏳ 待开始 |
+| v3.1.0 | 阶段 2：Agent 驱动告警管理 | ✅ 已完成 |
 | v3.2.0 | 阶段 3：巡检任务 CRUD | ⏳ 待开始 |
 | v3.3.0 | 阶段 4：知识库 + RAG | ⏳ 待开始 |
 | v3.4.0 | 阶段 5：AI 联动 | ⏳ 待开始 |

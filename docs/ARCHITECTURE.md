@@ -46,21 +46,23 @@
 backend/
 ├── main.py              # FastAPI 入口、路由定义、SSE生成器；改用 detection_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.4 删 latest_result 死代码 + 迁 client 到 lifespan；v2.7.0 加 PUT /api/alerts/:id/status + slowapi 限流
 ├── mqtt_client.py       # MQTTSubscriber 类，硬编码 Broker IP
-├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 4 表：detections / inspections / knowledge_items / alert_overrides（v2.7.0）
-├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate(v2.7.0)）— AI 入口已接
+├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 5 表：detections / inspections / knowledge_items / alert_overrides / agent_decisions（v3.1.0）
+├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate(v2.7.0) / AgentDecision(v3.1.0)）— AI 入口已接
 ├── domain/              # v2.6.3 填充（3 文件：metrics + detection + ai）
 │   ├── __init__.py      # 导出 detection_service / ai_analyzer + 2 个类
 │   ├── detection.py     # DetectionService(process_incoming/summarize_recent) + 单例
 │   ├── ai.py            # AIAnalyzer(__init__/analyze) + _SYSTEM_PROMPT + 单例(None)
-│   └── metrics.py       # Metrics(dict) + 单例 metrics；v2.7.0 加 alert_status_updates 计数
+│   ├── agent.py         # AgentEngine(rules_analyze/ai_analyze/analyze) + 单例（v3.1.0 新增）
+│   └── metrics.py       # Metrics(dict) + 单例 metrics；v2.7.0 加 alert_status_updates 计数；v3.1.0 加 agent_* 计数
 ├── ingestion/           # v2.6.2 填充
 │   ├── __init__.py
 │   └── sse_handler.py   # SseBroker + 单例 sse_broker
 ├── storage/             # v2.6.1 填充
-│   ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo（v2.6.5）
-│   ├── repository.py    # DetectionRepository(save/get_all/get_latest/count/set_alert_status)；get_all/get_latest 自动 merge alert_overrides（v2.7.0）
+│   ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo（v2.6.5）/ decision_repo（v3.1.0）
+│   ├── repository.py    # DetectionRepository(save/get_all/get_latest/count/set_alert_status/set_agent_suggestion)；get_all/get_latest 自动 merge alert_overrides（v2.7.0）
 │   ├── inspection_repository.py  # InspectionRepository（v2.6.5）
-│   └── knowledge_repository.py   # KnowledgeRepository（v2.6.5）
+│   ├── knowledge_repository.py   # KnowledgeRepository（v2.6.5）
+│   └── decision_repository.py    # DecisionRepository（v3.1.0 新增）
 ├── .env                 # 环境变量（DASHSCOPE_API_KEY）
 └── requirements.txt     # Python 依赖
 ```
@@ -84,14 +86,15 @@ backend/
 ```
 backend/
 ├── main.py          # 路由层（FastAPI 路由定义、SSE 生成器）— 4.5.4 ✅ v2.6.4 + v2.7.0：AI 抽 domain.ai；删 latest_result；迁 client 到 lifespan；加 PUT /api/alerts/:id/status + slowapi
-├── domain/          # 领域层（业务逻辑）— 4.5.1 ✅ v2.6.3（metrics / detection / ai）
-├── storage/         # 数据层（数据持久化）— 4.5.2 ✅ v2.6.1 + v2.6.5 + v2.7.0
-│   ├── db.py        # SQLite 后端实现（物理位置保留，4 表）
+├── domain/          # 领域层（业务逻辑）— 4.5.1 ✅ v2.6.3（metrics / detection / ai）+ v3.1.0（agent）
+├── storage/         # 数据层（数据持久化）— 4.5.2 ✅ v2.6.1 + v2.6.5 + v2.7.0 + v3.1.0（decision_repository）
+│   ├── db.py        # SQLite 后端实现（物理位置保留，5 表）
 │   ├── repository.py # DetectionRepository（v2.7.0 加 set_alert_status + alert_overrides merge）
 │   ├── inspection_repository.py
-│   └── knowledge_repository.py
+│   ├── knowledge_repository.py
+│   └── decision_repository.py # DecisionRepository（v3.1.0 新增）
 ├── ingestion/       # 接入层（MQTT、SSE）— 4.5.3 ✅ v2.6.2（sse_handler）；mqtt_client 物理位置保留
-├── models.py        # 类型层（Pydantic 模型）— AI 入口已接，MQTT 入口留 v2.6+；v2.7.0 加 AlertStatusUpdate
+├── models.py        # 类型层（Pydantic 模型）— AI 入口已接，MQTT 入口留 v2.6+；v2.7.0 加 AlertStatusUpdate；v3.1.0 加 AgentDecision
 └── (ai_service.py 已删除)
 ```
 
@@ -152,6 +155,26 @@ User:   这是传入的最新传感器事件数据段：
         人员指令：{userMessage}
 ```
 
+### Agent 分析（v3.1.0）
+
+- **路由入口**：`on_mqtt_message()` 中异步调用 `agent_engine.analyze(data)`
+- **业务实现**：`backend/domain/agent.py`（`AgentEngine.analyze`）— 规则分流 + AI 结构化分析
+- **决策分层**：
+  - 规则引擎（30-40%，免费、毫秒级）：confidence < 0.2 → 建议忽略；同设备 5 分钟重复 → 建议合并；一般告警 + confidence > 0.95 → 建议确认
+  - AI 分析（60-70%，付费、秒级）：综合上下文分析，返回结构化 JSON 建议
+- **结构化输出**：
+  ```json
+  {
+    "suggested_action": "confirm" | "ignore" | "escalate",
+    "confidence": 0.85,
+    "reasoning": "分析理由",
+    "risk_level": "high" | "medium" | "low"
+  }
+  ```
+- **审计轨迹**：每次决策写入 `agent_decisions` 表，人工审批后更新 `human_action` 字段
+- **SSE 广播**：Agent 建议通过 SSE 实时推送到前端，前端展示 Agent 分析卡片
+- **人工审批**：`POST /api/alerts/{alarm_id}/review` 接收 approve / override / dismiss + 备注
+
 ---
 
 ## 前端架构
@@ -170,19 +193,18 @@ frontend/
 │   ├── components/
 │   │   ├── Layout.tsx     # 整体布局（TopBar + SideNav + Outlet）
 │   │   ├── SideNav.tsx
-│   │   ├── TopBar.tsx
-│   │   └── ui/            # Panel / KpiCard / StatusLight / PageHeader
+│   │   └── TopBar.tsx
 │   ├── pages/             # 5 个页面
 │   │   ├── DashboardPage.tsx
 │   │   ├── AlertsPage.tsx
 │   │   ├── InspectionsPage.tsx
 │   │   ├── AIPage.tsx
 │   │   └── KnowledgePage.tsx
-│   ├── hooks/             # useEvents / useSSE / useClock / useAI
+│   ├── hooks/             # useEvents / useSSE / useClock / useAI / useAnalytics / useAgent（v3.1.0）
 │   ├── services/
-│   │   └── api.ts         # HTTP + SSE 客户端（VITE_USE_MOCK env，默认 true；v2.6.5 起 Inspections/Knowledge 接真实 API）
+│   │   └── api.ts         # HTTP + SSE 客户端（VITE_USE_MOCK env，默认 true；v2.6.5 起 Inspections/Knowledge 接真实 API；v3.1.0 加 Agent API）
 │   ├── types/
-│   │   └── railway.ts     # RailwayEvent / ConnStatus / LEVEL_COLORS
+│   │   └── railway.ts     # RailwayEvent / ConnStatus / LEVEL_COLORS / AgentDecision（v3.1.0）
 │   ├── mocks/
 │   │   └── static/        # events.json / inspections.json / knowledge.json
 │   └── assets/
@@ -212,6 +234,10 @@ frontend/
 | `aiAnalyze(eventData, userMessage?)` | POST `/api/ai-analyze` 调 AI 分析 |
 | `getInspections()` | GET `/api/inspections` 拉取巡检任务（v2.6.5） |
 | `getKnowledge()` | GET `/api/knowledge` 拉取知识库 4 类（v2.6.5） |
+| `getAlerts(status?)` | GET `/api/alerts` 拉取告警列表含 Agent 建议（v3.1.0） |
+| `getAlertDecisions(alarmId)` | GET `/api/alerts/{alarm_id}/decisions` 拉取决策历史（v3.1.0） |
+| `reviewAlert(alarmId, action, notes?)` | POST `/api/alerts/{alarm_id}/review` 人工审批（v3.1.0） |
+| `getAgentStats()` | GET `/api/agent/stats` 拉取 Agent 统计（v3.1.0） |
 
 - 顶部 `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（默认 true）：mock 模式直接返回 `mocks/static/*.json`，不走真实 API；设 `false` 时 5 个页面均走真实后端（Inspections/Knowledge v2.6.5 起接入）
 - SSE 连接由 `hooks/useSSE.ts` 单独维护（不经过 `api.ts`），使用 `EventSource('/api/stream')`
@@ -222,15 +248,13 @@ frontend/
 | 组件 | 文件 | 功能 |
 |------|------|------|
 | Layout | `components/Layout.tsx` | 全局布局：顶部栏（标题/时间/连接状态）+ 左侧导航（5 个模块） |
+| SideNav | `components/SideNav.tsx` | 左侧导航栏（5 个页面入口） |
+| TopBar | `components/TopBar.tsx` | 顶部栏（系统标题/实时时钟/连接状态） |
 | DashboardPage | `pages/DashboardPage.tsx` | 实时监控大屏：KPI、趋势图、AI 分析矩阵、告警流 |
-| AlertsPage | `pages/AlertsPage.tsx` | 告警管理：分级筛选、状态筛选、表格列表、详情抽屉 |
+| AlertsPage | `pages/AlertsPage.tsx` | 告警管理：分级筛选、状态筛选、Agent 建议列、审批操作、详情抽屉（v3.1.0 增强） |
 | InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板：待执行/执行中/已完成 三栏（v2.6.5 起接真实 API） |
 | AIPage | `pages/AIPage.tsx` | AI 对话：事件上下文 + 聊天窗口 + Markdown 渲染 |
 | KnowledgePage | `pages/KnowledgePage.tsx` | 知识库：分类树 + 列表/详情视图（v2.6.5 起接真实 API） |
-| Panel | `components/ui/Panel.tsx` | 通用面板（硬边框） |
-| KpiCard | `components/ui/KpiCard.tsx` | KPI 指标卡片（数字 + 趋势 + 状态） |
-| StatusLight | `components/ui/StatusLight.tsx` | 状态指示灯（绿/黄/红 + 脉冲动画） |
-| PageHeader | `components/ui/PageHeader.tsx` | 页头组件 |
 
 ---
 
@@ -245,7 +269,7 @@ frontend/
 | 前端框架 | React 19 + Vite 8 |
 | 语言 | TypeScript 6 |
 | 样式 | TailwindCSS 4（CSS-first） |
-| 图表 | Recharts |
+| 图表 | Recharts + ECharts |
 | 动画 | Motion（原 Framer Motion） |
 | 图标 | Lucide React |
 | Markdown | react-markdown |

@@ -253,6 +253,141 @@ eventSource.onmessage = (event) => {
 
 ---
 
+### GET `/api/alerts`（v3.1.0）
+
+获取告警列表，包含 Agent 分析建议。
+
+**查询参数**：
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `status` | string | 否 | 过滤状态：`pending_review` / `approved` / `overridden` / `dismissed` |
+
+**响应示例**：
+```json
+[
+  {
+    "alarm_id": "rail_cam_01_1713340800",
+    "alarm_level": "紧急告警",
+    "alarm_status": "未确认",
+    "device_id": "rail_cam_01",
+    "foreign_body_type": "石块",
+    "confidence": 0.92,
+    "timestamp": 1713340800,
+    "agent_action": "confirm",
+    "agent_confidence": 0.85,
+    "agent_reasoning": "石块异物30cm位于轨道中心，24h内同设备第3次告警，建议确认",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
+  }
+]
+```
+
+---
+
+### GET `/api/alerts/{alarm_id}/decisions`（v3.1.0）
+
+获取单条告警的决策历史时间线。
+
+**响应示例**：
+```json
+[
+  {
+    "id": "decision-001",
+    "alarm_id": "rail_cam_01_1713340800",
+    "source": "ai",
+    "action": "confirm",
+    "confidence": 0.85,
+    "reasoning": "石块异物30cm位于轨道中心，建议确认",
+    "human_action": null,
+    "human_notes": null,
+    "created_at": "2026-07-16T15:32:00"
+  },
+  {
+    "id": "decision-001",
+    "alarm_id": "rail_cam_01_1713340800",
+    "source": "ai",
+    "action": "confirm",
+    "confidence": 0.85,
+    "reasoning": "石块异物30cm位于轨道中心，建议确认",
+    "human_action": "approve",
+    "human_notes": "同意处置",
+    "created_at": "2026-07-16T15:33:00"
+  }
+]
+```
+
+---
+
+### POST `/api/alerts/{alarm_id}/review`（v3.1.0）
+
+人工审批 Agent 建议。
+
+**请求体**：
+```json
+{
+  "action": "approve",
+  "notes": "同意处置"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `action` | string | 是 | `approve`（同意）/ `override`（驳回）/ `dismiss`（忽略） |
+| `notes` | string | 否 | 人工备注 |
+
+**成功响应**（200）：
+```json
+{
+  "alarm_id": "rail_cam_01_1713340800",
+  "review_status": "approved",
+  "human_action": "approve",
+  "human_notes": "同意处置",
+  "updated_at": "2026-07-16T15:33:00"
+}
+```
+
+**错误响应**：
+- `404`：`alarm_id` 不存在
+- `422`：`action` 不是 `approve` / `override` / `dismiss`
+
+**说明**：
+- 审批结果写入 `agent_decisions` 表（更新 `human_action` 字段）
+- 成功后向所有 SSE 客户端广播更新，前端实时同步
+
+---
+
+### GET `/api/agent/stats`（v3.1.0）
+
+获取 Agent 统计数据。
+
+**响应示例**：
+```json
+{
+  "today_total": 47,
+  "pending_review": 5,
+  "approved": 30,
+  "overridden": 8,
+  "dismissed": 4,
+  "rule_count": 18,
+  "ai_count": 29,
+  "avg_confidence": 0.81
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `today_total` | 今日 Agent 分析总数 |
+| `pending_review` | 待审批数量 |
+| `approved` | 已同意数量 |
+| `overridden` | 已驳回数量 |
+| `dismissed` | 已忽略数量 |
+| `rule_count` | 规则引擎处理数 |
+| `ai_count` | AI 分析处理数 |
+| `avg_confidence` | 平均置信度 |
+
+---
+
 ### POST `/api/ai-analyze`
 
 AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
@@ -307,6 +442,13 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 ### 告警管理
 
 - ✅ `PUT /api/alerts/:id/status` — 已实现（v2.7.0），请求/响应见上节
+- ✅ `GET /api/alerts` — 已实现（v3.1.0），见下节
+- ✅ `GET /api/alerts/:id/decisions` — 已实现（v3.1.0），见下节
+- ✅ `POST /api/alerts/:id/review` — 已实现（v3.1.0），见下节
+
+### Agent 智能分析
+
+- ✅ `GET /api/agent/stats` — 已实现（v3.1.0），见下节
 
 ### 巡检任务（只读已实现，写操作待后续刀）
 
@@ -335,6 +477,7 @@ GET /api/knowledge/cases        — 待实现
 | Inspection | `id, name, status, region, scheduledAt, assignee, events[]` |
 | KnowledgeItem | `id, category, title, content, createdAt` |
 | AlertRecord | `id, level, status, confirmedAt, resolvedAt, handler` |
+| AgentDecision（v3.1.0） | `alarm_id, agent_action, agent_confidence, agent_reasoning, agent_source, review_status` |
 
 > 字段名需与未来后端接口保持一致，避免后续对接时改字段。
 
@@ -386,6 +529,25 @@ GET /api/knowledge/cases        — 待实现
 > 后端 Pydantic 模型 `DetectionData`（19 字段，定义于 `backend/models.py:6-25`）由 `AIAnalyzeRequest` 引用做入参强校验；MQTT 上行仍走 raw dict。
 >
 > v2.7.0 新增 `AlertStatusUpdate` 模型（`backend/models.py`），用于 `PUT /api/alerts/{alarm_id}/status` 入参校验。
+>
+> v3.1.0 新增 `AgentDecision` 模型（`backend/models.py`），用于 Agent 决策数据结构。
+>
+> v3.1.0 新增 `AlertReviewRequest` 模型（`backend/models.py`），用于 `POST /api/alerts/{alarm_id}/review` 入参校验。
+
+### Agent 决策字段（v3.1.0）
+
+告警事件在 Agent 分析后会附加以下字段：
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `agent_action` | string | Agent 建议：`confirm` / `ignore` / `escalate` |
+| `agent_confidence` | float | Agent 置信度：0.0~1.0 |
+| `agent_reasoning` | string | Agent 分析理由 |
+| `agent_source` | string | 决策来源：`rule` / `ai` |
+| `decided_by` | string | 最终决策者：`agent` / `human` |
+| `review_status` | string | 审批状态：`pending_review` / `approved` / `overridden` / `dismissed` |
+| `notes` | string | 人工备注 |
+| `resolved_at` | string | 处置完成时间 |
 
 ## 告警等级说明
 

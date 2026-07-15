@@ -52,9 +52,47 @@ def _ensure_table():
                 updated_at TEXT NOT NULL
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS agent_decisions (
+                id TEXT PRIMARY KEY,
+                alarm_id TEXT NOT NULL,
+                source TEXT NOT NULL,
+                action TEXT NOT NULL,
+                confidence REAL,
+                reasoning TEXT,
+                human_action TEXT,
+                human_notes TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_agent_decisions_alarm_id
+            ON agent_decisions(alarm_id)
+        """)
+        _migrate_alert_overrides(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def _migrate_alert_overrides(conn):
+    """Add Agent-related columns to alert_overrides if not exist."""
+    cursor = conn.execute("PRAGMA table_info(alert_overrides)")
+    existing_columns = {row["name"] for row in cursor.fetchall()}
+    
+    migrations = [
+        ("decided_by", "TEXT"),
+        ("agent_action", "TEXT"),
+        ("agent_confidence", "REAL"),
+        ("agent_reasoning", "TEXT"),
+        ("agent_source", "TEXT"),
+        ("notes", "TEXT"),
+        ("resolved_at", "TEXT"),
+    ]
+    
+    for col_name, col_type in migrations:
+        if col_name not in existing_columns:
+            conn.execute(f"ALTER TABLE alert_overrides ADD COLUMN {col_name} {col_type}")
 
 
 _ensure_table()
@@ -220,5 +258,162 @@ def get_all_knowledge() -> Dict[str, List[Dict[str, Any]]]:
             if cat in result:
                 result[cat].append(json.loads(row["data"]))
         return result
+    finally:
+        conn.close()
+
+
+def set_agent_suggestion(alarm_id: str, action: str, confidence: float, reasoning: str, source: str) -> None:
+    """Set Agent suggestion on an alert override (upsert)."""
+    conn = _get_conn()
+    try:
+        conn.execute("""
+            INSERT OR REPLACE INTO alert_overrides 
+            (alarm_id, status, updated_at, decided_by, agent_action, agent_confidence, agent_reasoning, agent_source)
+            VALUES (?, 
+                COALESCE((SELECT status FROM alert_overrides WHERE alarm_id = ?), '未确认'),
+                ?, 'agent', ?, ?, ?, ?)
+        """, (alarm_id, alarm_id, datetime.now().isoformat(), action, confidence, reasoning, source))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def save_agent_decision(decision: Dict[str, Any]) -> None:
+    """Save an Agent decision to agent_decisions table."""
+    conn = _get_conn()
+    try:
+        conn.execute("""
+            INSERT INTO agent_decisions 
+            (id, alarm_id, source, action, confidence, reasoning, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            decision["id"],
+            decision["alarm_id"],
+            decision["source"],
+            decision["action"],
+            decision.get("confidence"),
+            decision.get("reasoning"),
+            decision["created_at"],
+        ))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_decisions_by_alarm(alarm_id: str) -> List[Dict[str, Any]]:
+    """Get all decisions for a specific alarm_id."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM agent_decisions WHERE alarm_id = ? ORDER BY created_at",
+            (alarm_id,)
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def update_decision_human_action(decision_id: str, human_action: str, human_notes: Optional[str] = None) -> None:
+    """Update a decision with human action."""
+    conn = _get_conn()
+    try:
+        conn.execute("""
+            UPDATE agent_decisions 
+            SET human_action = ?, human_notes = ?
+            WHERE id = ?
+        """, (human_action, human_notes, decision_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_alert_override_with_agent(alarm_id: str) -> Optional[Dict[str, Any]]:
+    """Get alert override with Agent suggestion fields."""
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT * FROM alert_overrides WHERE alarm_id = ?", (alarm_id,)
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def get_all_overrides_with_agent() -> List[Dict[str, Any]]:
+    """Get all alert overrides with Agent suggestion fields."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM alert_overrides ORDER BY updated_at DESC").fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def update_alert_review(alarm_id: str, status: str, notes: Optional[str] = None) -> None:
+    """Update alert override with human review."""
+    conn = _get_conn()
+    try:
+        conn.execute("""
+            UPDATE alert_overrides 
+            SET status = ?, notes = ?, resolved_at = ?, decided_by = 'human'
+            WHERE alarm_id = ?
+        """, (status, notes, datetime.now().isoformat(), alarm_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_agent_stats() -> Dict[str, Any]:
+    """Get Agent statistics for today."""
+    conn = _get_conn()
+    try:
+        today = datetime.now().strftime("%Y-%m-%d")
+        
+        total = conn.execute(
+            "SELECT COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ?",
+            (f"{today}%",)
+        ).fetchone()["n"]
+        
+        rule_count = conn.execute(
+            "SELECT COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ? AND source = 'rule'",
+            (f"{today}%",)
+        ).fetchone()["n"]
+        
+        ai_count = conn.execute(
+            "SELECT COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ? AND source = 'ai'",
+            (f"{today}%",)
+        ).fetchone()["n"]
+        
+        pending = conn.execute(
+            "SELECT COUNT(*) as n FROM alert_overrides WHERE status = '未确认' AND decided_by = 'agent'"
+        ).fetchone()["n"]
+        
+        approved = conn.execute(
+            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND notes IS NOT NULL AND status = '已确认'"
+        ).fetchone()["n"]
+        
+        overridden = conn.execute(
+            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND agent_action != status"
+        ).fetchone()["n"]
+        
+        dismissed = conn.execute(
+            "SELECT COUNT(*) as n FROM alert_overrides WHERE status = '已忽略'"
+        ).fetchone()["n"]
+        
+        avg_conf = conn.execute(
+            "SELECT AVG(confidence) as avg_c FROM agent_decisions WHERE created_at LIKE ?",
+            (f"{today}%",)
+        ).fetchone()["avg_c"] or 0
+        
+        return {
+            "today_total": total,
+            "pending_review": pending,
+            "approved": approved,
+            "overridden": overridden,
+            "dismissed": dismissed,
+            "rule_count": rule_count,
+            "ai_count": ai_count,
+            "avg_confidence": round(avg_conf, 2),
+        }
     finally:
         conn.close()

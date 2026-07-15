@@ -19,6 +19,7 @@ class Metrics(dict):
             ai_errors_total=0,
             sse_connections_total=0,
             alert_status_updates_total=0,
+            agent_decisions_total=0,
         )
 
     def snapshot(self) -> Dict[str, int]:

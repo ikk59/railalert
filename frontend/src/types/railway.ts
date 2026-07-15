@@ -19,10 +19,52 @@ export interface RailwayEvent {
   server_time: string;
   timestamp: number;
   confidence: number;
+  agent_action?: AgentAction;
+  agent_confidence?: number;
+  agent_reasoning?: string;
+  agent_source?: "rule" | "ai";
+  decided_by?: "agent" | "human";
+  review_status?: ReviewStatus;
+  notes?: string;
+  resolved_at?: string;
 }
 
 // 告警状态（可手工覆盖的值）
 export type AlertStatus = "未确认" | "已确认";
+
+// Agent 建议动作
+export type AgentAction = "confirm" | "ignore" | "escalate";
+
+// 审批状态
+export type ReviewStatus = "pending_review" | "approved" | "overridden" | "dismissed";
+
+// 人工审批动作
+export type ReviewAction = "approve" | "override" | "dismiss";
+
+// Agent 决策记录
+export interface AgentDecisionRecord {
+  id: string;
+  alarm_id: string;
+  source: "rule" | "ai";
+  action: AgentAction;
+  confidence: number;
+  reasoning: string;
+  human_action: ReviewAction | null;
+  human_notes: string | null;
+  created_at: string;
+}
+
+// Agent 统计数据
+export interface AgentStats {
+  today_total: number;
+  pending_review: number;
+  approved: number;
+  overridden: number;
+  dismissed: number;
+  rule_count: number;
+  ai_count: number;
+  avg_confidence: number;
+}
 
 // 连接状态
 export type ConnStatus = "connected" | "connecting" | "disconnected";

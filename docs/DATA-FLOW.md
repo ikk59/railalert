@@ -15,13 +15,13 @@
          ↓ MQTT subscribe
     后端 FastAPI (main.py)
          ↓
-    ┌────┴────┬────────────┐
-    ↓         ↓            ↓
-  存SQLite  推 SSE       调 AI
-  (db.py)  (队列)     (按需)
-              ↓
-         前端 React
-         (EventSource)
+    ┌────┴────┬────────────┬──────────┐
+    ↓         ↓            ↓          ↓
+  存SQLite  推 SSE       调 AI     Agent 分析
+  (db.py)  (队列)     (按需)     (自动)
+               ↓                    ↓
+          前端 React          存 agent_decisions
+          (EventSource)       (审计轨迹)
 ```
 
 ---
@@ -42,11 +42,17 @@ Payload: JSON（见下方数据格式）
 `mqtt_client.py` 中的 `MQTTSubscriber` 类订阅该主题，收到消息后触发回调：
 
 ```python
-# main.py:27 (v2.6.2 起通过 sse_broker 广播, 跨线程安全)
+# main.py:27 (v2.6.2 起通过 sse_broker 广播, 跨线程安全; v3.1.0 起接入 Agent 分析)
 def on_mqtt_message(client, userdata, msg):
     data = json.loads(msg.payload.decode())
     detection_repo.save(data)  # v2.6.1 起: storage/repository.py 包装 db.py
-    sse_broker.broadcast(data) # v2.6.2 起: ingestion/sse_handler.py 单例, call_soon_threadsafe
+    
+    # v3.1.0: Agent 自动分析（异步）
+    decision = await agent_engine.analyze(data)
+    decision_repo.save(decision)
+    detection_repo.set_agent_suggestion(data["alarm_id"], decision)
+    
+    sse_broker.broadcast(merged_event) # v2.6.2 起: ingestion/sse_handler.py 单例, call_soon_threadsafe
 ```
 
 ### 3. SSE 推送给前端
@@ -151,6 +157,131 @@ result = completion.choices[0].message.content
 
 ---
 
+## Agent 分析流（v3.1.0）（MQTT → Agent → 人工审批）
+
+```
+新告警到达（MQTT）
+    ↓
+Agent 引擎（domain/agent.py）
+    ↓
+规则引擎快速分流（30-40%）
+    ├── confidence < 0.2 → 建议忽略
+    ├── 同设备 5 分钟内重复 → 建议合并
+    └── 一般告警 + confidence > 0.95 → 建议确认
+    ↓ (规则未命中)
+AI 结构化分析（60-70%）
+    ↓ 调用 Qwen-Plus
+返回 JSON 建议
+    ↓
+存入 agent_decisions 表（审计轨迹）
+    ↓
+更新 alert_overrides 表（Agent 建议字段）
+    ↓
+SSE 广播（含 Agent 建议）
+    ↓
+前端展示 Agent 分析卡片
+    ↓
+人工审批（同意 / 驳回 / 覆写）
+    ↓
+POST /api/alerts/{alarm_id}/review
+    ↓
+更新 agent_decisions（human_action 字段）
+    ↓
+SSE 广播（含人工决策）
+    ↓
+前端更新告警状态
+```
+
+### 详细步骤
+
+1. **Agent 引擎分析**
+
+```python
+# domain/agent.py — AgentEngine.analyze
+async def analyze(self, event_data: Dict[str, Any]) -> AgentDecision:
+    # 1. 规则引擎快速分流
+    rule_result = self.rules_analyze(event_data)
+    if rule_result:
+        return rule_result  # 规则命中，直接返回
+    
+    # 2. AI 结构化分析
+    return await self.ai_analyze(event_data)
+```
+
+2. **规则引擎（快速、免费）**
+
+```python
+def rules_analyze(self, data: Dict[str, Any]) -> Optional[AgentDecision]:
+    confidence = data.get("confidence", 0)
+    
+    # 低置信度 → 建议忽略
+    if confidence < 0.2:
+        return AgentDecision(
+            source="rule",
+            action="ignore",
+            confidence=0.9,
+            reasoning=f"置信度 {confidence:.2f} < 0.2，误报可能性极高"
+        )
+    
+    # 一般告警 + 高置信度 → 建议确认
+    if data.get("alarm_level") == "一般告警" and confidence > 0.95:
+        return AgentDecision(
+            source="rule",
+            action="confirm",
+            confidence=0.85,
+            reasoning=f"一般告警，置信度 {confidence:.2f} > 0.95"
+        )
+    
+    return None  # 规则未命中，交给 AI
+```
+
+3. **AI 结构化分析**
+
+```python
+async def ai_analyze(self, data: Dict[str, Any]) -> AgentDecision:
+    prompt = f"""你是铁路轨道监测系统的智能告警分析 Agent。
+根据以下告警数据，给出你的处置建议。
+
+告警数据：{json.dumps(data, ensure_ascii=False)}
+
+请以 JSON 格式返回：
+{{
+  "suggested_action": "confirm" | "ignore" | "escalate",
+  "confidence": 0.0~1.0,
+  "reasoning": "你的分析理由",
+  "risk_level": "high" | "medium" | "low"
+}}"""
+    
+    # 调用 Qwen-Plus，解析 JSON 响应
+    result = await self._client.chat.completions.create(
+        model=self._model,
+        messages=[{"role": "user", "content": prompt}],
+        response_format={"type": "json_object"}
+    )
+    return parse_agent_response(result.choices[0].message.content)
+```
+
+4. **人工审批**
+
+前端展示 Agent 分析卡片后，操作员可以：
+- **同意**：`POST /api/alerts/{alarm_id}/review` with `{"action": "approve"}`
+- **驳回**：`POST /api/alerts/{alarm_id}/review` with `{"action": "override", "notes": "理由"}`
+- **忽略**：`POST /api/alerts/{alarm_id}/review` with `{"action": "dismiss"}`
+
+5. **审计轨迹**
+
+每次 Agent 决策和人工审批都记录在 `agent_decisions` 表：
+
+```sql
+INSERT INTO agent_decisions (id, alarm_id, source, action, confidence, reasoning, created_at)
+VALUES ('uuid', 'alarm_123', 'ai', 'confirm', 0.85, '石块异物...', '2026-07-16T15:32:00');
+
+-- 人工审批后更新
+UPDATE agent_decisions SET human_action = 'approve', human_notes = '同意' WHERE alarm_id = 'alarm_123';
+```
+
+---
+
 ## 历史数据流
 
 ```
@@ -184,3 +315,6 @@ FastAPI 返回 all_data[-50:]
 | SSE 历史间隔 | 100ms | `main.py:52` | `await asyncio.sleep(0.1)` |
 | 最近事件 | 50 条 | `main.py:93-96` | `/api/events/recent` 返回数量 |
 | 前端 SSE 重连 | 3s 延迟 | `hooks/useSSE.ts:5` | EventSource 出错后自动重连 |
+| Agent 规则阈值 | confidence < 0.2 | `domain/agent.py` | 低于此值建议忽略 |
+| Agent 规则阈值 | confidence > 0.95 | `domain/agent.py` | 一般告警高于此值建议确认 |
+| Agent 去重窗口 | 5 分钟 | `domain/agent.py` | 同设备重复告警建议合并 |

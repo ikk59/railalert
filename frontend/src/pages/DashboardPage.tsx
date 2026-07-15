@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AreaChart,
   Area,
@@ -17,8 +17,11 @@ import RoseChart from "@/components/ui/RoseChart";
 import PyramidChart from "@/components/ui/PyramidChart";
 import TopDeviceChart from "@/components/ui/TopDeviceChart";
 import { LEVEL_COLORS } from "@/types/railway";
+import type { AgentStats } from "@/types/railway";
 import { useEvents, useDeviceList } from "@/hooks/useEvents";
 import { useAnalytics } from "@/hooks/useAnalytics";
+import { getAgentStats } from "@/services/api";
+import { Bot, Clock, CheckCircle, XCircle, Eye } from "lucide-react";
 
 function formatTime(ts: number) {
   return new Date(ts * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -28,6 +31,11 @@ export default function DashboardPage() {
   const { events, isLoading, connStatus } = useEvents();
   const devices = useDeviceList(events);
   const { data: analytics } = useAnalytics();
+  const [agentStats, setAgentStats] = useState<AgentStats | null>(null);
+
+  useEffect(() => {
+    getAgentStats().then(setAgentStats).catch(() => {});
+  }, []);
 
   const kpis = useMemo(() => {
     const nodeCount = new Set(events.map((e) => e.device_id)).size;
@@ -108,6 +116,54 @@ export default function DashboardPage() {
             tone="amber"
             trend={analytics.trends.avgConfidence}
           />
+        </div>
+      )}
+
+      {/* Agent 状态栏 */}
+      {agentStats && (
+        <div className="flex items-center gap-3 mb-3">
+          <div className="flex-1 flex items-center gap-4 px-4 py-2 border border-[#2e4470] bg-[#1c2d4a] font-mono text-[11px]">
+            <div className="flex items-center gap-1.5 text-[#06b6d4]">
+              <Bot size={14} />
+              <span className="uppercase tracking-wider">Agent</span>
+            </div>
+            <span className="text-[#64748b]">|</span>
+            <div className="flex items-center gap-1.5 text-[#9ca3af]">
+              <span>今日分析</span>
+              <span className="text-[#e5e7eb] font-semibold">{agentStats.today_total}</span>
+            </div>
+            <span className="text-[#64748b]">|</span>
+            <div className="flex items-center gap-1.5 text-[#06b6d4]">
+              <Clock size={12} />
+              <span>待审批</span>
+              <span className="font-semibold">{agentStats.pending_review}</span>
+            </div>
+            <span className="text-[#64748b]">|</span>
+            <div className="flex items-center gap-1 text-[#10b981]">
+              <CheckCircle size={11} />
+              <span>{agentStats.approved}</span>
+            </div>
+            <div className="flex items-center gap-1 text-[#f59e0b]">
+              <XCircle size={11} />
+              <span>{agentStats.overridden}</span>
+            </div>
+            <div className="flex items-center gap-1 text-[#64748b]">
+              <Eye size={11} />
+              <span>{agentStats.dismissed}</span>
+            </div>
+            <span className="text-[#64748b]">|</span>
+            <div className="text-[#9ca3af]">
+              AI 占比 <span className="text-[#e5e7eb]">
+                {agentStats.today_total > 0
+                  ? ((agentStats.ai_count / agentStats.today_total) * 100).toFixed(0)
+                  : 0}%
+              </span>
+            </div>
+            <span className="text-[#64748b]">|</span>
+            <div className="text-[#9ca3af]">
+              平均置信度 <span className="text-[#e5e7eb]">{(agentStats.avg_confidence * 100).toFixed(0)}%</span>
+            </div>
+          </div>
         </div>
       )}
 

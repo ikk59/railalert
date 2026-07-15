@@ -1,7 +1,17 @@
-import type { RailwayEvent, Inspection, KnowledgeCollection, AlertStatus } from "@/types/railway";
+import type {
+  RailwayEvent,
+  Inspection,
+  KnowledgeCollection,
+  AlertStatus,
+  ReviewAction,
+  ReviewStatus,
+  AgentDecisionRecord,
+  AgentStats,
+} from "@/types/railway";
 import mockEvents from "@/mocks/static/events.json";
 import mockInspections from "@/mocks/static/inspections.json";
 import mockKnowledge from "@/mocks/static/knowledge.json";
+import mockAgentStats from "@/mocks/static/agent-stats.json";
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
 
@@ -88,4 +98,68 @@ export async function aiAnalyze(
   }
   const data = await res.json();
   return data.result;
+}
+
+export async function getAlerts(status?: ReviewStatus): Promise<RailwayEvent[]> {
+  if (USE_MOCK) {
+    const events = mockEvents as RailwayEvent[];
+    if (status) {
+      return events.filter((e) => e.review_status === status);
+    }
+    return events;
+  }
+  const params = status ? `?status=${status}` : "";
+  const res = await fetch(`/api/alerts${params}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getAlertDecisions(alarmId: string): Promise<AgentDecisionRecord[]> {
+  if (USE_MOCK) {
+    return [
+      {
+        id: "mock-decision-1",
+        alarm_id: alarmId,
+        source: "ai",
+        action: "confirm",
+        confidence: 0.85,
+        reasoning: "石块异物30cm位于轨道中心，24h内同设备第3次告警，建议确认",
+        human_action: null,
+        human_notes: null,
+        created_at: new Date().toISOString(),
+      },
+    ];
+  }
+  const res = await fetch(`/api/alerts/${encodeURIComponent(alarmId)}/decisions`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function reviewAlert(
+  alarmId: string,
+  action: ReviewAction,
+  notes?: string,
+): Promise<{ alarm_id: string; review_status: string; human_action: string; human_notes: string | null }> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch(`/api/alerts/${encodeURIComponent(alarmId)}/review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, notes }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getAgentStats(): Promise<AgentStats> {
+  if (USE_MOCK) {
+    return mockAgentStats as AgentStats;
+  }
+  const res = await fetch("/api/agent/stats");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }

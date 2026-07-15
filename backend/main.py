@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional, Dict
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,12 +22,15 @@ from mqtt_client import MQTTSubscriber
 from storage.repository import detection_repo
 from storage.inspection_repository import inspection_repo
 from storage.knowledge_repository import knowledge_repo
+from storage.decision_repository import decision_repo
 from ingestion.sse_handler import sse_broker
 from domain import ai as domain_ai
+from domain import agent as domain_agent
 from domain.metrics import metrics
 from domain.detection import detection_service
 from domain.ai import AIAnalyzer
-from models import AIAnalyzeRequest, Inspection, KnowledgeCollection, AlertStatusUpdate
+from domain.agent import AgentEngine
+from models import AIAnalyzeRequest, Inspection, KnowledgeCollection, AlertStatusUpdate, AlertReviewRequest
 import db
 
 load_dotenv()
@@ -62,11 +65,57 @@ def on_mqtt_message(client, userdata, msg):
         detection_repo.save(data)
         metrics["mqtt_msgs_total"] += 1
 
+        loop = sse_broker._loop
+        if loop and loop.is_running():
+            asyncio.run_coroutine_threadsafe(_process_agent_analysis(data), loop)
+        else:
+            logger.warning("Agent 分析跳过：事件循环不可用")
+
         sse_broker.broadcast(data)
 
         logger.info("SSE推送 已向 %d 个客户端发送数据", sse_broker.subscriber_count)
     except Exception as e:
         logger.error("处理MQTT消息异常: %s", str(e))
+
+
+async def _process_agent_analysis(data: Dict):
+    """Process Agent analysis for a detection event."""
+    alarm_id = data.get("alarm_id", "unknown")
+    try:
+        if domain_agent.agent_engine is None:
+            logger.warning("Agent 引擎未初始化，跳过分析")
+            return
+
+        decision = await domain_agent.agent_engine.analyze(data)
+        
+        decision_repo.save(
+            alarm_id=decision.alarm_id,
+            source=decision.source,
+            action=decision.action,
+            confidence=decision.confidence,
+            reasoning=decision.reasoning,
+        )
+        
+        detection_repo.set_agent_suggestion(
+            alarm_id=alarm_id,
+            action=decision.action,
+            confidence=decision.confidence,
+            reasoning=decision.reasoning,
+            source=decision.source,
+        )
+        
+        metrics["agent_decisions_total"] += 1
+        logger.info("Agent 分析完成 alarm_id=%s action=%s confidence=%.2f", 
+                   alarm_id, decision.action, decision.confidence)
+        
+        merged = detection_repo.get_all_with_agent()
+        for event in merged:
+            if event.get("alarm_id") == alarm_id:
+                sse_broker.broadcast(event)
+                break
+                
+    except Exception as e:
+        logger.error("Agent 分析异常 alarm_id=%s error=%s", alarm_id, str(e))
 
 
 async def event_generator(request: Request):
@@ -105,6 +154,7 @@ async def lifespan(app: FastAPI):
         base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
     )
     domain_ai.ai_analyzer = AIAnalyzer(openai_client, "qwen-plus")
+    domain_agent.agent_engine = AgentEngine(openai_client, "qwen-plus")
     subscriber = MQTTSubscriber(on_message_callback=on_mqtt_message)
     subscriber.start()
     yield
@@ -219,6 +269,80 @@ def update_alert_status(alarm_id: str, payload: AlertStatusUpdate):
     sse_broker.broadcast(merged)
     logger.info("告警状态变更 alarm_id=%s status=%s", alarm_id, payload.status)
     return merged
+
+
+@app.get("/api/alerts")
+def get_alerts(status: Optional[str] = None):
+    """Get all alerts with Agent suggestions.
+    
+    Optional query param `status` filters by review_status:
+    pending_review, approved, overridden, dismissed
+    """
+    alerts = detection_repo.get_all_with_agent()
+    if status:
+        alerts = [a for a in alerts if a.get("review_status") == status]
+    return alerts
+
+
+@app.get("/api/alerts/{alarm_id}/decisions")
+def get_alert_decisions(alarm_id: str):
+    """Get decision history timeline for a specific alert."""
+    decisions = decision_repo.get_by_alarm(alarm_id)
+    if not decisions:
+        override = db.get_alert_override_with_agent(alarm_id)
+        if not override:
+            raise HTTPException(status_code=404, detail=f"alarm_id '{alarm_id}' 不存在")
+    return decisions
+
+
+@app.post("/api/alerts/{alarm_id}/review")
+def review_alert(alarm_id: str, payload: AlertReviewRequest):
+    """Human review of Agent suggestion.
+    
+    Actions: approve, override, dismiss
+    """
+    override = db.get_alert_override_with_agent(alarm_id)
+    if not override:
+        raise HTTPException(status_code=404, detail=f"alarm_id '{alarm_id}' 不存在")
+    
+    status_map = {
+        "approve": "已确认",
+        "override": "已确认",
+        "dismiss": "已忽略",
+    }
+    new_status = status_map.get(payload.action, "已确认")
+    
+    db.update_alert_review(alarm_id, new_status, payload.notes)
+    
+    decisions = decision_repo.get_by_alarm(alarm_id)
+    if decisions:
+        latest = decisions[-1]
+        decision_repo.update_human_action(latest["id"], payload.action, payload.notes)
+    
+    metrics["alert_status_updates_total"] += 1
+    
+    merged_events = detection_repo.get_all_with_agent()
+    for event in merged_events:
+        if event.get("alarm_id") == alarm_id:
+            sse_broker.broadcast(event)
+            break
+    
+    logger.info("人工审批 alarm_id=%s action=%s", alarm_id, payload.action)
+    
+    return {
+        "alarm_id": alarm_id,
+        "review_status": "approved" if payload.action == "approve" else (
+            "dismissed" if payload.action == "dismiss" else "overridden"
+        ),
+        "human_action": payload.action,
+        "human_notes": payload.notes,
+    }
+
+
+@app.get("/api/agent/stats")
+def get_agent_stats():
+    """Get Agent statistics for today."""
+    return db.get_agent_stats()
 
 
 @app.get("/api/stream")

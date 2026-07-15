@@ -18,7 +18,13 @@
     "light_intensity": "800lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:32:00",
-    "timestamp": 1713340800
+    "timestamp": 1713340800,
+    "agent_action": "escalate",
+    "agent_confidence": 0.92,
+    "agent_reasoning": "石块异物30cm位于轨道中心，24h内同设备第3次告警，风险等级高，建议立即确认并派遣巡检",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_02",
@@ -39,7 +45,13 @@
     "light_intensity": "650lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:30:11",
-    "timestamp": 1713340700
+    "timestamp": 1713340700,
+    "agent_action": "confirm",
+    "agent_confidence": 0.85,
+    "agent_reasoning": "树枝异物较大，位于弯道区域影响视线，建议确认",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_03",
@@ -60,7 +72,15 @@
     "light_intensity": "420lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:28:42",
-    "timestamp": 1713340600
+    "timestamp": 1713340600,
+    "agent_action": "confirm",
+    "agent_confidence": 0.78,
+    "agent_reasoning": "塑料袋异物，一般告警，建议确认后安排清理",
+    "agent_source": "ai",
+    "decided_by": "human",
+    "review_status": "approved",
+    "notes": "已安排保洁清理",
+    "resolved_at": "2026-06-23 15:35:00"
   },
   {
     "device_id": "rail_cam_01",
@@ -81,7 +101,13 @@
     "light_intensity": "780lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:25:08",
-    "timestamp": 1713340500
+    "timestamp": 1713340500,
+    "agent_action": "escalate",
+    "agent_confidence": 0.95,
+    "agent_reasoning": "金属碎片位于轨道中心，紧急告警，可能造成列车损伤，建议立即处置",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_04",
@@ -102,7 +128,15 @@
     "light_intensity": "920lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:22:35",
-    "timestamp": 1713340400
+    "timestamp": 1713340400,
+    "agent_action": "confirm",
+    "agent_confidence": 0.82,
+    "agent_reasoning": "施工废料体积较大，重要告警，建议确认",
+    "agent_source": "ai",
+    "decided_by": "human",
+    "review_status": "approved",
+    "notes": "已通知施工方清理",
+    "resolved_at": "2026-06-23 15:30:00"
   },
   {
     "device_id": "rail_cam_02",
@@ -123,7 +157,13 @@
     "light_intensity": "600lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:20:18",
-    "timestamp": 1713340300
+    "timestamp": 1713340300,
+    "agent_action": "confirm",
+    "agent_confidence": 0.88,
+    "agent_reasoning": "小动物进入轨道区域，紧急告警，建议确认并通知相关部门",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_03",
@@ -144,7 +184,15 @@
     "light_intensity": "380lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:18:05",
-    "timestamp": 1713340200
+    "timestamp": 1713340200,
+    "agent_action": "ignore",
+    "agent_confidence": 0.65,
+    "agent_reasoning": "塑料布异物，一般告警，置信度偏低，可能为误报",
+    "agent_source": "ai",
+    "decided_by": "human",
+    "review_status": "overridden",
+    "notes": "确认为真实异物，已安排清理",
+    "resolved_at": "2026-06-23 15:25:00"
   },
   {
     "device_id": "rail_cam_05",
@@ -165,7 +213,13 @@
     "light_intensity": "550lux",
     "device_status": "offline",
     "server_time": "2026-06-23 15:15:42",
-    "timestamp": 1713340100
+    "timestamp": 1713340100,
+    "agent_action": "escalate",
+    "agent_confidence": 0.96,
+    "agent_reasoning": "落石位于桥梁段轨道中心，设备离线，风险极高，建议立即处置",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_01",
@@ -186,7 +240,15 @@
     "light_intensity": "750lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:12:30",
-    "timestamp": 1713340000
+    "timestamp": 1713340000,
+    "agent_action": "confirm",
+    "agent_confidence": 0.83,
+    "agent_reasoning": "建筑垃圾体积较大，重要告警，建议确认",
+    "agent_source": "ai",
+    "decided_by": "human",
+    "review_status": "approved",
+    "notes": "已安排清理",
+    "resolved_at": "2026-06-23 15:20:00"
   },
   {
     "device_id": "rail_cam_04",
@@ -207,7 +269,15 @@
     "light_intensity": "950lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:10:15",
-    "timestamp": 1713339900
+    "timestamp": 1713339900,
+    "agent_action": "ignore",
+    "agent_confidence": 0.7,
+    "agent_reasoning": "纸片异物较小，一般告警，建议忽略",
+    "agent_source": "ai",
+    "decided_by": "human",
+    "review_status": "overridden",
+    "notes": "虽较小但影响美观，已确认",
+    "resolved_at": "2026-06-23 15:15:00"
   },
   {
     "device_id": "rail_cam_02",
@@ -228,7 +298,13 @@
     "light_intensity": "580lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:08:00",
-    "timestamp": 1713339800
+    "timestamp": 1713339800,
+    "agent_action": "confirm",
+    "agent_confidence": 0.86,
+    "agent_reasoning": "树枝异物较大，位于轨道中心，重要告警，建议确认",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_03",
@@ -249,7 +325,15 @@
     "light_intensity": "400lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:05:45",
-    "timestamp": 1713339700
+    "timestamp": 1713339700,
+    "agent_action": "confirm",
+    "agent_confidence": 0.75,
+    "agent_reasoning": "塑料袋异物，一般告警，建议确认",
+    "agent_source": "rule",
+    "decided_by": "human",
+    "review_status": "approved",
+    "notes": "已清理",
+    "resolved_at": "2026-06-23 15:12:00"
   },
   {
     "device_id": "rail_cam_05",
@@ -270,7 +354,13 @@
     "light_intensity": "520lux",
     "device_status": "offline",
     "server_time": "2026-06-23 15:03:20",
-    "timestamp": 1713339600
+    "timestamp": 1713339600,
+    "agent_action": "escalate",
+    "agent_confidence": 0.97,
+    "agent_reasoning": "金属棒异物位于桥梁段轨道中心，设备离线，极度危险，建议立即处置",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_01",
@@ -291,7 +381,15 @@
     "light_intensity": "760lux",
     "device_status": "online",
     "server_time": "2026-06-23 15:00:55",
-    "timestamp": 1713339500
+    "timestamp": 1713339500,
+    "agent_action": "confirm",
+    "agent_confidence": 0.91,
+    "agent_reasoning": "石块异物，紧急告警，建议确认",
+    "agent_source": "ai",
+    "decided_by": "human",
+    "review_status": "approved",
+    "notes": "已清理",
+    "resolved_at": "2026-06-23 15:08:00"
   },
   {
     "device_id": "rail_cam_04",
@@ -312,7 +410,15 @@
     "light_intensity": "900lux",
     "device_status": "online",
     "server_time": "2026-06-23 14:58:30",
-    "timestamp": 1713339400
+    "timestamp": 1713339400,
+    "agent_action": "confirm",
+    "agent_confidence": 0.8,
+    "agent_reasoning": "编织袋异物体积较大，建议确认",
+    "agent_source": "ai",
+    "decided_by": "human",
+    "review_status": "approved",
+    "notes": "已清理",
+    "resolved_at": "2026-06-23 15:05:00"
   },
   {
     "device_id": "rail_cam_02",
@@ -333,7 +439,13 @@
     "light_intensity": "560lux",
     "device_status": "online",
     "server_time": "2026-06-23 14:56:10",
-    "timestamp": 1713339300
+    "timestamp": 1713339300,
+    "agent_action": "confirm",
+    "agent_confidence": 0.84,
+    "agent_reasoning": "施工废料异物，重要告警，建议确认",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   },
   {
     "device_id": "rail_cam_03",
@@ -354,7 +466,15 @@
     "light_intensity": "360lux",
     "device_status": "online",
     "server_time": "2026-06-23 14:53:45",
-    "timestamp": 1713339200
+    "timestamp": 1713339200,
+    "agent_action": "ignore",
+    "agent_confidence": 0.6,
+    "agent_reasoning": "纸板异物，一般告警，置信度偏低",
+    "agent_source": "rule",
+    "decided_by": "human",
+    "review_status": "dismissed",
+    "notes": "确认为误报",
+    "resolved_at": "2026-06-23 15:00:00"
   },
   {
     "device_id": "rail_cam_05",
@@ -375,6 +495,12 @@
     "light_intensity": "500lux",
     "device_status": "offline",
     "server_time": "2026-06-23 14:51:20",
-    "timestamp": 1713339100
+    "timestamp": 1713339100,
+    "agent_action": "escalate",
+    "agent_confidence": 0.94,
+    "agent_reasoning": "落石位于桥梁段，设备离线，风险高，建议立即处置",
+    "agent_source": "ai",
+    "decided_by": "agent",
+    "review_status": "pending_review"
   }
 ]

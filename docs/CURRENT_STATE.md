@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.0.3）
+# 代码实际状态快照（v3.1.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-06-25
-> 适用版本：v3.0.3
+> 快照日期：2026-07-16
+> 适用版本：v3.1.0
 
 ---
 
@@ -13,13 +13,13 @@
 
 | 文件 | 职责 |
 |------|------|
-| `main.py` | FastAPI 入口、路由、SSE、AI 分析、中间件 |
-| `db.py` | SQLite 持久化（4张表） |
+| `main.py` | FastAPI 入口、路由、SSE、AI 分析、Agent 分析、中间件 |
+| `db.py` | SQLite 持久化（6张表） |
 | `mqtt_client.py` | MQTT 客户端（硬编码 Broker IP） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（ai.py / detection.py / metrics.py） |
+| `domain/` | 业务逻辑层（ai.py / agent.py / detection.py / metrics.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
-| `storage/` | 数据仓库层（repository.py 等） |
+| `storage/` | 数据仓库层（repository.py / decision_repository.py 等） |
 
 ### 1.2 依赖（requirements.txt）
 
@@ -49,65 +49,56 @@ python-dotenv==1.0.1
 ### 1.4 数据库表结构
 
 ```sql
--- detections 表（不可变）
+-- detections 表（JSON 存储，不可变）
 CREATE TABLE detections (
-    alarm_id TEXT PRIMARY KEY,
-    device_id TEXT,
-    device_name TEXT,
-    install_position TEXT,
-    rail_section TEXT,
-    detect_event TEXT,
-    foreign_body_type TEXT,
-    foreign_body_size TEXT,
-    foreign_body_position TEXT,
-    algorithm_version TEXT,
-    alarm_level TEXT,
-    env_temperature TEXT,
-    env_humidity TEXT,
-    light_intensity TEXT,
-    device_status TEXT,
-    server_time TEXT,
-    timestamp INTEGER,
-    confidence REAL,
-    created_at TEXT
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 
--- alert_overrides 表（告警状态覆盖）
+-- alert_overrides 表（告警状态覆盖 + Agent 建议 + 人工审批）
 CREATE TABLE alert_overrides (
     alarm_id TEXT PRIMARY KEY,
-    alarm_status TEXT,
-    updated_at TEXT
+    status TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    decided_by TEXT,          -- "agent" | "human"
+    agent_action TEXT,        -- "confirm" | "ignore" | "escalate"
+    agent_confidence REAL,    -- 0.0~1.0
+    agent_reasoning TEXT,     -- Agent 分析理由
+    agent_source TEXT,        -- "rule" | "ai"
+    notes TEXT,               -- 人工备注
+    resolved_at TEXT          -- 处置完成时间
 );
 
--- inspections 表（巡检任务）
+-- agent_decisions 表（Agent 决策审计轨迹）
+CREATE TABLE agent_decisions (
+    id TEXT PRIMARY KEY,
+    alarm_id TEXT NOT NULL,
+    source TEXT NOT NULL,       -- "rule" | "ai"
+    action TEXT NOT NULL,       -- "confirm" | "ignore" | "escalate"
+    confidence REAL,
+    reasoning TEXT,
+    human_action TEXT,          -- "approve" | "override" | "dismiss" | null
+    human_notes TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX idx_agent_decisions_alarm_id ON agent_decisions(alarm_id);
+
+-- inspections 表（JSON 存储）
 CREATE TABLE inspections (
     id TEXT PRIMARY KEY,
-    title TEXT,
-    rail_section TEXT,
-    area TEXT,
-    planned_start TEXT,
-    planned_end TEXT,
-    actual_start TEXT,
-    actual_end TEXT,
-    assignee_type TEXT,
-    assignee_name TEXT,
-    status TEXT,
-    priority TEXT,
-    progress INTEGER,
-    result TEXT,
-    created_at TEXT
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
 
--- knowledge_items 表（知识库）
+-- knowledge_items 表（JSON 存储 + 分类索引）
 CREATE TABLE knowledge_items (
     id TEXT PRIMARY KEY,
-    title TEXT,
-    category TEXT,
-    tags TEXT,
-    description TEXT,
-    status TEXT,
-    created_at TEXT
+    category TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at TEXT NOT NULL
 );
+CREATE INDEX idx_knowledge_category ON knowledge_items(category);
 ```
 
 ### 1.5 已知问题（未修复）
@@ -116,6 +107,7 @@ CREATE TABLE knowledge_items (
 |------|------|
 | MQTT 断连静默失败 | 已知，留后续加重连机制 |
 | `/health` 不反映 MQTT 状态 | 留后续（设备不便测试） |
+| MQTT 入口不用 Pydantic 模型 | 已知，留后续加数据校验 |
 
 ---
 
@@ -127,11 +119,11 @@ CREATE TABLE knowledge_items (
 |------|------|
 | `App.tsx` | 路由配置（5条） |
 | `pages/` | 5个页面组件 |
-| `components/` | UI 组件（Layout / SideNav / TopBar / Panel / KpiCard / 图表组件等） |
+| `components/` | UI 组件（Layout / SideNav / TopBar） |
 | `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAI / useAnalytics） |
 | `services/api.ts` | HTTP + SSE 客户端（含 USE_MOCK 开关） |
 | `types/railway.ts` | TypeScript 类型定义 |
-| `mocks/static/` | Mock 数据（events / inspections / knowledge / analytics） |
+| `mocks/static/` | Mock 数据（events / inspections / knowledge / analytics / agent-stats） |
 
 ### 2.2 依赖（package.json）
 
@@ -143,7 +135,7 @@ CREATE TABLE knowledge_items (
 | Router | react-router-dom | 7.18.0 |
 | Styling | tailwindcss | 4.3.1 |
 | Charts | recharts | 3.8.1 |
-| Charts | echarts / echarts-for-react | 5.6.0 / 2.0.16 |
+| Charts | echarts / echarts-for-react | 6.1.0 / 3.0.6 |
 | Animation | motion | 12.40.0 |
 | Icons | lucide-react | 1.21.0 |
 | Markdown | react-markdown | 10.1.0 |
@@ -194,6 +186,10 @@ CREATE TABLE knowledge_items (
 | GET | `/api/knowledge` | 知识库数据 |
 | GET | `/api/analytics` | 数据分析聚合（趋势/分布/统计） |
 | PUT | `/api/alerts/{alarm_id}/status` | 更新告警状态 |
+| GET | `/api/alerts` | 告警列表（含 Agent 建议，支持 status 过滤） |
+| GET | `/api/alerts/{alarm_id}/decisions` | 决策历史时间线 |
+| POST | `/api/alerts/{alarm_id}/review` | 人工审批（approve/override/dismiss） |
+| GET | `/api/agent/stats` | Agent 统计 |
 
 ---
 

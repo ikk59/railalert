@@ -52,16 +52,73 @@ class DetectionRepository:
                 return event
         return None
 
+    def set_agent_suggestion(self, alarm_id: str, action: str, confidence: float, reasoning: str, source: str) -> None:
+        """Set Agent suggestion on an alert."""
+        db.set_agent_suggestion(alarm_id, action, confidence, reasoning, source)
+
+    def get_all_with_agent(self) -> List[Dict[str, Any]]:
+        """Return all events merged with alert overrides and agent suggestions."""
+        events = db.get_all_data()
+        overrides = db.get_all_overrides_with_agent()
+        override_map = {o["alarm_id"]: o for o in overrides}
+        
+        result = []
+        for event in events:
+            aid = event.get("alarm_id")
+            if aid and aid in override_map:
+                override = override_map[aid]
+                event = {
+                    **event,
+                    "alarm_status": override.get("status", event.get("alarm_status")),
+                    "agent_action": override.get("agent_action"),
+                    "agent_confidence": override.get("agent_confidence"),
+                    "agent_reasoning": override.get("agent_reasoning"),
+                    "agent_source": override.get("agent_source"),
+                    "decided_by": override.get("decided_by"),
+                    "review_status": self._compute_review_status(override),
+                    "notes": override.get("notes"),
+                    "resolved_at": override.get("resolved_at"),
+                }
+            result.append(event)
+        return result
+
+    def _compute_review_status(self, override: Dict[str, Any]) -> str:
+        """Compute review status from override fields."""
+        if override.get("decided_by") == "human":
+            status = override.get("status", "")
+            if status == "已确认":
+                return "approved"
+            elif status == "已忽略":
+                return "dismissed"
+            else:
+                return "overridden"
+        elif override.get("decided_by") == "agent":
+            return "pending_review"
+        return "pending_review"
+
     def _apply_overrides(self, events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Merge manual alert overrides into the raw detection stream at read time."""
-        overrides = db.get_all_overrides()
+        overrides = db.get_all_overrides_with_agent()
         if not overrides:
             return events
+        override_map = {o["alarm_id"]: o for o in overrides}
         merged = []
         for event in events:
             aid = event.get("alarm_id")
-            if aid and aid in overrides:
-                event = {**event, "alarm_status": overrides[aid]}
+            if aid and aid in override_map:
+                override = override_map[aid]
+                event = {
+                    **event,
+                    "alarm_status": override.get("status", event.get("alarm_status")),
+                    "agent_action": override.get("agent_action"),
+                    "agent_confidence": override.get("agent_confidence"),
+                    "agent_reasoning": override.get("agent_reasoning"),
+                    "agent_source": override.get("agent_source"),
+                    "decided_by": override.get("decided_by"),
+                    "review_status": self._compute_review_status(override),
+                    "notes": override.get("notes"),
+                    "resolved_at": override.get("resolved_at"),
+                }
             merged.append(event)
         return merged
 

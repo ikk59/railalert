@@ -55,8 +55,10 @@ npx tsc -b
 | 改了 | 影响 |
 |------|------|
 | `domain/ai.py` | AI 分析逻辑，需跑 `test_ai.py` |
+| `domain/agent.py` | Agent 决策逻辑，需跑 `test_ai.py`（v3.1.0 新增） |
 | `main.py` 路由 | API 端点，需跑 `test_api.py` |
 | `db.py` / 仓库 | 数据层，需跑 `test_db.py` |
+| `storage/decision_repository.py` | 决策审计表，需跑 `test_db.py`（v3.1.0 新增） |
 | `mqtt_client.py` | 数据源，影响 SSE 推送 |
 | `frontend/src/services/api.ts` | 前后端数据交互 |
 | `frontend/src/types/railway.ts` | 类型定义，影响所有页面 |

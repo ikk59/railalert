@@ -8,6 +8,7 @@ or add caching later by replacing this module's implementation only.
 from .repository import detection_repo, DetectionRepository
 from .inspection_repository import inspection_repo, InspectionRepository
 from .knowledge_repository import knowledge_repo, KnowledgeRepository
+from .decision_repository import decision_repo, DecisionRepository
 
 __all__ = [
     "detection_repo",
@@ -16,4 +17,6 @@ __all__ = [
     "InspectionRepository",
     "knowledge_repo",
     "KnowledgeRepository",
+    "decision_repo",
+    "DecisionRepository",
 ]
