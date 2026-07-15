@@ -1,294 +1,236 @@
-# 铁路轨道智能监测系统 — 自建RAG技术方案（远期规划）
+# 铁路轨道智能监测系统 — RAG + AI Agent 技术方案
 
-> ⏸ **状态：未来规划稿，未实施**
-> - 本文档为**远期技术方案**，记录在功能演进路线图的阶段4/5
-> - 实施时机：待阶段1-3（数据分析、告警管理、巡检任务）完成后
-> - 预计版本：v3.1.0 ~ v3.2.0
+> ⏸ **状态：规划稿，未实施**
+> - 对应功能演进路线图阶段 4（知识库 + RAG）和阶段 5（AI 联动）
+> - 预计版本：v3.2.0 ~ v3.3.0
 >
 > **代码实际状态**以 [CURRENT_STATE.md](../CURRENT_STATE.md) 为准。
 
 ---
 
-## 一、方案选型
+## 一、架构决策
 
-### 1.1 两条路径对比
+### 1.1 已确定的技术选型
 
-| 维度 | 路径A：百炼一站式RAG | 路径B：自建RAG |
-|------|---------------------|---------------|
-| **数据可视化** | 黑盒，无法展示知识图谱 | 完全可控，可展示关联关系 |
-| **数据安全** | 文档上传到阿里云 | 数据全部在本地 |
-| **私有化部署** | 不支持 | 支持 |
-| **实施成本** | 低（约1天） | 中（约5-7天） |
-| **运行成本** | 知识库22元/月 + 向量存储费 | 仅Embedding API费用 |
-| **灵活性** | 低（受平台限制） | 高（可自定义切分、检索策略） |
+| 组件 | 选型 | 理由 |
+|------|------|------|
+| **向量数据库** | ChromaDB | 纯 Python，本地运行，零部署，竞赛项目足够 |
+| **Embedding** | DashScope `text-embedding-v3` | 复用现有 API Key，无需额外开通 |
+| **元数据存储** | SQLite `knowledge_items` 表 | 复用现有表，新增 `embedding_id` 关联 ChromaDB |
+| **RAG 框架** | **不用 LangChain** | 手写 ~150 行代码，完全可控，竞赛项目不需要抽象层 |
+| **Agent 框架** | **不用 LangGraph** | DashScope 原生支持 function calling，手写即可 |
 
-### 1.2 选择自建RAG的理由
+### 1.2 排除的方案
 
-1. **数据可视化需求**：前端需要展示知识图谱、AI分析时引用的知识来源、相似度分数
-2. **企业私有化需求**：敏感知识（设备参数、故障案例、操作手册）不能传到云端
-3. **成本更低**：只有Embedding API费用，无知识库月费
-4. **技术可控**：可自定义切分策略、检索算法、重排序逻辑
+| 方案 | 排除理由 |
+|------|---------|
+| 百炼一站式 RAG | 数据上传云端，无法私有化；黑盒无法展示知识图谱 |
+| LangChain | 抽象层过重，API 变动频繁，debug 困难，我们只需要 3 个函数 |
+| LangGraph | 同上，手写 Agent 更可控 |
+| FAISS | 需手动管 metadata，ChromaDB 更省心 |
+| Milvus/Qdrant | 需额外部署服务，竞赛项目过重 |
+| PostgreSQL | SQLite 足够，不需要升级 |
 
 ---
 
 ## 二、技术架构
 
-### 2.1 技术栈
-
-| 组件 | 选型 | 说明 |
-|------|------|------|
-| **Embedding模型** | DashScope `text-embedding-v3/v4` | 复用现有API Key，无需额外开通 |
-| **向量数据库** | ChromaDB | 纯Python，本地运行，数据不出服务器 |
-| **元数据存储** | SQLite `knowledge_items` 表 | 复用现有表，存储知识条目元数据 |
-| **排序模型** | 可选：DashScope Rerank API 或 本地余弦相似度 | 检索后重排序 |
-
-### 2.2 数据流设计
+### 2.1 数据库架构
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         知识入库流程                                  │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  知识条目 → 文本切分 → DashScope Embedding API → 向量 → ChromaDB    │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
-
-┌─────────────────────────────────────────────────────────────────────┐
-│                         知识检索流程                                  │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  用户提问 → 向量化 → ChromaDB检索Top-K → (可选)重排序 → 注入Prompt   │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
+现有 SQLite (data.db)          ChromaDB (data/chroma_db/)
+┌─────────────────────┐       ┌─────────────────────────┐
+│ knowledge_items     │       │ railway_knowledge       │
+│ - id, title, ...    │──────│ - embedding vectors     │
+│ - embedding_id ─────│── ─ ─│ - metadata (knowledge_id)│
+└─────────────────────┘       └─────────────────────────┘
+     元数据（可查询）              向量数据（相似度检索）
 ```
 
-### 2.3 与现有系统的集成
+### 2.2 数据流
 
-- **Embedding调用**：集成到现有 `AIAnalyzer` 类，复用 `openai.AsyncOpenAI` 客户端
-- **知识条目存储**：复用现有 `knowledge_items` 表，新增 `embedding_id` 字段关联ChromaDB
-- **AI分析增强**：修改 `AIAnalyzer.analyze()` 方法，分析前先检索相关知识
+```
+知识入库：知识条目 → 文本切分 → DashScope Embedding → 向量 → ChromaDB
+知识检索：用户提问 → 向量化 → ChromaDB 检索 Top-K → 注入 Prompt
+```
+
+### 2.3 新增依赖
+
+```
+chromadb          # 向量数据库（唯一新增）
+```
 
 ---
 
-## 三、核心模块说明
+## 三、RAG 实现（阶段 4）
 
-### 3.1 知识条目切分策略
+### 3.1 知识条目切分
 
-**切分原则**：
-- 保持语义完整性，避免在句子中间切断
-- 控制切片长度（建议300-500字符），避免过长导致检索精度下降
-- 保留元数据（标题、分类、标签），用于过滤和展示
+- 按段落切分（优先），保持语义完整性
+- 按固定长度切分（兜底），300-500 字符，重叠 50 字符
+- 保留元数据（标题、分类、标签）用于过滤和展示
 
-**切分方法**：
-- 按段落切分（优先）
-- 按固定长度切分（兜底，重叠50字符）
+### 3.2 Embedding 向量化
 
-### 3.2 Embedding向量化
+- 复用现有 DashScope 客户端（`openai.AsyncOpenAI` 兼容模式）
+- 模型：`text-embedding-v3`（512 维）
+- 费用：约 0.0007 元/千token，1000 条知识入库约 0.35 元
 
-**调用方式**：
-- 复用现有 DashScope 客户端
-- 模型：`text-embedding-v3`（512维）或 `text-embedding-v4`（512维，效果更优）
-- 费用：约 0.0007 元/千token
+### 3.3 ChromaDB 存储
 
-**批量处理**：
-- 知识入库时批量向量化（每批最多10条）
-- 异步处理，避免阻塞主流程
-
-### 3.3 ChromaDB向量存储
-
-**存储结构**：
 - Collection：`railway_knowledge`
 - Document：切分后的文本切片
 - Metadata：`knowledge_id`、`title`、`category`、`tags`
-- Embedding：512维向量
-
-**持久化**：
 - 存储路径：`backend/data/chroma_db/`
 - 启动时自动加载，无需额外初始化
 
-### 3.4 检索与重排序
+### 3.4 检索策略
 
-**检索策略**：
 - 相似度计算：余弦相似度
-- Top-K：默认返回5条最相关的知识切片
+- Top-K：默认返回 5 条最相关的知识切片
 - 可选过滤：按 `category`、`tags` 过滤
 
-**重排序（可选）**：
-- 方案1：DashScope Rerank API（需额外API调用）
-- 方案2：本地余弦相似度排序（零成本，效果稍差）
-
-### 3.5 Prompt注入
-
-检索到的知识切片注入到 `AIAnalyzer.analyze()` 的 Prompt 中：
+### 3.5 代码结构
 
 ```
-你是铁路轨道智能监测系统的AI助手。
-
-【参考知识】
-{检索到的知识切片，按相关性排序}
-
-【当前事件数据】
-{传感器事件JSON}
-
-【用户问题】
-{用户输入}
-
-请基于参考知识，结合事件数据，给出分析结果和建议。
+domain/
+  ai.py              # 现有 AIAnalyzer，扩展 RAG 检索
+  knowledge/
+    chunker.py       # 文本切分
+    embedding.py     # Embedding 调用
+    vector_store.py  # ChromaDB 存取
 ```
 
 ---
 
-## 四、前端可视化方案
+## 四、AI Agent 演进（阶段 5）
 
-### 4.1 知识图谱展示
+### 4.1 Phase A：固定 Pipeline（先做）
 
-**展示内容**：
-- 知识条目之间的关联关系（手动标记或自动推荐）
-- 知识分类树形结构
-- 知识条目详情（标题、描述、标签、关联案例）
+**目标**：快速出效果，竞赛够用。
 
-**可视化组件**：
+**流程**：检索知识 + 查趋势数据 → 拼 Prompt → 调 AI
+
+```python
+async def analyze_enhanced(event_data, user_message):
+    # 1. 检索相关知识
+    knowledge = await vector_store.search(user_message, top_k=5)
+    
+    # 2. 查询趋势数据
+    trend = await get_trend_data(event_data)
+    
+    # 3. 拼 Prompt
+    prompt = build_prompt(event_data, user_message, knowledge, trend)
+    
+    # 4. 调 AI
+    result = await client.chat.completions.create(...)
+    return result, knowledge  # 返回结果 + 引用的知识
+```
+
+### 4.2 Phase B：Tool Calling（后升级）
+
+**目标**：AI 自主决定调什么工具，更灵活。
+
+**流程**：注册工具 → AI 自主调用 → 汇总结果
+
+```python
+# 工具定义（DashScope function calling 格式）
+tools = [
+    {
+        "type": "function",
+        "function": {
+            "name": "search_knowledge",
+            "description": "搜索知识库，获取相关知识条目",
+            "parameters": { "query": str, "top_k": int }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_trend_data",
+            "description": "查询告警趋势数据",
+            "parameters": { "time_range": str, "granularity": str }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_device_status",
+            "description": "查询设备状态",
+            "parameters": { "device_id": str }
+        }
+    }
+]
+```
+
+### 4.3 代码结构
+
+```
+domain/
+  agent.py              # 手写 Agent 逻辑（Phase B）
+  tools/
+    knowledge.py        # 工具：查知识库
+    analytics.py        # 工具：查趋势数据
+    device.py           # 工具：查设备状态
+```
+
+---
+
+## 五、前端可视化
+
+### 5.1 知识图谱展示
+
 - 树形图：展示知识分类层级
-- 网络图：展示知识条目之间的关联（使用 D3.js 或 Recharts）
+- 网络图：展示知识条目之间的关联（Recharts）
 
-### 4.2 AI分析时引用的知识来源展示
+### 5.2 AI 分析引用展示
 
-**展示内容**：
-- AI分析时参考了哪些知识条目
-- 每条知识的相似度分数
-- 知识条目的标题和摘要
-
-**UI设计**：
-- 在AI分析结果下方展示"参考知识"列表
-- 每条知识显示：标题、相似度、分类标签
-- 点击可展开查看完整知识内容
-
-### 4.3 相似度分数可视化
-
-**展示内容**：
-- 检索到的知识切片与用户问题的相似度分数
-- 分数分布（柱状图或热力图）
-
-**可视化组件**：
-- 进度条：展示每条知识的相似度（0-100%）
-- 颜色编码：高相似度（绿色）、中相似度（黄色）、低相似度（红色）
+- AI 分析结果下方展示"参考知识"列表
+- 每条知识显示：标题、相似度（进度条 0-100%）、分类标签
+- 颜色编码：高相似度（绿色）、中（黄色）、低（红色）
 
 ---
 
-## 五、私有化部署方案
+## 六、私有化部署
 
-### 5.1 数据本地化策略
+### 6.1 数据本地化
 
-**本地存储**：
-- SQLite：知识条目元数据（`knowledge_items` 表）
+- SQLite：知识条目元数据
 - ChromaDB：向量数据（`backend/data/chroma_db/`）
-- 所有数据在本地服务器，不上传云端
+- 所有数据在本地，不上传云端
 
-**唯一云端调用**：
+### 6.2 唯一云端调用
+
 - Embedding API：文本向量化时调用 DashScope API
 - 仅传输文本内容，不传输敏感元数据
 
-### 5.2 离线模式（可选）
+### 6.3 离线模式（可选）
 
-**场景**：完全断网环境，无法调用任何云端API
-
-**方案**：
-- 本地 Embedding 模型：使用 `sentence-transformers` 库加载轻量级模型（如 `all-MiniLM-L6-v2`）
-- 模型大小：约80MB，可在CPU上运行
-- 效果：略逊于 DashScope API，但可满足基本需求
-
-**切换逻辑**：
-- 环境变量 `EMBEDDING_PROVIDER=local` 切换为本地模型
-- 默认 `EMBEDDING_PROVIDER=dashscope` 使用云端API
+- 本地 Embedding：`sentence-transformers` + `all-MiniLM-L6-v2`（~80MB）
+- 环境变量 `EMBEDDING_PROVIDER=local` 切换
+- 默认 `EMBEDDING_PROVIDER=dashscope` 使用云端 API
 
 ---
 
-## 六、成本估算
-
-### 6.1 Embedding API费用
+## 七、成本估算
 
 | 指标 | 数值 |
 |------|------|
-| 单价 | 0.0007 元/千token |
-| 平均每条知识 | 约500 token |
-| 1000条知识入库 | 约0.35元 |
-| 每次检索（问题+Top-K） | 约0.001元 |
-| 每月检索1000次 | 约1元 |
+| Embedding 单价 | 0.0007 元/千 token |
+| 1000 条知识入库 | 约 0.35 元 |
+| 每次检索 | 约 0.001 元 |
+| 每月检索 1000 次 | 约 1 元 |
+| ChromaDB 内存 | 1000 条知识约 50MB |
+| ChromaDB 磁盘 | 1000 条知识约 100MB |
 
-**结论**：成本极低，可忽略不计
-
-### 6.2 ChromaDB资源需求
-
-| 指标 | 数值 |
-|------|------|
-| 内存占用 | 1000条知识约50MB |
-| 磁盘占用 | 1000条知识约100MB |
-| CPU占用 | 检索时<5%，空闲时0% |
-
-**结论**：资源需求极低，现有服务器完全满足
+**结论**：成本极低，可忽略不计。
 
 ---
 
-## 七、实施路线
-
-### 阶段1：基础RAG（预计3天）
-
-**目标**：实现基本的知识检索和Prompt注入
-
-**任务**：
-- [ ] 安装 ChromaDB（`pip install chromadb`）
-- [ ] 实现知识条目切分逻辑
-- [ ] 实现 Embedding API 调用（复用现有客户端）
-- [ ] 实现 ChromaDB 存储和检索
-- [ ] 修改 `AIAnalyzer.analyze()` 集成检索结果
-
-**验证**：
-- [ ] 知识条目能正确向量化并存储
-- [ ] 检索返回相关知识切片
-- [ ] AI分析结果引用了知识库内容
-
-### 阶段2：前端可视化（预计2天）
-
-**目标**：展示知识图谱和AI引用的知识来源
-
-**任务**：
-- [ ] 新增API：`GET /api/ai/analyze-enhanced` 返回分析结果+引用知识
-- [ ] 前端AIPage展示"参考知识"列表
-- [ ] 前端KnowledgePage展示知识关联关系
-- [ ] 可视化相似度分数
-
-**验证**：
-- [ ] AI分析结果下方显示参考知识
-- [ ] 知识图谱正确展示关联关系
-- [ ] 相似度分数可视化
-
-### 阶段3：高级功能（预计2天）
-
-**目标**：优化检索效果，支持离线模式
-
-**任务**：
-- [ ] 实现重排序（DashScope Rerank API 或 本地余弦相似度）
-- [ ] 实现离线模式（本地Embedding模型）
-- [ ] 实现知识条目自动关联推荐
-- [ ] 优化切分策略（按语义切分）
-
-**验证**：
-- [ ] 重排序后检索结果更准确
-- [ ] 离线模式可正常工作
-- [ ] 自动推荐的知识关联合理
-
----
-
-## 八、相关文档链接
+## 八、相关文档
 
 | 文档 | 说明 |
 |------|------|
 | [CURRENT_STATE.md](../CURRENT_STATE.md) | 代码实际状态 |
-| [API.md](../API.md) | 后端API文档 |
-| [ARCHITECTURE.md](../ARCHITECTURE.md) | 系统架构文档 |
-| [DATA-ANALYSIS-REQUIREMENTS.md](./DATA-ANALYSIS-REQUIREMENTS.md) | 数据分析远期需求 |
 | [PLAN.md](../PLAN.md) | 功能演进计划 |
-
----
-
-> 本文档为远期规划，实施时机待阶段1-3完成后确定。
+| [DATA-ANALYSIS-REQUIREMENTS.md](./DATA-ANALYSIS-REQUIREMENTS.md) | 数据分析需求 |

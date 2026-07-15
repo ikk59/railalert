@@ -2,9 +2,9 @@
 
 > 状态：规划中（2026-06-25）
 >
-> 本文档是功能演进的路线图，记录从 v2.7.3 到后续版本的功能规划。
+> 本文档是功能演进的路线图，记录从 v2.8.1 到后续版本的功能规划。
 >
-> **代码实际状态**以 [CURRENT_STATE.md](../docs/CURRENT_STATE.md) 为准。
+> **代码实际状态**以 [CURRENT_STATE.md](./CURRENT_STATE.md) 为准。
 
 ---
 
@@ -22,7 +22,7 @@
 
 ## 二、当前状态
 
-**已完成功能**（v2.7.3）：
+**已完成功能**（v2.8.1）：
 - ✅ 实时监控大屏（Dashboard）
 - ✅ 告警列表展示（Alerts）
 - ✅ 巡检任务展示（只读）
@@ -30,13 +30,15 @@
 - ✅ 知识库展示（只读）
 - ✅ SSE 实时推送
 - ✅ 告警状态变更（确认/未确认）
+- ✅ 工作流瘦身（v2.8.0）
+- ✅ AGENTS.md 精简（v2.8.1）
 
 **技术债**（待处理）：
 - MQTT Broker 地址硬编码
 - `/health` 不反映 MQTT 状态
 - MQTT 入口不用 Pydantic 模型
 
-详见 [CURRENT_STATE.md](../docs/CURRENT_STATE.md)
+详见 [CURRENT_STATE.md](./CURRENT_STATE.md)
 
 ---
 
@@ -142,9 +144,15 @@
 
 ### 阶段 4：知识库可视化 + RAG 基础
 
-**目标**：知识库支持增删改查，展示知识关联。
+**目标**：知识库支持增删改查，引入向量检索。
 
-> 📖 **RAG技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)（自建RAG，数据本地化）
+> 📖 **RAG技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
+
+**架构决策**：
+- **向量数据库**：ChromaDB（纯Python，本地运行，零部署）
+- **不用 LangChain**：手写 RAG，~150 行代码，完全可控
+- **Embedding**：复用现有 DashScope API（`text-embedding-v3`）
+- **新增依赖**：仅 `chromadb`
 
 **前端任务**（mock 数据先行）：
 - [ ] KnowledgePage 重构：左侧分类树 + 右侧列表
@@ -155,21 +163,25 @@
 - [ ] Mock 数据扩展：`mocks/static/knowledge.json`
 
 **后端任务**：
+- [ ] 安装 `chromadb`，创建 `backend/data/chroma_db/` 存储目录
 - [ ] 数据库扩展 `knowledge_items` 表：
   ```sql
+  ALTER TABLE knowledge_items ADD COLUMN embedding_id TEXT;   -- 关联 ChromaDB
   ALTER TABLE knowledge_items ADD COLUMN related_items TEXT;  -- 关联知识 ID（JSON 数组）
   ALTER TABLE knowledge_items ADD COLUMN confidence REAL;     -- 可靠性评分
   ```
-- [ ] 新增 API：`POST /api/knowledge` — 创建条目
+- [ ] 实现知识条目切分 + Embedding + ChromaDB 存储
+- [ ] 新增 API：`POST /api/knowledge` — 创建条目（自动向量化）
 - [ ] 新增 API：`PUT /api/knowledge/{id}` — 更新条目
 - [ ] 新增 API：`DELETE /api/knowledge/{id}` — 删除条目
-- [ ] 新增 API：`GET /api/knowledge/search?q=xxx` — 搜索
+- [ ] 新增 API：`GET /api/knowledge/search?q=xxx` — 向量搜索
 
 **联调验证**：
-- [ ] 知识条目 CRUD 正确持久化
+- [ ] 知识条目 CRUD 正确持久化（SQLite + ChromaDB）
+- [ ] 向量搜索返回相关知识切片
 - [ ] 搜索功能返回正确结果
 
-**预估工作量**：前端 3-4 天，后端 2-3 天
+**预估工作量**：前端 3-4 天，后端 3-4 天
 
 **状态**：⏳ 待开始
 
@@ -179,7 +191,12 @@
 
 **目标**：AI 能查询知识库、结合趋势分析，提供智能建议。
 
-> 📖 **AI联动技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)（Prompt注入、可视化引用）
+> 📖 **AI联动技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
+
+**架构决策**：
+- **演进路径**：先做固定Pipeline（快速出效果） → 后升级Tool Calling（AI自主调用工具）
+- **不用 LangChain/LangGraph**：DashScope 原生支持 function calling，手写 ~150 行
+- **代码结构**：`domain/agent.py` + `domain/tools/`（knowledge.py / analytics.py / device.py）
 
 **前端任务**：
 - [ ] AIPage 新增：AI 思考过程展示（调用了什么工具、看了什么数据）
@@ -188,14 +205,21 @@
 - [ ] Dashboard 新增：AI 主动推送的预警卡片
 
 **后端任务**：
-- [ ] RAG 实现：AI 分析前从知识库检索相关条目
-- [ ] Prompt 增强：将知识库条目 + 趋势数据注入 AI Prompt
-- [ ] 新增 API：`POST /api/ai-analyze/enhanced` — 增强版 AI 分析
+- [ ] **Phase A（固定Pipeline）**：
+  - [ ] 修改 `AIAnalyzer.analyze()`：分析前自动检索知识库 + 趋势数据注入 Prompt
+  - [ ] 新增 API：`POST /api/ai-analyze/enhanced` — 返回分析结果 + 引用知识
+- [ ] **Phase B（Tool Calling）**：
+  - [ ] 创建 `domain/agent.py`：手写 Agent 逻辑
+  - [ ] 创建 `domain/tools/knowledge.py`：工具 — 查知识库
+  - [ ] 创建 `domain/tools/analytics.py`：工具 — 查趋势数据
+  - [ ] 创建 `domain/tools/device.py`：工具 — 查设备状态
+  - [ ] 用 DashScope function calling 注册工具，AI 自主决定调用
 - [ ] 规则触发：紧急告警自动调 AI 分析并推送结果
 - [ ] 新增 API：`GET /api/ai/suggestions` — 获取 AI 主动推送的建议
 
 **联调验证**：
 - [ ] AI 分析结果引用了知识库案例
+- [ ] Tool Calling 模式下 AI 能自主调用多个工具
 - [ ] 紧急告警自动触发 AI 分析
 - [ ] 思考过程正确展示
 
@@ -297,14 +321,16 @@ docs/
 
 ## 六、版本规划
 
-| 版本 | 阶段 | 预计时间 | 状态 |
-|------|------|---------|------|
-| v2.7.3 | 当前版本 | 2026-06-25 | ✅ 已完成 |
-| v2.8.0 | 阶段 1：数据分析可视化 | TBD | ⏳ 待开始 |
-| v2.9.0 | 阶段 2：告警管理深化 | TBD | ⏳ 待开始 |
-| v3.0.0 | 阶段 3：巡检任务 CRUD | TBD | ⏳ 待开始 |
-| v3.1.0 | 阶段 4：知识库可视化 | TBD | ⏳ 待开始 |
-| v3.2.0 | 阶段 5：AI 联动 | TBD | ⏳ 待开始 |
+| 版本 | 阶段 | 状态 |
+|------|------|------|
+| v2.7.5 | 基础功能完成 | ✅ 已完成 |
+| v2.8.0 | 工作流瘦身 | ✅ 已完成 |
+| v2.8.1 | AGENTS.md 精简 | ✅ 已完成 |
+| v2.9.0 | 阶段 1：数据分析可视化 | ⏳ 待开始 |
+| v3.0.0 | 阶段 2：告警管理深化 | ⏳ 待开始 |
+| v3.1.0 | 阶段 3：巡检任务 CRUD | ⏳ 待开始 |
+| v3.2.0 | 阶段 4：知识库 + RAG | ⏳ 待开始 |
+| v3.3.0 | 阶段 5：AI 联动 | ⏳ 待开始 |
 
 ---
 
@@ -312,13 +338,14 @@ docs/
 
 | 文档 | 说明 |
 |------|------|
-| [CURRENT_STATE.md](../docs/CURRENT_STATE.md) | 代码实际状态（v2.7.3） |
-| [API.md](../docs/API.md) | 后端 API 文档 |
-| [ARCHITECTURE.md](../docs/ARCHITECTURE.md) | 系统架构文档 |
-| [DATA-FLOW.md](../docs/DATA-FLOW.md) | 数据流文档 |
-| [DEPLOYMENT.md](../docs/DEPLOYMENT.md) | 部署指南 |
-| [DEVELOPMENT.md](../docs/DEVELOPMENT.md) | 开发指南 |
-| [archive/future/DATA-ANALYSIS-REQUIREMENTS.md](../docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | 数据分析需求（远期规划） |
+| [CURRENT_STATE.md](./CURRENT_STATE.md) | 代码实际状态 |
+| [API.md](./API.md) | 后端 API 文档 |
+| [ARCHITECTURE.md](./ARCHITECTURE.md) | 系统架构文档 |
+| [DATA-FLOW.md](./DATA-FLOW.md) | 数据流文档 |
+| [DEPLOYMENT.md](./DEPLOYMENT.md) | 部署指南 |
+| [DEVELOPMENT.md](./DEVELOPMENT.md) | 开发指南 |
+| [archive/future/DATA-ANALYSIS-REQUIREMENTS.md](./archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | 数据分析需求 |
+| [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md) | RAG 技术方案 |
 
 ---
 
