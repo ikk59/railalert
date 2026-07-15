@@ -49,20 +49,39 @@ function generateFlowingData(base: AnalyticsData): AnalyticsData {
     item.percentage = Math.round((item.count / totalLevel) * 1000) / 10;
   });
   
-  // 4. Summary 数据：根据新数据重新计算
+  // 4. TopDevices 数据：随机微调
+  const newTopDevices = base.topDevices.map(item => ({
+    ...item,
+    count: item.count + Math.floor(Math.random() * 2),
+  }));
+  
+  // 5. Summary 数据：根据新数据重新计算
   const newSummary = {
+    ...base.summary,
     totalAlerts: totalLevel,
+    todayAlerts: totalLevel,
+    todayDetections: base.summary.todayDetections + Math.floor(Math.random() * 5),
     avgPerHour: Math.round((totalLevel / newTrend.length) * 10) / 10,
     peakHour: newTrend.reduce((max, p) => p.total > max.total ? p : max, newTrend[0]).time,
     topType: newDistribution.reduce((max, d) => d.count > max.count ? d : max, newDistribution[0]).type,
     criticalRate: Math.round((newLevelStats.find(l => l.level === "紧急告警")?.count || 0) / totalLevel * 1000) / 10,
   };
   
+  // 6. Trends 数据：随机微调
+  const newTrends = {
+    ...base.trends,
+    totalAlerts: base.trends.totalAlerts + (Math.random() > 0.5 ? 1 : -1),
+    todayDetections: base.trends.todayDetections + Math.floor(Math.random() * 2),
+    avgConfidence: Math.round((base.trends.avgConfidence + (Math.random() - 0.5) * 0.1) * 10) / 10,
+  };
+  
   return {
     trend: newTrend,
     distribution: newDistribution,
     levelStats: newLevelStats,
+    topDevices: newTopDevices,
     summary: newSummary,
+    trends: newTrends,
   };
 }
 

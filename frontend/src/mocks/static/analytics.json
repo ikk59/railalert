@@ -26,11 +26,36 @@
     { "level": "重要告警", "count": 58, "percentage": 36.3 },
     { "level": "一般告警", "count": 60, "percentage": 37.5 }
   ],
+  "topDevices": [
+    { "name": "鲁班猫-001", "count": 28 },
+    { "name": "鲁班猫-003", "count": 24 },
+    { "name": "鲁班猫-005", "count": 21 },
+    { "name": "鲁班猫-002", "count": 18 },
+    { "name": "鲁班猫-004", "count": 15 },
+    { "name": "鲁班猫-006", "count": 12 },
+    { "name": "鲁班猫-007", "count": 10 },
+    { "name": "鲁班猫-008", "count": 8 },
+    { "name": "鲁班猫-009", "count": 6 },
+    { "name": "鲁班猫-010", "count": 4 }
+  ],
   "summary": {
     "totalAlerts": 160,
     "avgPerHour": 6.7,
     "peakHour": "12:00-16:00",
     "topType": "金属碎片",
-    "criticalRate": 26.3
+    "criticalRate": 26.3,
+    "todayDetections": 1247,
+    "todayAlerts": 160,
+    "onlineDevices": 10,
+    "totalDevices": 10,
+    "onlineRate": 100.0,
+    "avgConfidence": 0.892
+  },
+  "trends": {
+    "totalAlerts": 12,
+    "todayDetections": 8,
+    "onlineDevices": 0,
+    "onlineRate": 0,
+    "avgConfidence": 2.3
   }
 }

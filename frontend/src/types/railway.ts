@@ -112,11 +112,32 @@ export interface AnalyticsSummary {
   peakHour: string;
   topType: string;
   criticalRate: number;
+  todayDetections: number;
+  todayAlerts: number;
+  onlineDevices: number;
+  totalDevices: number;
+  onlineRate: number;
+  avgConfidence: number;
+}
+
+export interface AnalyticsTrends {
+  totalAlerts: number;
+  todayDetections: number;
+  onlineDevices: number;
+  onlineRate: number;
+  avgConfidence: number;
+}
+
+export interface DeviceRankData {
+  name: string;
+  count: number;
 }
 
 export interface AnalyticsData {
   trend: TrendDataPoint[];
   distribution: DistributionDataPoint[];
   levelStats: LevelStatsDataPoint[];
+  topDevices: DeviceRankData[];
   summary: AnalyticsSummary;
+  trends: AnalyticsTrends;
 }
