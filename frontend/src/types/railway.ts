@@ -84,3 +84,39 @@ export interface KnowledgeCollection {
   regulations: KnowledgeItem[];
   cases: KnowledgeItem[];
 }
+
+// 数据分析类型
+export interface TrendDataPoint {
+  time: string;
+  total: number;
+  紧急告警: number;
+  重要告警: number;
+  一般告警: number;
+}
+
+export interface DistributionDataPoint {
+  type: string;
+  count: number;
+  percentage: number;
+}
+
+export interface LevelStatsDataPoint {
+  level: string;
+  count: number;
+  percentage: number;
+}
+
+export interface AnalyticsSummary {
+  totalAlerts: number;
+  avgPerHour: number;
+  peakHour: string;
+  topType: string;
+  criticalRate: number;
+}
+
+export interface AnalyticsData {
+  trend: TrendDataPoint[];
+  distribution: DistributionDataPoint[];
+  levelStats: LevelStatsDataPoint[];
+  summary: AnalyticsSummary;
+}

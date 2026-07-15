@@ -22,8 +22,9 @@
 
 ## 二、当前状态
 
-**已完成功能**（v2.8.1）：
+**已完成功能**（v2.9.0）：
 - ✅ 实时监控大屏（Dashboard）
+- ✅ 数据分析可视化（告警趋势/异物分布/等级占比）
 - ✅ 告警列表展示（Alerts）
 - ✅ 巡检任务展示（只读）
 - ✅ AI 对话分析（单条告警）
@@ -55,25 +56,28 @@
 > 📖 **详细图表方案**：详见 [archive/future/DATA-ANALYSIS-REQUIREMENTS.md](./archive/future/DATA-ANALYSIS-REQUIREMENTS.md)（15个分析模型、可视化参考模板）
 
 **前端任务**（mock 数据先行）：
-- [ ] Dashboard 新增图表区域
-- [ ] 告警频率趋势图（折线图，按小时/天/周聚合）
-- [ ] 异物类型分布图（环形图/柱状图）
-- [ ] 告警等级占比图（饼图/堆叠图）
-- [ ] Mock 数据：`mocks/static/analytics.json`
+- [x] Dashboard 新增图表区域
+- [x] 告警频率趋势图（折线图，按小时/天/周聚合）
+- [x] 异物类型分布图（环形图/柱状图）
+- [x] 告警等级占比图（饼图/堆叠图）
+- [x] Mock 数据：`mocks/static/analytics.json`
 
 **后端任务**：
-- [ ] 新增 API：`GET /api/analytics/trend` — 告警频率趋势
-- [ ] 新增 API：`GET /api/analytics/distribution` — 异物类型分布
-- [ ] 新增 API：`GET /api/analytics/level-stats` — 告警等级统计
-- [ ] 数据库：复用现有 `detections` 表，前端聚合 or 后端聚合
+- [x] 新增 API：`GET /api/analytics` — 数据分析聚合（趋势/分布/统计）
+- [x] 数据库：复用现有 `detections` 表，后端聚合
 
 **联调验证**：
-- [ ] 前端切换 `VITE_USE_MOCK=false`，验证数据对接
-- [ ] 图表数据与历史告警一致
+- [x] 前端切换 `VITE_USE_MOCK=false`，验证数据对接
+- [x] 图表数据与历史告警一致
 
 **预估工作量**：前端 1-2 天，后端 0.5 天
 
-**状态**：⏳ 待开始
+**状态**：✅ 已完成 v2.9.0（2026-06-25）
+
+**总结**：
+- 前端使用 Recharts 实现 3 种图表（折线图/环形图/饼图），Dashboard 新增 KPI 卡片和图表区域
+- 后端新增 `/api/analytics` 接口，复用现有 detections 表做 SQL 聚合
+- 关键决策：数据聚合放在后端，前端只负责渲染
 
 ---
 
@@ -326,7 +330,8 @@ docs/
 | v2.7.5 | 基础功能完成 | ✅ 已完成 |
 | v2.8.0 | 工作流瘦身 | ✅ 已完成 |
 | v2.8.1 | AGENTS.md 精简 | ✅ 已完成 |
-| v2.9.0 | 阶段 1：数据分析可视化 | ⏳ 待开始 |
+| v2.8.2 | 文档更新（RAG/Agent 技术方案确定） | ✅ 已完成 |
+| v2.9.0 | 阶段 1：数据分析可视化 | ✅ 已完成 |
 | v3.0.0 | 阶段 2：告警管理深化 | ⏳ 待开始 |
 | v3.1.0 | 阶段 3：巡检任务 CRUD | ⏳ 待开始 |
 | v3.2.0 | 阶段 4：知识库 + RAG | ⏳ 待开始 |

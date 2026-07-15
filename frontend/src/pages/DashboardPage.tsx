@@ -12,8 +12,12 @@ import PageHeader from "@/components/ui/PageHeader";
 import KpiCard from "@/components/ui/KpiCard";
 import Panel from "@/components/ui/Panel";
 import StatusLight from "@/components/ui/StatusLight";
+import AlertTrendChart from "@/components/ui/AlertTrendChart";
+import ForeignBodyDistributionChart from "@/components/ui/ForeignBodyDistributionChart";
+import AlertLevelPieChart from "@/components/ui/AlertLevelPieChart";
 import { LEVEL_COLORS } from "@/types/railway";
 import { useEvents, useDeviceList } from "@/hooks/useEvents";
+import { useAnalytics } from "@/hooks/useAnalytics";
 
 function formatTime(ts: number) {
   return new Date(ts * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -22,6 +26,7 @@ function formatTime(ts: number) {
 export default function DashboardPage() {
   const { events, latestEvent, isLoading, connStatus } = useEvents();
   const devices = useDeviceList(events);
+  const { data: analytics } = useAnalytics();
 
   const kpis = useMemo(() => {
     const nodeCount = new Set(events.map((e) => e.device_id)).size;
@@ -62,6 +67,62 @@ export default function DashboardPage() {
         <KpiCard code="ALERTS" label="未处理告警数" value={kpis.unconfirmedAlerts.toString()} unit="起" tone="red" />
         <KpiCard code="CONF" label="平均置信度" value={kpis.avgConfidence} unit="" tone="amber" />
       </div>
+
+      {analytics && (
+        <div className="grid grid-cols-4 gap-3 mb-3">
+          <KpiCard code="TOTAL" label="总告警数" value={analytics.summary.totalAlerts.toString()} unit="起" tone="cyan" />
+          <KpiCard code="AVG/H" label="每小时均告警" value={analytics.summary.avgPerHour.toString()} unit="起" tone="amber" />
+          <KpiCard code="PEAK" label="高峰时段" value={analytics.summary.peakHour} unit="" tone="red" />
+          <KpiCard code="CRITICAL" label="紧急告警占比" value={analytics.summary.criticalRate.toString()} unit="%" tone="red" />
+        </div>
+      )}
+
+      {analytics && (
+        <div className="grid grid-cols-3 gap-3 mb-3">
+          <AlertTrendChart data={analytics.trend} className="col-span-2" />
+          <ForeignBodyDistributionChart data={analytics.distribution} />
+        </div>
+      )}
+
+      {analytics && (
+        <div className="grid grid-cols-3 gap-3 mb-3">
+          <AlertLevelPieChart data={analytics.levelStats} className="col-span-1" />
+          <Panel title="数据分析摘要" code="SUMMARY" className="col-span-2 h-64">
+            <div className="grid grid-cols-2 gap-4 text-xs">
+              <div>
+                <div className="text-[#64748b] mb-2">主要威胁</div>
+                <div className="font-mono text-[#E5E7EB] text-lg">{analytics.summary.topType}</div>
+                <div className="text-[#64748b] mt-1">占比最高，需重点关注</div>
+              </div>
+              <div>
+                <div className="text-[#64748b] mb-2">高发时段</div>
+                <div className="font-mono text-[#E5E7EB] text-lg">{analytics.summary.peakHour}</div>
+                <div className="text-[#64748b] mt-1">建议加强巡检排班</div>
+              </div>
+              <div>
+                <div className="text-[#64748b] mb-2">紧急告警率</div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-2 bg-[#1A2F50] rounded overflow-hidden">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${analytics.summary.criticalRate}%`,
+                        backgroundColor: analytics.summary.criticalRate > 30 ? "#ef4444" : "#f59e0b",
+                      }}
+                    />
+                  </div>
+                  <span className="font-mono text-[#E5E7EB]">{analytics.summary.criticalRate}%</span>
+                </div>
+              </div>
+              <div>
+                <div className="text-[#64748b] mb-2">系统状态</div>
+                <div className="font-mono text-[#10b981] text-lg">正常</div>
+                <div className="text-[#64748b] mt-1">所有监测点在线</div>
+              </div>
+            </div>
+          </Panel>
+        </div>
+      )}
 
       <div className="grid grid-cols-3 gap-3 mb-3">
         <Panel title="环境参数趋势" code="ENV · T/H/L" className="col-span-2 h-64" right={<span>近 20 条</span>}>

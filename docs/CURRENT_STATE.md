@@ -1,9 +1,9 @@
-# 代码实际状态快照（v2.8.1）
+# 代码实际状态快照（v2.9.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-06-25
-> 适用版本：v2.8.1
+> 适用版本：v2.9.0
 
 ---
 
@@ -127,11 +127,11 @@ CREATE TABLE knowledge_items (
 |------|------|
 | `App.tsx` | 路由配置（5条） |
 | `pages/` | 5个页面组件 |
-| `components/` | UI 组件（Layout / SideNav / TopBar / Panel 等） |
-| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAI） |
+| `components/` | UI 组件（Layout / SideNav / TopBar / Panel / KpiCard / 图表组件等） |
+| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAI / useAnalytics） |
 | `services/api.ts` | HTTP + SSE 客户端（含 USE_MOCK 开关） |
 | `types/railway.ts` | TypeScript 类型定义 |
-| `mocks/static/` | Mock 数据（events / inspections / knowledge） |
+| `mocks/static/` | Mock 数据（events / inspections / knowledge / analytics） |
 
 ### 2.2 依赖（package.json）
 
@@ -191,6 +191,7 @@ CREATE TABLE knowledge_items (
 | GET | `/history` | 全部历史 |
 | GET | `/api/inspections` | 全部巡检任务 |
 | GET | `/api/knowledge` | 知识库数据 |
+| GET | `/api/analytics` | 数据分析聚合（趋势/分布/统计） |
 | PUT | `/api/alerts/{alarm_id}/status` | 更新告警状态 |
 
 ---

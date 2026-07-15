@@ -276,3 +276,70 @@ def health_check():
         "sse_clients": sse_broker.subscriber_count,
         "counters": metrics.snapshot(),
     }
+
+
+@app.get("/api/analytics")
+def get_analytics():
+    """Return aggregated analytics data for dashboard charts."""
+    from datetime import datetime
+    from collections import defaultdict
+
+    events = detection_repo.get_all()
+
+    # Trend data: aggregate by 4-hour buckets
+    trend_map = defaultdict(lambda: {"total": 0, "紧急告警": 0, "重要告警": 0, "一般告警": 0})
+    for e in events:
+        ts = e.get("timestamp", 0)
+        dt = datetime.fromtimestamp(ts)
+        bucket_hour = (dt.hour // 4) * 4
+        key = f"{dt.strftime('%m-%d')} {bucket_hour:02d}:00"
+        trend_map[key]["total"] += 1
+        level = e.get("alarm_level", "")
+        if level in trend_map[key]:
+            trend_map[key][level] += 1
+
+    trend = [{"time": k, **v} for k, v in sorted(trend_map.items())][-12:]
+
+    # Distribution: foreign body types
+    type_counts = defaultdict(int)
+    for e in events:
+        fb_type = e.get("foreign_body_type", "其他") or "其他"
+        type_counts[fb_type] += 1
+
+    total_count = sum(type_counts.values()) or 1
+    distribution = [
+        {"type": k, "count": v, "percentage": round(v / total_count * 100, 1)}
+        for k, v in sorted(type_counts.items(), key=lambda x: -x[1])
+    ]
+
+    # Level stats
+    level_counts = defaultdict(int)
+    for e in events:
+        level = e.get("alarm_level", "一般告警")
+        level_counts[level] += 1
+
+    level_stats = [
+        {"level": k, "count": v, "percentage": round(v / total_count * 100, 1)}
+        for k, v in sorted(level_counts.items(), key=lambda x: -x[1])
+    ]
+
+    # Summary
+    hours = len(trend_map) or 1
+    avg_per_hour = round(total_count / hours, 1)
+    peak_hour = max(trend_map.items(), key=lambda x: x[1]["total"])[0] if trend_map else "N/A"
+    top_type = distribution[0]["type"] if distribution else "N/A"
+    critical_count = level_counts.get("紧急告警", 0)
+    critical_rate = round(critical_count / total_count * 100, 1)
+
+    return {
+        "trend": trend,
+        "distribution": distribution,
+        "levelStats": level_stats,
+        "summary": {
+            "totalAlerts": total_count,
+            "avgPerHour": avg_per_hour,
+            "peakHour": peak_hour,
+            "topType": top_type,
+            "criticalRate": critical_rate,
+        },
+    }

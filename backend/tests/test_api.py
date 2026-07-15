@@ -103,3 +103,28 @@ def test_alert_acknowledge_invalid_status_returns_422(client, db_module):
     db_module.save_data(_sample_detection(alarm_id))
     res = client.put(f"/api/alerts/{alarm_id}/status", json={"status": "已解决"})
     assert res.status_code == 422
+
+
+def test_api_analytics_empty_returns_structure(client):
+    res = client.get("/api/analytics")
+    assert res.status_code == 200
+    body = res.json()
+    assert "trend" in body
+    assert "distribution" in body
+    assert "levelStats" in body
+    assert "summary" in body
+    assert isinstance(body["trend"], list)
+    assert isinstance(body["distribution"], list)
+    assert isinstance(body["levelStats"], list)
+    assert "totalAlerts" in body["summary"]
+
+
+def test_api_analytics_with_data(client, db_module):
+    db_module.save_data(_sample_detection("ALM-001"))
+    db_module.save_data({**_sample_detection("ALM-002"), "alarm_level": "重要告警", "foreign_body_type": "金属碎片"})
+    res = client.get("/api/analytics")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["summary"]["totalAlerts"] == 2
+    assert len(body["distribution"]) >= 1
+    assert len(body["levelStats"]) >= 1
