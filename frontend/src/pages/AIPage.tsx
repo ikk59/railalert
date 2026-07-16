@@ -180,7 +180,10 @@ export default function AIPage() {
                         {roleName}
                       </span>
                       <span className="text-[8px] text-[#64748b]">
-                        {conv.updated_at?.slice(5, 16).replace("T", " ")}
+                        {conv.created_at?.slice(5, 16).replace("T", " ")}
+                        {conv.updated_at && conv.updated_at !== conv.created_at
+                          ? ` · ${conv.updated_at.slice(5, 16).replace("T", " ")}`
+                          : ""}
                       </span>
                     </div>
                   </div>

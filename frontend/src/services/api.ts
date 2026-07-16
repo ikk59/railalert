@@ -168,22 +168,12 @@ export async function getAgentStats(): Promise<AgentStats> {
 }
 
 export async function getChatRoles(): Promise<ChatRole[]> {
-  if (USE_MOCK) {
-    return [
-      { key: "safety_expert", name: "安全分析专家", description: "异物识别、风险评估、处置建议", icon: "Shield" },
-      { key: "maintenance_eng", name: "设备维修工程师", description: "设备故障诊断、维修方案", icon: "Wrench" },
-      { key: "dispatch_cmd", name: "调度指挥官", description: "全局调度、资源协调、应急响应", icon: "Radio" },
-    ];
-  }
   const res = await fetch("/api/chat/roles");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
 
 export async function getConversations(role?: string): Promise<Conversation[]> {
-  if (USE_MOCK) {
-    return [];
-  }
   const params = role ? `?role=${role}` : "";
   const res = await fetch(`/api/chat/conversations${params}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -206,9 +196,6 @@ export async function deleteConversation(id: string): Promise<void> {
 }
 
 export async function getMessages(conversationId: string): Promise<ChatMessage[]> {
-  if (USE_MOCK) {
-    return [];
-  }
   const res = await fetch(`/api/chat/conversations/${conversationId}/messages`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
