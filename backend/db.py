@@ -69,6 +69,32 @@ def _ensure_table():
             CREATE INDEX IF NOT EXISTS idx_agent_decisions_alarm_id
             ON agent_decisions(alarm_id)
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS conversations (
+                id TEXT PRIMARY KEY,
+                role TEXT NOT NULL,
+                title TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS messages (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                image_url TEXT,
+                cited_knowledge TEXT,
+                tool_calls TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id)
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_messages_conv
+            ON messages(conversation_id, created_at)
+        """)
         _migrate_alert_overrides(conn)
         conn.commit()
     finally:
@@ -415,5 +441,113 @@ def get_agent_stats() -> Dict[str, Any]:
             "ai_count": ai_count,
             "avg_confidence": round(avg_conf, 2),
         }
+    finally:
+        conn.close()
+
+
+def save_conversation(data: Dict[str, Any]) -> None:
+    conn = _get_conn()
+    try:
+        now = datetime.now().isoformat()
+        conn.execute(
+            "INSERT OR REPLACE INTO conversations (id, role, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (data["id"], data["role"], data["title"], data.get("created_at", now), now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_conversations(role: str = None) -> List[Dict[str, Any]]:
+    conn = _get_conn()
+    try:
+        if role:
+            rows = conn.execute(
+                "SELECT * FROM conversations WHERE role = ? ORDER BY updated_at DESC",
+                (role,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM conversations ORDER BY updated_at DESC"
+            ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_conversation(conv_id: str) -> Optional[Dict[str, Any]]:
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT * FROM conversations WHERE id = ?", (conv_id,)
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def delete_conversation(conv_id: str) -> None:
+    conn = _get_conn()
+    try:
+        conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conv_id,))
+        conn.execute("DELETE FROM conversations WHERE id = ?", (conv_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def update_conversation_title(conv_id: str, title: str) -> None:
+    conn = _get_conn()
+    try:
+        conn.execute(
+            "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?",
+            (title, datetime.now().isoformat(), conv_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def save_message(data: Dict[str, Any]) -> None:
+    conn = _get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO messages (id, conversation_id, role, content, image_url, cited_knowledge, tool_calls, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                data["id"],
+                data["conversation_id"],
+                data["role"],
+                data["content"],
+                data.get("image_url"),
+                json.dumps(data["cited_knowledge"], ensure_ascii=False) if data.get("cited_knowledge") else None,
+                json.dumps(data["tool_calls"], ensure_ascii=False) if data.get("tool_calls") else None,
+                data.get("created_at", datetime.now().isoformat()),
+            ),
+        )
+        conn.execute(
+            "UPDATE conversations SET updated_at = ? WHERE id = ?",
+            (datetime.now().isoformat(), data["conversation_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_messages(conv_id: str) -> List[Dict[str, Any]]:
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at",
+            (conv_id,),
+        ).fetchall()
+        result = []
+        for r in rows:
+            d = dict(r)
+            if d.get("cited_knowledge"):
+                d["cited_knowledge"] = json.loads(d["cited_knowledge"])
+            if d.get("tool_calls"):
+                d["tool_calls"] = json.loads(d["tool_calls"])
+            result.append(d)
+        return result
     finally:
         conn.close()

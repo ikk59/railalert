@@ -1,10 +1,12 @@
 # 铁路轨道智能监测系统 — 功能演进计划
 
-> 状态：规划中（2026-06-25）
+> 状态：规划中（2026-07-16 修订）
 >
-> 本文档是功能演进的路线图，记录从 v2.8.1 到后续版本的功能规划。
+> 本文档是功能演进的路线图，记录从 v3.1.0 到后续版本的功能规划。
 >
 > **代码实际状态**以 [CURRENT_STATE.md](./CURRENT_STATE.md) 为准。
+>
+> ⚠️ 2026-07-16 重构：原阶段 3-5 方案已废弃，替换为以"AI 对话重构 + 知识库文档管理 + 摄像头监控"为核心的新方案。
 
 ---
 
@@ -22,17 +24,16 @@
 
 ## 二、当前状态
 
-**已完成功能**（v2.9.0）：
-- ✅ 实时监控大屏（Dashboard）
+**已完成功能**（v3.1.0）：
+- ✅ 实时监控大屏（Dashboard + ECharts）
 - ✅ 数据分析可视化（告警趋势/异物分布/等级占比）
-- ✅ 告警列表展示（Alerts）
+- ✅ 告警管理 + Agent 驱动审批（规则引擎 + AI 分析 + 人工审批）
 - ✅ 巡检任务展示（只读）
-- ✅ AI 对话分析（单条告警）
-- ✅ 知识库展示（只读）
+- ✅ AI 对话分析（单轮，绑定当前告警）
+- ✅ 知识库展示（只读，4 分类）
 - ✅ SSE 实时推送
-- ✅ 告警状态变更（确认/未确认）
-- ✅ 工作流瘦身（v2.8.0）
-- ✅ AGENTS.md 精简（v2.8.1）
+- ✅ MQTT 数据接入
+- ✅ SQLite 持久化（6 张表）
 
 **技术债**（待处理）：
 - MQTT Broker 地址硬编码
@@ -154,128 +155,97 @@ AI 分析（60-70%，付费）：
 
 ---
 
-### 阶段 3：巡检任务 CRUD
+### 阶段 3：AI 智能对话重构（v3.2.0）
 
-**目标**：支持巡检任务的完整生命周期管理。
+**目标**：将 AI 分析页从"单轮告警分析"重构为"多角色智能对话系统"，支持多轮对话历史、角色切换、图片上传（DashScope VL 视觉分析）、Tool Calling（自主搜索知识库/趋势/设备状态）。
 
-**前端任务**（mock 数据先行）：
-- [ ] InspectionsPage 新增：新建任务按钮 + 表单
-- [ ] InspectionsPage 新增：编辑任务功能
-- [ ] InspectionsPage 新增：删除任务确认
-- [ ] 任务状态流转 UI（待执行 → 执行中 → 已完成）
-- [ ] 任务关联告警（选择关联的告警 ID）
-- [ ] Mock 数据扩展：`mocks/static/inspections.json`
+**核心设计**：
+- **三个角色**：安全分析专家 / 设备维修工程师 / 调度指挥官，各有独立系统提示词
+- **多会话**：支持创建多个对话，按角色分类，历史持久化到 SQLite
+- **图片理解**：用户上传铁路图片 → `qwen-vl-max` 分析异物类型、位置、风险
+- **Tool Calling**：AI 自主决定调用 `search_knowledge` / `get_trend_data` / `get_device_status`
+- **RAG 集成**：对话中自动检索知识库，回答附带引用来源
+
+**前端任务**：
+- [ ] AIPage 完全重写：左侧角色选择 + 对话历史，右侧聊天区
+- [ ] 聊天区支持图片预览 + 知识引用卡片 + Tool Call 折叠面板
+- [ ] 底部输入栏增加图片上传按钮
+- [ ] 新增 `hooks/useChat.ts`：管理对话列表、消息、角色切换
+- [ ] 新增 mock 数据
 
 **后端任务**：
-- [ ] 数据库扩展 `inspections` 表：
-  ```sql
-  ALTER TABLE inspections ADD COLUMN related_alarms TEXT;  -- 关联告警 ID（JSON 数组）
-  ```
-- [ ] 新增 API：`POST /api/inspections` — 创建任务
-- [ ] 新增 API：`PUT /api/inspections/{id}` — 更新任务
-- [ ] 新增 API：`DELETE /api/inspections/{id}` — 删除任务
-- [ ] 修改 API：`GET /api/inspections` — 返回关联告警
+- [ ] 新增 `domain/roles.py`：3 个角色的系统提示词
+- [ ] 新增 `domain/chat_engine.py`：多轮对话 + VL + Tool Calling
+- [ ] 新增 `domain/vision.py`：DashScope VL（`qwen-vl-max`）封装
+- [ ] 新增 `domain/tools/`：`knowledge_search.py` / `trend_query.py` / `device_status.py`
+- [ ] 新增 DB 表：`conversations` + `messages`
+- [ ] 新增 API：`/api/chat/roles` / `/api/chat/conversations` / `/api/chat/conversations/{id}/messages`
 
-**联调验证**：
-- [ ] 创建任务后数据库正确写入
-- [ ] 关联告警能正确查询
-
-**预估工作量**：前端 2-3 天，后端 1-2 天
+**预估工作量**：4-5 天
 
 **状态**：⏳ 待开始
 
 ---
 
-### 阶段 4：知识库可视化 + RAG 基础
+### 阶段 4：知识库文档管理 + RAG（v3.2.5）
 
-**目标**：知识库支持增删改查，引入向量检索。
+**目标**：知识库从"只读展示"升级为"文档上传 + 自动切块 + 向量搜索 + CRUD"，为 AI 对话提供 RAG 知识源。
 
 > 📖 **RAG技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
 
 **架构决策**：
 - **向量数据库**：ChromaDB（纯Python，本地运行，零部署）
-- **不用 LangChain**：手写 RAG，~150 行代码，完全可控
 - **Embedding**：复用现有 DashScope API（`text-embedding-v3`）
-- **新增依赖**：仅 `chromadb`
-
-**前端任务**（mock 数据先行）：
-- [ ] KnowledgePage 重构：左侧分类树 + 右侧列表
-- [ ] 知识条目搜索 + 筛选
-- [ ] 知识条目 CRUD 表单
-- [ ] 知识条目详情：关联告警（"类似案例"）
-- [ ] 知识关联可视化（树形结构 or 简单图谱）
-- [ ] Mock 数据扩展：`mocks/static/knowledge.json`
-
-**后端任务**：
-- [ ] 安装 `chromadb`，创建 `backend/data/chroma_db/` 存储目录
-- [ ] 数据库扩展 `knowledge_items` 表：
-  ```sql
-  ALTER TABLE knowledge_items ADD COLUMN embedding_id TEXT;   -- 关联 ChromaDB
-  ALTER TABLE knowledge_items ADD COLUMN related_items TEXT;  -- 关联知识 ID（JSON 数组）
-  ALTER TABLE knowledge_items ADD COLUMN confidence REAL;     -- 可靠性评分
-  ```
-- [ ] 实现知识条目切分 + Embedding + ChromaDB 存储
-- [ ] 新增 API：`POST /api/knowledge` — 创建条目（自动向量化）
-- [ ] 新增 API：`PUT /api/knowledge/{id}` — 更新条目
-- [ ] 新增 API：`DELETE /api/knowledge/{id}` — 删除条目
-- [ ] 新增 API：`GET /api/knowledge/search?q=xxx` — 向量搜索
-
-**联调验证**：
-- [ ] 知识条目 CRUD 正确持久化（SQLite + ChromaDB）
-- [ ] 向量搜索返回相关知识切片
-- [ ] 搜索功能返回正确结果
-
-**预估工作量**：前端 3-4 天，后端 3-4 天
-
-**状态**：⏳ 待开始
-
----
-
-### 阶段 5：AI 与数据联动
-
-**目标**：AI 能查询知识库、结合趋势分析，提供智能建议。
-
-> 📖 **AI联动技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
-
-**架构决策**：
-- **演进路径**：先做固定Pipeline（快速出效果） → 后升级Tool Calling（AI自主调用工具）
-- **不用 LangChain/LangGraph**：DashScope 原生支持 function calling，手写 ~150 行
-- **代码结构**：`domain/agent.py` + `domain/tools/`（knowledge.py / analytics.py / device.py）
+- **不用 LangChain**：手写 RAG，~150 行代码，完全可控
+- **文档格式**：先支持 TXT，后续扩展 PDF/Word
+- **新增依赖**：`chromadb` + `python-multipart`
 
 **前端任务**：
-- [ ] AIPage 新增：AI 思考过程展示（调用了什么工具、看了什么数据）
-- [ ] AIPage 新增：知识库引用列表（AI 分析时参考了哪些案例）
-- [ ] AIPage 新增：规则触发开关（紧急告警自动分析）
-- [ ] Dashboard 新增：AI 主动推送的预警卡片
+- [ ] KnowledgePage 大改：增加"文档管理"标签页 + 上传区域
+- [ ] 向量搜索模式切换（文本搜索 ↔ 语义搜索）
+- [ ] 知识条目 CRUD 表单 + 删除功能
+- [ ] 搜索结果展示相似度分数 + 来源标签
 
 **后端任务**：
-- [ ] **Phase A（固定Pipeline）**：
-  - [ ] 修改 `AIAnalyzer.analyze()`：分析前自动检索知识库 + 趋势数据注入 Prompt
-  - [ ] 新增 API：`POST /api/ai-analyze/enhanced` — 返回分析结果 + 引用知识
-- [ ] **Phase B（Tool Calling）**：
-  - [ ] 创建 `domain/agent.py`：手写 Agent 逻辑
-  - [ ] 创建 `domain/tools/knowledge.py`：工具 — 查知识库
-  - [ ] 创建 `domain/tools/analytics.py`：工具 — 查趋势数据
-  - [ ] 创建 `domain/tools/device.py`：工具 — 查设备状态
-  - [ ] 用 DashScope function calling 注册工具，AI 自主决定调用
-- [ ] 规则触发：紧急告警自动调 AI 分析并推送结果
-- [ ] 新增 API：`GET /api/ai/suggestions` — 获取 AI 主动推送的建议
+- [ ] 新增 `domain/knowledge/chunker.py`：文本切片（500-1000 字，200 字重叠）
+- [ ] 新增 `domain/knowledge/embedding.py`：DashScope text-embedding-v3 封装
+- [ ] 新增 `domain/knowledge/vector_store.py`：ChromaDB 封装
+- [ ] 新增 `storage/document_repository.py`：文档 CRUD
+- [ ] 改造 `storage/knowledge_repository.py`：save 时自动 embed + 同步 ChromaDB
+- [ ] 新增 DB 表：`documents`；`knowledge_items` 加 `embedding_id` + `content_text` 列
+- [ ] 新增 API：`/api/knowledge/upload` / `/api/knowledge/documents` / `/api/knowledge/search` + CRUD
 
-**联调验证**：
-- [ ] AI 分析结果引用了知识库案例
-- [ ] Tool Calling 模式下 AI 能自主调用多个工具
-- [ ] 紧急告警自动触发 AI 分析
-- [ ] 思考过程正确展示
-
-**预估工作量**：前端 3-4 天，后端 5-7 天
+**预估工作量**：4 天
 
 **状态**：⏳ 待开始
 
 ---
 
-## 四、待讨论问题
+### 阶段 5：巡检任务 + 摄像头监控（v3.4.0）
 
-> 以下问题需要在实施前确定。
+**目标**：巡检页从"只读任务列表"升级为"摄像头实时监控 + 任务管理"，支持预录视频和 RTSP 摄像头双模式。
+
+**视频流方案**：
+- **预录视频模式**：FastAPI 文件服务 + Range 头 + `<video>` 循环播放（比赛演示用）
+- **RTSP 摄像头模式**：ffmpeg 转 MJPEG/WebSocket（真实部署用，需系统安装 ffmpeg）
+
+**前端任务**：
+- [ ] InspectionsPage 重构：上半区摄像头网格（2x2），下半区任务看板
+- [ ] 新增 `components/CameraFeed.tsx`：单摄像头组件，支持 file/rtsp 切换
+- [ ] 摄像头状态指示器（LIVE/REC/离线）
+
+**后端任务**：
+- [ ] 新增 `domain/camera_manager.py`：摄像头/视频源管理
+- [ ] 新增 DB 表：`cameras`
+- [ ] 新增 API：`/api/cameras` / `/api/cameras/{id}/stream` / `/api/cameras/{id}/snapshot`
+
+**预估工作量**：2-3 天
+
+**状态**：⏳ 待开始
+
+---
+
+## 四、已决策 & 待讨论
 
 ### 4.1 数据分析可视化（已随阶段 1 完成解决）
 
@@ -289,23 +259,29 @@ AI 分析（60-70%，付费）：
 - [x] 处置流程：Agent 建议 + 人工审批（无独立审批环节）
 - [x] 历史记录：Agent 自动生成处置时间线
 
-### 4.3 巡检任务
+### 4.3 AI 对话（阶段 3 方案已确定）
 
-- [ ] 任务模板：是否需要预设模板（常规巡检、应急巡检等）？
-- [ ] 任务分配：是否需要关联具体人员？
-- [ ] 任务提醒：是否需要到期提醒？
+- [x] 角色系统：3 个角色（安全分析专家 / 设备维修工程师 / 调度指挥官）
+- [x] 对话历史：SQLite 持久化，支持多会话
+- [x] 视觉分析：DashScope `qwen-vl-max`（同一 API key，无需 GPU）
+- [x] Tool Calling：AI 自主调用 search_knowledge / get_trend_data / get_device_status
+- [ ] 待定：对话结果是否自动存入知识库？
 
-### 4.4 知识库
+### 4.4 知识库（阶段 4 方案已确定）
 
-- [ ] 展示形式：树形结构 or 图谱形式？
-- [ ] 知识关联：如何定义"关联"？手动标记 or 自动推荐？
-- [ ] 知识来源：是否需要从外部导入（PDF、Word 文档）？
+- [x] 文档格式：先 TXT，后续扩展 PDF/Word
+- [x] 切块策略：500-1000 字/块，200 字重叠
+- [x] Embedding：DashScope `text-embedding-v3`（复用现有 API key）
+- [x] 向量数据库：ChromaDB（本地持久化）
+- [ ] 待定：知识条目是否支持关联（"类似案例"推荐）？
 
-### 4.5 AI 联动
+### 4.5 巡检监控（阶段 5 方案已确定）
 
-- [ ] 触发条件：紧急告警自动分析，还是所有告警？
-- [ ] 成本预算：每天最多调多少次 AI？
-- [ ] 结果存储：AI 分析结果是否存入知识库？
+- [x] 视频源：预录视频 + RTSP 摄像头双模式，可切换
+- [x] 预录视频：FastAPI 文件服务 + `<video>` 标签
+- [x] RTSP：ffmpeg 转 MJPEG（需系统安装 ffmpeg）
+- [x] 巡检任务 CRUD 已取消（比赛展示价值低，摄像头监控取代）
+- [ ] 待定：摄像头数量？演示时几个画面？
 
 ---
 
@@ -376,9 +352,9 @@ docs/
 | v3.0.0 | 看板升级 - ECharts + 新布局 | ✅ 已完成 |
 | v3.0.1 | 添加归档文档和 PowerShell 启动脚本 | ✅ 已完成 |
 | v3.1.0 | 阶段 2：Agent 驱动告警管理 | ✅ 已完成 |
-| v3.2.0 | 阶段 3：巡检任务 CRUD | ⏳ 待开始 |
-| v3.3.0 | 阶段 4：知识库 + RAG | ⏳ 待开始 |
-| v3.4.0 | 阶段 5：AI 联动 | ⏳ 待开始 |
+| v3.2.0 | 阶段 3：AI 智能对话重构（角色 + VL + Tool Calling） | ⏳ 待开始 |
+| v3.2.5 | 阶段 4：知识库文档管理 + RAG | ⏳ 待开始 |
+| v3.4.0 | 阶段 5：巡检任务 + 摄像头监控 | ⏳ 待开始 |
 
 ---
 

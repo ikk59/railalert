@@ -437,51 +437,62 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 ## 规划中的接口
 
-> 以下接口为后续刀待实现。前端将使用 Mock 数据。开发路线查询：`git log --oneline --grep v2.7.x`。
+> 以下接口为 v3.2.0+ 待实现。2026-07-16 方案重构后更新。
 
-### 告警管理
-
-- ✅ `PUT /api/alerts/:id/status` — 已实现（v2.7.0），请求/响应见上节
-- ✅ `GET /api/alerts` — 已实现（v3.1.0），见下节
-- ✅ `GET /api/alerts/:id/decisions` — 已实现（v3.1.0），见下节
-- ✅ `POST /api/alerts/:id/review` — 已实现（v3.1.0），见下节
-
-### Agent 智能分析
-
-- ✅ `GET /api/agent/stats` — 已实现（v3.1.0），见下节
-
-### 巡检任务（只读已实现，写操作待后续刀）
+### AI 智能对话（阶段 3，v3.2.0）
 
 ```
-GET    /api/inspections       ✅ 已实现（v2.6.5）
-POST   /api/inspections       — 创建任务（待实现）
-GET    /api/inspections/:id   — 获取任务详情（待实现）
-PUT    /api/inspections/:id   — 更新任务（待实现）
-DELETE /api/inspections/:id   — 删除任务（待实现）
+GET    /api/chat/roles                           → [{key, name, description, icon}]
+GET    /api/chat/conversations?role={role}        → [{id, role, title, updated_at}]
+POST   /api/chat/conversations                    → {id, role, title, created_at}
+DELETE /api/chat/conversations/{id}
+GET    /api/chat/conversations/{id}/messages       → [{role, content, image_url?, cited_knowledge?, tool_calls?}]
+POST   /api/chat/conversations/{id}/messages       → body: {content, image_base64?}
+         响应: {role, content, cited_knowledge: [{text, score, source}], tool_calls: [{name, args, result}]}
 ```
 
-### 知识库（只读已实现，按分类独立端点待后续刀）
+### 知识库文档管理 + RAG（阶段 4，v3.2.5）
 
 ```
-GET /api/knowledge            ✅ 已实现（v2.6.5），返回全部 4 类
-GET /api/knowledge/devices      — 待实现
-GET /api/knowledge/repairs      — 待实现
-GET /api/knowledge/regulations  — 待实现
-GET /api/knowledge/cases        — 待实现
+POST   /api/knowledge/upload           → multipart: file(TXT) + category
+         响应: {document_id, filename, chunks, status: "indexed"}
+GET    /api/knowledge/documents         → [{id, filename, size_bytes, chunk_count, created_at, status}]
+DELETE /api/knowledge/documents/{id}    → 删文档 + 删关联 chunks + 删 ChromaDB 向量
+GET    /api/knowledge/search?q=xxx&top_k=5  → [{text, score, source_id, source_type, category}]
+POST   /api/knowledge                   → 手动新增条目（自动 embed）
+PUT    /api/knowledge/{id}              → 更新条目 + 重新 embed
+DELETE /api/knowledge/{id}              → 删除条目 + 删 ChromaDB 向量
 ```
+
+### 摄像头监控（阶段 5，v3.4.0）
+
+```
+GET    /api/cameras                     → [{id, name, location, type, status, stream_url}]
+GET    /api/cameras/{id}/stream         → 视频流（MJPEG 或 HLS）
+GET    /api/cameras/{id}/snapshot       → 当前帧截图（JPEG）
+POST   /api/cameras                     → 注册摄像头/视频源
+DELETE /api/cameras/{id}
+```
+
+### 已取消的原规划接口
+
+> 以下接口在 2026-07-16 方案重构中已取消：
+> - ~~`POST /api/inspections`~~ / ~~`PUT /api/inspections/{id}`~~ / ~~`DELETE /api/inspections/{id}`~~ — 巡检 CRUD 已取消，改为摄像头监控
+> - ~~`GET /api/knowledge/devices`~~ 等分类独立端点 — 改为统一的 `/api/knowledge/search` 向量搜索
+> - ~~`POST /api/ai-analyze/enhanced`~~ / ~~`GET /api/ai/suggestions`~~ — 已由 `/api/chat/conversations/{id}/messages` 统一替代
 
 ### Mock 数据结构（前端先行）
 
 | 模块 | 关键字段（TypeScript 类型） |
 |------|---------------------------|
-| Inspection | `id, name, status, region, scheduledAt, assignee, events[]` |
-| KnowledgeItem | `id, category, title, content, createdAt` |
-| AlertRecord | `id, level, status, confirmedAt, resolvedAt, handler` |
-| AgentDecision（v3.1.0） | `alarm_id, agent_action, agent_confidence, agent_reasoning, agent_source, review_status` |
+| Conversation | `id, role, title, created_at, updated_at` |
+| ChatMessage | `id, conversation_id, role, content, image_url?, cited_knowledge?, tool_calls?` |
+| ChatRole | `key, name, description, icon` |
+| Document | `id, filename, size_bytes, chunk_count, status, created_at` |
+| KnowledgeSearchResult | `text, score, source_id, source_type, category` |
+| Camera | `id, name, location, type, status, stream_url` |
 
 > 字段名需与未来后端接口保持一致，避免后续对接时改字段。
-
-> 类型定义策略：建议未来使用 `openapi-typescript` 从 FastAPI OpenAPI schema 自动生成 `src/types/api-generated.ts`，替代手写 `src/types/railway.ts`（v2.7.0 已取消 `mocks/dynamic/` 目录计划）。
 
 ### 静态数据文件（前端演示用）
 
@@ -494,24 +505,6 @@ GET /api/knowledge/cases        — 待实现
 | `events.json` | 演示用事件数据 | 实际存在 |
 | `inspections.json` | 巡检任务演示数据 | 实际存在 |
 | `knowledge.json` | 知识库演示数据 | 实际存在 |
-
-> ⚠️ 旧文档提及的 `devices.json`、`alerts-history.json` **未创建**，已从计划中移除。
-> ⚠️ `mocks/dynamic/` 目录已取消（v2.7.1 任务砍）；类型生成改走 `openapi-typescript`（v2.7.0 规划，未启动）。
-
-**数据结构示例**（inspections.json）：
-```json
-[
-  {
-    "id": "INS-2024-001",
-    "name": "上海-苏州区间K125+300日常巡检",
-    "status": "pending",
-    "region": "上海-苏州区间",
-    "scheduledAt": "2024-04-20 09:00:00",
-    "assignee": "张工",
-    "events": []
-  }
-]
-```
 
 **切换策略**：
 1. **开发阶段**：使用静态数据快速搭建 UI（`VITE_USE_MOCK` 默认 `true`）

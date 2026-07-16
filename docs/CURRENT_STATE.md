@@ -27,7 +27,7 @@
 fastapi==0.109.0
 uvicorn==0.27.0
 paho-mqtt==1.6.1
-pydantic==2.5.3
+pydantic==2.13.4
 pydantic-settings>=2.6.0
 sse-starlette==1.8.2
 slowapi==0.1.10

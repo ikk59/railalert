@@ -6,7 +6,7 @@
 
 ## Critical Setup
 
-- **Python 环境**: Anaconda `D:\Anaconda\envs\rail_ai`（Python 3.9），运行后端前必须 `conda activate rail_ai`
+- **Python 环境**: Anaconda `D:\Anaconda\envs\rail_ai`（Python 3.12.7），运行后端前必须 `conda activate rail_ai`
 - **启动顺序**（必须依次）：
   1. `net start mosquitto`（MQTT Broker）
   2. `cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000`
@@ -56,6 +56,12 @@ npx tsc -b
 |------|------|
 | `domain/ai.py` | AI 分析逻辑，需跑 `test_ai.py` |
 | `domain/agent.py` | Agent 决策逻辑，需跑 `test_ai.py`（v3.1.0 新增） |
+| `domain/chat_engine.py` | AI 对话引擎，需跑 `test_ai.py`（v3.2.0 新增） |
+| `domain/roles.py` | 角色系统提示词（v3.2.0 新增） |
+| `domain/vision.py` | DashScope VL 视觉分析（v3.2.0 新增） |
+| `domain/knowledge/*` | RAG 切块/Embedding/向量库，需跑 `test_ai.py`（v3.2.0 新增） |
+| `domain/tools/*` | Tool Calling 工具，需跑 `test_ai.py`（v3.2.0 新增） |
+| `domain/camera_manager.py` | 摄像头管理（v3.4.0 新增） |
 | `main.py` 路由 | API 端点，需跑 `test_api.py` |
 | `db.py` / 仓库 | 数据层，需跑 `test_db.py` |
 | `storage/decision_repository.py` | 决策审计表，需跑 `test_db.py`（v3.1.0 新增） |

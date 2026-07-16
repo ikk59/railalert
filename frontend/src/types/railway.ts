@@ -191,3 +191,42 @@ export interface AnalyticsData {
   summary: AnalyticsSummary;
   trends: AnalyticsTrends;
 }
+
+export interface ChatRole {
+  key: string;
+  name: string;
+  description: string;
+  icon: string;
+}
+
+export interface Conversation {
+  id: string;
+  role: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CitedKnowledge {
+  text: string;
+  score: number;
+  source: string;
+  category: string;
+}
+
+export interface ToolCallRecord {
+  name: string;
+  args: Record<string, unknown>;
+  result: unknown;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversation_id: string;
+  role: "user" | "assistant" | "tool";
+  content: string;
+  image_url?: string | null;
+  cited_knowledge?: CitedKnowledge[] | null;
+  tool_calls?: ToolCallRecord[] | null;
+  created_at: string;
+}
