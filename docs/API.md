@@ -435,21 +435,104 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 ---
 
+### AI 智能对话（v3.2.0）
+
+#### GET `/api/chat/roles`
+
+获取 AI 对话角色列表。
+
+**响应示例**：
+```json
+[
+  {"key": "safety_expert", "name": "安全分析专家", "description": "异物识别、风险评估、处置建议", "icon": "Shield"},
+  {"key": "maintenance_eng", "name": "设备维修工程师", "description": "设备故障诊断、维修方案", "icon": "Wrench"},
+  {"key": "dispatch_cmd", "name": "调度指挥官", "description": "全局调度、资源协调、应急响应", "icon": "Radio"}
+]
+```
+
+#### GET `/api/chat/conversations`
+
+获取对话列表。可选 `role` 参数过滤。
+
+**查询参数**：
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `role` | string | 否 | 角色过滤 |
+
+#### POST `/api/chat/conversations`
+
+新建对话。
+
+**请求体**：
+```json
+{"role": "safety_expert", "title": "可选标题"}
+```
+
+#### DELETE `/api/chat/conversations/{id}`
+
+删除对话及其所有消息。
+
+#### GET `/api/chat/conversations/{id}/messages`
+
+获取指定对话的消息列表。
+
+#### POST `/api/chat/conversations/{id}/messages`
+
+发送消息（支持 Tool Calling + 图片）。
+
+**请求体**：
+```json
+{"content": "分析这张图片", "image_base64": "可选 base64 图片"}
+```
+
+**响应**：
+```json
+{
+  "id": "msg-id",
+  "role": "assistant",
+  "content": "AI 回复内容",
+  "cited_knowledge": [{"text": "...", "score": 0.85, "source": "...", "category": "cases"}],
+  "tool_calls": [{"name": "search_knowledge", "args": {"query": "..."}, "result": {...}}]
+}
+```
+
+#### POST `/api/chat/export`
+
+对话汇总导出。AI 读取所选对话，生成结构化分析报告。
+
+**请求体**：
+```json
+{"conversation_ids": ["conv-1", "conv-2"]}
+```
+
+**响应**：
+```json
+{"content": "# 分析报告\n...", "conversation_count": 2, "filename": "分析报告_20260716_153000.md"}
+```
+
+---
+
+### 图片视觉分析（v3.2.0）
+
+#### POST `/api/vision/analyze`
+
+使用 DashScope `qwen-vl-max` 分析铁路轨道图片。限流 10/min。
+
+**请求体**：
+```json
+{"image_base64": "base64 编码的图片"}
+```
+
+**响应**：
+```json
+{"status": "ok", "content": "分析结果...", "model": "qwen-vl-max"}
+```
+
+---
+
 ## 规划中的接口
 
-> 以下接口为 v3.2.0+ 待实现。2026-07-16 方案重构后更新。
-
-### AI 智能对话（阶段 3，v3.2.0）
-
-```
-GET    /api/chat/roles                           → [{key, name, description, icon}]
-GET    /api/chat/conversations?role={role}        → [{id, role, title, updated_at}]
-POST   /api/chat/conversations                    → {id, role, title, created_at}
-DELETE /api/chat/conversations/{id}
-GET    /api/chat/conversations/{id}/messages       → [{role, content, image_url?, cited_knowledge?, tool_calls?}]
-POST   /api/chat/conversations/{id}/messages       → body: {content, image_base64?}
-         响应: {role, content, cited_knowledge: [{text, score, source}], tool_calls: [{name, args, result}]}
-```
+> 以下接口为 v3.2.5+ 待实现。
 
 ### 知识库文档管理 + RAG（阶段 4，v3.2.5）
 

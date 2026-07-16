@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.1.0）
+# 代码实际状态快照（v3.2.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-16
-> 适用版本：v3.1.0
+> 适用版本：v3.2.0
 
 ---
 
@@ -13,11 +13,11 @@
 
 | 文件 | 职责 |
 |------|------|
-| `main.py` | FastAPI 入口、路由、SSE、AI 分析、Agent 分析、中间件 |
-| `db.py` | SQLite 持久化（6张表） |
+| `main.py` | FastAPI 入口、路由、SSE、AI 分析、Agent 分析、Chat、Vision、中间件 |
+| `db.py` | SQLite 持久化（8张表） |
 | `mqtt_client.py` | MQTT 客户端（硬编码 Broker IP） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（ai.py / agent.py / detection.py / metrics.py） |
+| `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（repository.py / decision_repository.py 等） |
 
@@ -33,6 +33,7 @@ sse-starlette==1.8.2
 slowapi==0.1.10
 openai==1.12.0
 python-dotenv==1.0.1
+python-multipart
 ```
 
 ### 1.3 配置
@@ -42,7 +43,7 @@ python-dotenv==1.0.1
 | MQTT Broker | `10.183.234.253:1883` | 硬编码 |
 | MQTT Topic | `railway/foreign_body/detect` | 硬编码 |
 | DASHSCOPE_API_KEY | — | 环境变量（.env） |
-| AI 模型 | `qwen-plus` | 硬编码 |
+| AI 模型 | `qwen-plus`（文本）/ `qwen-vl-max`（视觉） | 硬编码 |
 | `ALLOWED_ORIGINS` | `http://localhost:3000`（默认） | 环境变量 |
 | AI 限流 | `5/minute`（每 IP） | 硬编码 |
 
@@ -99,6 +100,29 @@ CREATE TABLE knowledge_items (
     created_at TEXT NOT NULL
 );
 CREATE INDEX idx_knowledge_category ON knowledge_items(category);
+
+-- conversations 表（AI 对话会话，v3.2.0 新增）
+CREATE TABLE conversations (
+    id TEXT PRIMARY KEY,
+    role TEXT NOT NULL,          -- safety_expert / maintenance_eng / dispatch_cmd
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+-- messages 表（AI 对话消息，v3.2.0 新增）
+CREATE TABLE messages (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    role TEXT NOT NULL,          -- user / assistant / tool
+    content TEXT NOT NULL,
+    image_url TEXT,
+    cited_knowledge TEXT,        -- JSON array
+    tool_calls TEXT,             -- JSON array
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (conversation_id) REFERENCES conversations(id)
+);
+CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 ```
 
 ### 1.5 已知问题（未修复）
@@ -120,7 +144,7 @@ CREATE INDEX idx_knowledge_category ON knowledge_items(category);
 | `App.tsx` | 路由配置（5条） |
 | `pages/` | 5个页面组件 |
 | `components/` | UI 组件（Layout / SideNav / TopBar） |
-| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAI / useAnalytics） |
+| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAI / useAnalytics / useChat） |
 | `services/api.ts` | HTTP + SSE 客户端（含 USE_MOCK 开关） |
 | `types/railway.ts` | TypeScript 类型定义 |
 | `mocks/static/` | Mock 数据（events / inspections / knowledge / analytics / agent-stats） |
@@ -190,6 +214,14 @@ CREATE INDEX idx_knowledge_category ON knowledge_items(category);
 | GET | `/api/alerts/{alarm_id}/decisions` | 决策历史时间线 |
 | POST | `/api/alerts/{alarm_id}/review` | 人工审批（approve/override/dismiss） |
 | GET | `/api/agent/stats` | Agent 统计 |
+| GET | `/api/chat/roles` | AI 对话角色列表（v3.2.0） |
+| GET | `/api/chat/conversations` | 对话列表（支持 role 过滤）（v3.2.0） |
+| POST | `/api/chat/conversations` | 新建对话（v3.2.0） |
+| DELETE | `/api/chat/conversations/{id}` | 删除对话（v3.2.0） |
+| GET | `/api/chat/conversations/{id}/messages` | 获取对话消息（v3.2.0） |
+| POST | `/api/chat/conversations/{id}/messages` | 发送消息（含 Tool Calling）（v3.2.0） |
+| POST | `/api/chat/export` | 对话汇总导出报告（v3.2.0） |
+| POST | `/api/vision/analyze` | 图片视觉分析（qwen-vl-max）（v3.2.0） |
 
 ---
 

@@ -161,29 +161,36 @@ AI 分析（60-70%，付费）：
 
 **核心设计**：
 - **三个角色**：安全分析专家 / 设备维修工程师 / 调度指挥官，各有独立系统提示词
-- **多会话**：支持创建多个对话，按角色分类，历史持久化到 SQLite
+- **多会话**：支持创建多个对话，豆包式体验，历史持久化到 SQLite
 - **图片理解**：用户上传铁路图片 → `qwen-vl-max` 分析异物类型、位置、风险
 - **Tool Calling**：AI 自主决定调用 `search_knowledge` / `get_trend_data` / `get_device_status`
-- **RAG 集成**：对话中自动检索知识库，回答附带引用来源
+- **导出报告**：选择对话 → AI 汇总生成结构化分析报告 → 下载 .md
 
 **前端任务**：
-- [ ] AIPage 完全重写：左侧角色选择 + 对话历史，右侧聊天区
-- [ ] 聊天区支持图片预览 + 知识引用卡片 + Tool Call 折叠面板
-- [ ] 底部输入栏增加图片上传按钮
-- [ ] 新增 `hooks/useChat.ts`：管理对话列表、消息、角色切换
-- [ ] 新增 mock 数据
+- [x] AIPage 完全重写：左侧对话历史（角色徽章 + 创建/更新时间），右侧聊天区
+- [x] 聊天区支持图片预览 + 知识引用卡片 + Tool Call 折叠面板
+- [x] 底部输入栏增加图片上传按钮
+- [x] 新增 `hooks/useChat.ts`：管理对话列表、消息、角色切换
+- [x] 导出弹窗：勾选对话 → AI 汇总 → 预览 → 下载 .md
 
 **后端任务**：
-- [ ] 新增 `domain/roles.py`：3 个角色的系统提示词
-- [ ] 新增 `domain/chat_engine.py`：多轮对话 + VL + Tool Calling
-- [ ] 新增 `domain/vision.py`：DashScope VL（`qwen-vl-max`）封装
-- [ ] 新增 `domain/tools/`：`knowledge_search.py` / `trend_query.py` / `device_status.py`
-- [ ] 新增 DB 表：`conversations` + `messages`
-- [ ] 新增 API：`/api/chat/roles` / `/api/chat/conversations` / `/api/chat/conversations/{id}/messages`
+- [x] 新增 `domain/roles.py`：3 个角色的系统提示词
+- [x] 新增 `domain/chat_engine.py`：多轮对话 + VL + Tool Calling
+- [x] 新增 `domain/vision.py`：DashScope VL（`qwen-vl-max`）封装
+- [x] 新增 `domain/tool_executor.py`：工具分发器
+- [x] 新增 DB 表：`conversations` + `messages`
+- [x] 新增 API：`/api/chat/roles` / `/api/chat/conversations` / `/api/chat/conversations/{id}/messages` / `/api/chat/export` / `/api/vision/analyze`
 
 **预估工作量**：4-5 天
 
-**状态**：⏳ 待开始
+**状态**：✅ 已完成 v3.2.0（2026-07-16）
+
+**总结**：
+- 后端新增 `domain/chat_engine.py` 多轮对话引擎，支持 Tool Calling（search_knowledge / get_trend_data / get_device_status）和 DashScope VL 图片分析
+- 新增 `conversations` + `messages` 两张表，对话历史 SQLite 持久化
+- 前端 AIPage 完全重写为豆包式体验：左侧对话列表（全量加载、角色徽章、创建/更新时间），右侧聊天区（图片上传、知识引用、工具调用展示）
+- 新增对话汇总导出功能：选择对话 → AI 生成结构化分析报告 → 下载 .md
+- 关键决策：对话列表不按角色过滤，点击对话自动同步角色；chat API 不走 mock 模式
 
 ---
 
