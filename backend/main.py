@@ -14,6 +14,7 @@ from contextvars import ContextVar
 from openai import AsyncOpenAI
 from dotenv import load_dotenv
 import os
+from domain.roles import ROLES_BY_KEY
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
@@ -494,7 +495,6 @@ def create_chat_conversation(payload: Dict):
     role = payload.get("role")
     if not role:
         raise HTTPException(status_code=422, detail="role is required")
-    from domain.roles import ROLES_BY_KEY
     if role not in ROLES_BY_KEY:
         raise HTTPException(status_code=422, detail=f"Invalid role: {role}")
     conv_id = uuid.uuid4().hex

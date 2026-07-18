@@ -31,7 +31,7 @@
 
 | 服务 | 目录 | 技术栈 | 端口 |
 |------|------|--------|------|
-| Backend | `backend/` | Python 3.9 + FastAPI + paho-mqtt + openai SDK | 8000 |
+| Backend | `backend/` | Python 3.12.7 + FastAPI + paho-mqtt + openai SDK | 8000 |
 | Frontend | `frontend/` | React 19 + Vite 8 + TypeScript 6 + TailwindCSS 4 | 3000 |
 
 > ⚙️ 实际版本号、文件清单、依赖见 [CURRENT_STATE.md](./CURRENT_STATE.md#一-后端) 与 [CURRENT_STATE.md § 二、前端](./CURRENT_STATE.md#二-前端)。
@@ -40,29 +40,33 @@
 
 ## 后端架构
 
-### 目录结构（v2.7.2 实际）
+### 目录结构（v3.2.0 实际）
 
 ```
 backend/
-├── main.py              # FastAPI 入口、路由定义、SSE生成器；改用 detection_repo + sse_broker + metrics + detection_service + domain_ai.ai_analyzer；v2.6.4 删 latest_result 死代码 + 迁 client 到 lifespan；v2.7.0 加 PUT /api/alerts/:id/status + slowapi 限流
+├── main.py              # FastAPI 入口、路由定义、SSE生成器、AI分析、Agent分析、Chat、Vision、中间件
 ├── mqtt_client.py       # MQTTSubscriber 类，硬编码 Broker IP
-├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 5 表：detections / inspections / knowledge_items / alert_overrides / agent_decisions（v3.1.0）
-├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate(v2.7.0) / AgentDecision(v3.1.0)）— AI 入口已接
-├── domain/              # v2.6.3 填充（3 文件：metrics + detection + ai）
-│   ├── __init__.py      # 导出 detection_service / ai_analyzer + 2 个类
+├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 8 表：detections / inspections / knowledge_items / alert_overrides / agent_decisions / conversations / messages（v3.2.0）
+├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate / AgentDecision / AlertReviewRequest）
+├── domain/              # 领域层
+│   ├── __init__.py      # 导出 detection_service / ai_analyzer + 类
 │   ├── detection.py     # DetectionService(process_incoming/summarize_recent) + 单例
 │   ├── ai.py            # AIAnalyzer(__init__/analyze) + _SYSTEM_PROMPT + 单例(None)
-│   ├── agent.py         # AgentEngine(rules_analyze/ai_analyze/analyze) + 单例（v3.1.0 新增）
-│   └── metrics.py       # Metrics(dict) + 单例 metrics；v2.7.0 加 alert_status_updates 计数；v3.1.0 加 agent_* 计数
+│   ├── agent.py         # AgentEngine(rules_analyze/ai_analyze/analyze) + 单例（v3.1.0）
+│   ├── chat_engine.py   # ChatEngine(多轮对话 + VL + Tool Calling) + 单例（v3.2.0）
+│   ├── roles.py         # ROLE_DEFINITIONS: 3 角色系统提示词（v3.2.0）
+│   ├── vision.py        # DashScope VL（qwen-vl-max）图片分析封装（v3.2.0）
+│   ├── tool_executor.py # Tool Calling 工具分发器（v3.2.0）
+│   └── metrics.py       # Metrics(dict) + 单例 metrics
 ├── ingestion/           # v2.6.2 填充
 │   ├── __init__.py
 │   └── sse_handler.py   # SseBroker + 单例 sse_broker
 ├── storage/             # v2.6.1 填充
-│   ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo（v2.6.5）/ decision_repo（v3.1.0）
-│   ├── repository.py    # DetectionRepository(save/get_all/get_latest/count/set_alert_status/set_agent_suggestion)；get_all/get_latest 自动 merge alert_overrides（v2.7.0）
-│   ├── inspection_repository.py  # InspectionRepository（v2.6.5）
-│   ├── knowledge_repository.py   # KnowledgeRepository（v2.6.5）
-│   └── decision_repository.py    # DecisionRepository（v3.1.0 新增）
+│   ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo / decision_repo
+│   ├── repository.py    # DetectionRepository(save/get_all/get_latest/count/set_alert_status/set_agent_suggestion)
+│   ├── inspection_repository.py  # InspectionRepository
+│   ├── knowledge_repository.py   # KnowledgeRepository
+│   └── decision_repository.py    # DecisionRepository（v3.1.0）
 ├── .env                 # 环境变量（DASHSCOPE_API_KEY）
 └── requirements.txt     # Python 依赖
 ```
@@ -175,11 +179,22 @@ User:   这是传入的最新传感器事件数据段：
 - **SSE 广播**：Agent 建议通过 SSE 实时推送到前端，前端展示 Agent 分析卡片
 - **人工审批**：`POST /api/alerts/{alarm_id}/review` 接收 approve / override / dismiss + 备注
 
+### AI 智能对话（v3.2.0）
+
+- **路由入口**：`main.py` 中 `/api/chat/*` 系列端点
+- **业务实现**：`backend/domain/chat_engine.py`（`ChatEngine.chat`）— 多轮对话 + Tool Calling + VL
+- **角色系统**：`backend/domain/roles.py` — 3 个角色（安全专家/维修工程师/调度指挥），各有独立系统提示词
+- **视觉分析**：`backend/domain/vision.py` — DashScope `qwen-vl-max` 图片分析
+- **工具调用**：`backend/domain/tool_executor.py` — 分发 tool_call 到具体实现（search_knowledge / get_trend_data / get_device_status）
+- **数据持久化**：`conversations` 表 + `messages` 表，对话历史 SQLite 存储
+- **导出报告**：`POST /api/chat/export` — AI 读取所选对话 → 生成结构化分析报告 → 返回 Markdown
+- **前端**：`AIPage.tsx` 重写为豆包式体验，`hooks/useChat.ts` 管理对话状态
+
 ---
 
 ## 前端架构
 
-### 目录结构（v2.4 实际）
+### 目录结构（v3.2.0 实际）
 
 ```
 frontend/
@@ -200,9 +215,9 @@ frontend/
 │   │   ├── InspectionsPage.tsx
 │   │   ├── AIPage.tsx
 │   │   └── KnowledgePage.tsx
-│   ├── hooks/             # useEvents / useSSE / useClock / useAI / useAnalytics / useAgent（v3.1.0）
+│   ├── hooks/             # useEvents / useSSE / useClock / useAI / useAnalytics / useAgent / useChat（v3.2.0）
 │   ├── services/
-│   │   └── api.ts         # HTTP + SSE 客户端（VITE_USE_MOCK env，默认 true；v2.6.5 起 Inspections/Knowledge 接真实 API；v3.1.0 加 Agent API）
+│   │   └── api.ts         # HTTP + SSE 客户端（VITE_USE_MOCK env；chat/vision API 不走 mock；v3.2.0 加 Chat API）
 │   ├── types/
 │   │   └── railway.ts     # RailwayEvent / ConnStatus / LEVEL_COLORS / AgentDecision（v3.1.0）
 │   ├── mocks/
@@ -238,6 +253,13 @@ frontend/
 | `getAlertDecisions(alarmId)` | GET `/api/alerts/{alarm_id}/decisions` 拉取决策历史（v3.1.0） |
 | `reviewAlert(alarmId, action, notes?)` | POST `/api/alerts/{alarm_id}/review` 人工审批（v3.1.0） |
 | `getAgentStats()` | GET `/api/agent/stats` 拉取 Agent 统计（v3.1.0） |
+| `getChatRoles()` | GET `/api/chat/roles` 拉取角色列表（v3.2.0） |
+| `getConversations(role?)` | GET `/api/chat/conversations` 拉取对话列表（v3.2.0） |
+| `createConversation(role, title?)` | POST `/api/chat/conversations` 新建对话（v3.2.0） |
+| `deleteConversation(id)` | DELETE `/api/chat/conversations/{id}` 删除对话（v3.2.0） |
+| `getMessages(conversationId)` | GET `/api/chat/conversations/{id}/messages` 拉取消息（v3.2.0） |
+| `sendMessage(conversationId, content, imageBase64?)` | POST `/api/chat/conversations/{id}/messages` 发送消息（v3.2.0） |
+| `exportChatSummary(conversationIds)` | POST `/api/chat/export` 导出汇总报告（v3.2.0） |
 
 - 顶部 `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（默认 true）：mock 模式直接返回 `mocks/static/*.json`，不走真实 API；设 `false` 时 5 个页面均走真实后端（Inspections/Knowledge v2.6.5 起接入）
 - SSE 连接由 `hooks/useSSE.ts` 单独维护（不经过 `api.ts`），使用 `EventSource('/api/stream')`
@@ -253,7 +275,7 @@ frontend/
 | DashboardPage | `pages/DashboardPage.tsx` | 实时监控大屏：KPI、趋势图、AI 分析矩阵、告警流 |
 | AlertsPage | `pages/AlertsPage.tsx` | 告警管理：分级筛选、状态筛选、Agent 建议列、审批操作、详情抽屉（v3.1.0 增强） |
 | InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板：待执行/执行中/已完成 三栏（v2.6.5 起接真实 API） |
-| AIPage | `pages/AIPage.tsx` | AI 对话：事件上下文 + 聊天窗口 + Markdown 渲染 |
+| AIPage | `pages/AIPage.tsx` | AI 智能对话：左侧对话历史（角色徽章 + 时间）+ 右侧聊天区（图片上传 + 知识引用 + Tool Calling 展示）+ 导出报告弹窗（v3.2.0 重写） |
 | KnowledgePage | `pages/KnowledgePage.tsx` | 知识库：分类树 + 列表/详情视图（v2.6.5 起接真实 API） |
 
 ---
@@ -293,7 +315,7 @@ frontend/
 5. **~~AI 接口无速率限制~~**：✅ 已修复（v2.5.0，`slowapi` 5/min）
 6. **~~CORS 全开~~**：✅ 已修复（v2.5.0，`ALLOWED_ORIGINS` env）
 7. **~~空目录填充~~**：✅ 已完成（v2.6.1-2.6.3，`domain/` `ingestion/` `storage/` 均已填充）
-8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 6 文件 / 26 cases 全绿，v2.7.0 扩；仍缺集成测试、E2E）
+8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 28 cases 全绿，v3.2.0；仍缺集成测试、E2E）
 9. **~~`USE_MOCK` 硬编码~~**：✅ 已修复（`VITE_USE_MOCK` env，`api.ts` + `useSSE.ts` 均读取）
 
 ---

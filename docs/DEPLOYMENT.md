@@ -8,7 +8,7 @@
 
 | 组件 | 版本 | 说明 |
 |------|------|------|
-| Python | 3.9 | Anaconda 虚拟环境 `rail_ai` |
+| Python | 3.12.7 | Anaconda 虚拟环境 `rail_ai` |
 | Node.js | 18+ | 前端构建 |
 | Mosquitto | 最新稳定版 | MQTT Broker |
 | 操作系统 | Windows / Linux | 开发环境为 Windows |
@@ -138,7 +138,7 @@ npm run preview
 D:\Anaconda\envs\rail_ai
 
 # Python 版本
-Python 3.9
+Python 3.12.7
 
 # 激活环境
 conda activate rail_ai
