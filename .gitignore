@@ -30,3 +30,6 @@ Thumbs.db
 __pycache__/
 **/skills/
 rail_ai_architecture_review*.md
+
+# 竞赛策略文档（本地参考，不入库）
+docs/COMPETITION-ANALYSIS.md

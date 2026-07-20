@@ -194,6 +194,45 @@ AI 分析（60-70%，付费）：
 
 ---
 
+### 阶段 3.5：竞赛改造 — 让 Agent 成为核心（v3.3.0）
+
+> 📖 **问题分析与竞赛策略**：详见 [COMPETITION-ANALYSIS.md](./COMPETITION-ANALYSIS.md)
+
+**目标**：从"功能堆叠"转向"Agent 原生化"，使 AI 从检测链路的装饰品变成发动机。
+
+**核心原则**：视频里讲好一个故事，比堆功能重要 10 倍。
+
+**前置任务（Bug 修复 + 配置化）**：
+- [ ] 修复 `get_trend_data` 运行时 Bug（`tool_executor.py:67`，`compute_analytics` 不存在）
+- [ ] MQTT Broker IP 改为环境变量可配置（`mqtt_client.py:9-11`）
+- [ ] MQTT 入口增加 Pydantic 校验（`main.py:65-84`）
+- [ ] `/health` 增加 MQTT 连接状态字段
+
+**P0：基础设施**
+- [ ] Demo Mode：后端模拟数据生成器，启动即有数据流
+- [ ] docker-compose 一键启动全部服务
+
+**P1：Agent 核心增强**
+- [ ] Agent 推理链可视化（从扁平 reasoning → 步骤链）
+- [ ] Agent 自主工具调用（视觉/知识库/趋势工具）
+- [ ] 多步推理能力（从单 pass → 链式分析）
+
+**P2：知识库 RAG**（原阶段 4 内容，融入 Agent 链路）
+- [ ] 上传铁路规程文档 + 切块 + Embedding
+- [ ] ChromaDB 向量库接入
+- [ ] Agent 自动查知识库，引用原文辅助决策
+- 📖 技术方案详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
+
+**P3：视觉与演示**
+- [ ] 摄像头画面接入前端（预录视频模式）
+- [ ] YOLO 检测演示画面
+
+**预估工作量**：2-3 周
+
+**状态**：⏳ 待开始
+
+---
+
 ### 阶段 4：知识库文档管理 + RAG（v3.2.5）
 
 **目标**：知识库从"只读展示"升级为"文档上传 + 自动切块 + 向量搜索 + CRUD"，为 AI 对话提供 RAG 知识源。
@@ -359,7 +398,8 @@ docs/
 | v3.0.0 | 看板升级 - ECharts + 新布局 | ✅ 已完成 |
 | v3.0.1 | 添加归档文档和 PowerShell 启动脚本 | ✅ 已完成 |
 | v3.1.0 | 阶段 2：Agent 驱动告警管理 | ✅ 已完成 |
-| v3.2.0 | 阶段 3：AI 智能对话重构（角色 + VL + Tool Calling） | ⏳ 待开始 |
+| v3.2.0 | 阶段 3：AI 智能对话重构（角色 + VL + Tool Calling） | ✅ 已完成 |
+| v3.3.0 | 阶段 3.5：竞赛改造 — Agent 原生化 | ⏳ 待开始 |
 | v3.2.5 | 阶段 4：知识库文档管理 + RAG | ⏳ 待开始 |
 | v3.4.0 | 阶段 5：巡检任务 + 摄像头监控 | ⏳ 待开始 |
 
@@ -377,6 +417,7 @@ docs/
 | [DEVELOPMENT.md](./DEVELOPMENT.md) | 开发指南 |
 | [archive/future/DATA-ANALYSIS-REQUIREMENTS.md](./archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | 数据分析需求 |
 | [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md) | RAG 技术方案 |
+| [COMPETITION-ANALYSIS.md](./COMPETITION-ANALYSIS.md) | 竞赛问题分析与改造策略 |
 
 ---
 
