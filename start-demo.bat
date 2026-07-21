@@ -12,8 +12,8 @@ cd /d "D:\projects\web code\rail_ai"
 
 REM 启动后端（Demo Mode）
 echo [1/2] Starting Backend (Demo Mode)...
-start "RailAI Backend (Demo)" cmd /c "cd /d D:\projects\web code\rail_ai\backend && set DEMO_MODE=true && conda activate rail_ai && uvicorn main:app --reload --host 0.0.0.0 --port 8000"
-timeout /t 3 /nobreak >nul
+start "RailAI Backend (Demo)" cmd /c "cd /d D:\projects\web code\rail_ai\backend && set DEMO_MODE=true && conda run -n rail_ai uvicorn main:app --reload --host 0.0.0.0 --port 8000"
+timeout /t 5 /nobreak >nul
 
 REM 启动前端
 echo [2/2] Starting Frontend...
