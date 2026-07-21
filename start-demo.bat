@@ -10,11 +10,11 @@ echo No MQTT Broker needed
 echo.
 
 echo [1/2] Starting Backend...
-start "RailAI Backend" /D "%~dp0backend" cmd /c "set DEMO_MODE=true && call conda activate rail_ai && uvicorn main:app --reload --host 0.0.0.0 --port 8000"
+start "RailAI Backend" "%~dp0run-demo-backend.bat"
 timeout /t 5 /nobreak >nul
 
 echo [2/2] Starting Frontend...
-start "RailAI Frontend" /D "%~dp0frontend" cmd /c "npm run dev"
+start "RailAI Frontend" "%~dp0start-frontend.bat"
 timeout /t 3 /nobreak >nul
 
 echo.
