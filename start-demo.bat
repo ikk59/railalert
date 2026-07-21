@@ -1,32 +1,29 @@
 @echo off
 title RailAI Demo Mode
+
 echo ========================================
-echo   RailAI Demo Mode - 无需硬件启动
+echo   RailAI Demo Mode
 echo ========================================
 echo.
-echo 模拟数据流：每 4 秒生成一条检测事件
-echo MQTT Broker：不启动（使用模拟数据）
+echo Demo data: 1 event / 4 seconds
+echo No MQTT Broker needed
 echo.
 
-REM 启动后端（Demo Mode）
-echo [1/2] Starting Backend (Demo Mode)...
-start "RailAI Backend (Demo)" "D:\projects\web code\rail_ai\start-backend-demo.bat"
+echo [1/2] Starting Backend...
+start "RailAI Backend" /D "%~dp0backend" cmd /c "set DEMO_MODE=true && call conda activate rail_ai && uvicorn main:app --reload --host 0.0.0.0 --port 8000"
 timeout /t 5 /nobreak >nul
 
-REM 启动前端
 echo [2/2] Starting Frontend...
-start "RailAI Frontend" "D:\projects\web code\rail_ai\start-frontend.bat"
+start "RailAI Frontend" /D "%~dp0frontend" cmd /c "npm run dev"
 timeout /t 3 /nobreak >nul
 
 echo.
 echo ========================================
-echo   Demo Mode 已启动！
-echo.
+echo   Demo Mode started!
 echo   Frontend:  http://localhost:3000
 echo   Backend:   http://localhost:8000
-echo   API Docs:  http://localhost:8000/docs
 echo ========================================
 echo.
-echo 关闭各命令窗口即可停止服务。
+echo Close each window to stop services.
 timeout /t 3
 start http://localhost:3000
