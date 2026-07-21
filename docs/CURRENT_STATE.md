@@ -252,37 +252,44 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 ## 四、启动命令
 
-### 4.1 本地开发
+### 4.1 本地开发（连接真实硬件）
 
 ```bash
+# 方式一：一键脚本
+start-all.bat
+
+# 方式二：手动步骤
 # 1. 激活 Python 虚拟环境
 conda activate rail_ai
-
 # 2. 启动 MQTT Broker（Windows）
 net start mosquitto
-
 # 3. 启动后端
 cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000
-
 # 4. 启动前端
 cd frontend && npm run dev
 ```
 
-### 4.2 容器化部署（一键启动）
+### 4.2 Demo Mode（无需硬件，模拟数据流）
+
+```bash
+# 方式一：一键脚本
+start-demo.bat
+
+# 方式二：命令行
+cd backend
+set DEMO_MODE=true
+conda activate rail_ai
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### 4.3 容器化部署（一键演示）
 
 ```bash
 docker-compose up --build
 ```
 
-### 4.3 Demo Mode（无需硬件）
-
-```bash
-# 本地
-DEMO_MODE=true uvicorn main:app --reload --host 0.0.0.0 --port 8000
-
-# Docker（默认已启用 DEMO_MODE）
-docker-compose up --build
-```
+> 默认 `DEMO_MODE=true`，打开 `http://localhost:3000` 即有实时数据。
+> 连接真实硬件时，将 `docker-compose.yml` 中 `DEMO_MODE` 改为 `false`。
 
 ---
 

@@ -1,3 +1,14 @@
+# Rail AI 一键启动（演示模式）
+#
+# 默认配置：
+#   - DEMO_MODE=true    → 后端自动生成模拟数据，无需真实硬件
+#   - MQTT Broker 容器  → 保留，供后续切换真实 MQTT 使用
+#
+# 切换真实硬件模式：
+#   1. 将 backend 的 DEMO_MODE 改为 false
+#   2. 确保板卡通过手机热点连接到本机 1883 端口
+#   3. docker-compose up --build
+
 services:
   mqtt:
     image: eclipse-mosquitto:2
@@ -17,8 +28,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DEMO_MODE=true
-      - MQTT_BROKER=mqtt
+      - DEMO_MODE=true          # 演示模式；连接真实硬件时改为 false
+      - MQTT_BROKER=mqtt        # 容器内 MQTT Broker 地址
       - MQTT_PORT=1883
       - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY:-sk-placeholder}
       - ALLOWED_ORIGINS=http://localhost:3000
