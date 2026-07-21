@@ -203,10 +203,10 @@ AI 分析（60-70%，付费）：
 **核心原则**：视频里讲好一个故事，比堆功能重要 10 倍。
 
 **前置任务（Bug 修复 + 配置化）**：
-- [ ] 修复 `get_trend_data` 运行时 Bug（`tool_executor.py:67`，`compute_analytics` 不存在）
-- [ ] MQTT Broker IP 改为环境变量可配置（`mqtt_client.py:9-11`）
-- [ ] MQTT 入口增加 Pydantic 校验（`main.py:65-84`）
-- [ ] `/health` 增加 MQTT 连接状态字段
+- [x] 修复 `get_trend_data` 运行时 Bug（`tool_executor.py:67`，`compute_analytics` 不存在）
+- [x] MQTT Broker IP 改为环境变量可配置（`mqtt_client.py:9-11`）
+- [x] MQTT 入口增加 Pydantic 校验（`main.py:65-84`）
+- [x] `/health` 增加 MQTT 连接状态字段
 
 **P0：基础设施**
 - [ ] Demo Mode：后端模拟数据生成器，启动即有数据流

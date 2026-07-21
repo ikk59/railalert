@@ -15,7 +15,7 @@
 |------|------|
 | `main.py` | FastAPI 入口、路由、SSE、AI 分析、Agent 分析、Chat、Vision、中间件 |
 | `db.py` | SQLite 持久化（8张表） |
-| `mqtt_client.py` | MQTT 客户端（硬编码 Broker IP） |
+| `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
 | `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
@@ -40,8 +40,8 @@ python-multipart
 
 | 配置项 | 值 | 性质 |
 |--------|-----|------|
-| MQTT Broker | `10.183.234.253:1883` | 硬编码 |
-| MQTT Topic | `railway/foreign_body/detect` | 硬编码 |
+| MQTT Broker | `10.183.234.253:1883`（默认） | 环境变量 `MQTT_BROKER` / `MQTT_PORT` |
+| MQTT Topic | `railway/foreign_body/detect`（默认） | 环境变量 `MQTT_TOPIC` |
 | DASHSCOPE_API_KEY | — | 环境变量（.env） |
 | AI 模型 | `qwen-plus`（文本）/ `qwen-vl-max`（视觉） | 硬编码 |
 | `ALLOWED_ORIGINS` | `http://localhost:3000`（默认） | 环境变量 |
@@ -129,9 +129,16 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 | 问题 | 状态 |
 |------|------|
-| MQTT 断连静默失败 | 已知，留后续加重连机制 |
-| `/health` 不反映 MQTT 状态 | 留后续（设备不便测试） |
-| MQTT 入口不用 Pydantic 模型 | 已知，留后续加数据校验 |
+| MQTT 断连静默失败 | 已加 `on_disconnect` 自动重连 + `/health` 暴露 `mqtt_connected` 状态 |
+
+### 1.6 已修复问题（v3.3.0 前置修复）
+
+| 问题 | 修复内容 |
+|------|----------|
+| `/health` 不反映 MQTT 状态 | 新增 `mqtt_connected` 字段，追踪 `on_connect` / `on_disconnect` |
+| MQTT 入口不用 Pydantic 模型 | `on_mqtt_message` 增加 `DetectionData.model_validate()` 校验 |
+| `get_trend_data` 运行时 Bug | `domain/metrics.py` 新增 `compute_analytics()` 函数 |
+| MQTT Broker IP 硬编码 | 改为环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` |
 
 ---
 
@@ -200,7 +207,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/` | 系统信息 |
-| GET | `/health` | 健康检查 |
+| GET | `/health` | 健康检查（含 `mqtt_connected` 状态） |
 | GET | `/api/events/recent` | 最近 50 条事件 |
 | GET | `/api/stream` | SSE 实时数据流 |
 | POST | `/api/ai-analyze` | AI 分析 |
