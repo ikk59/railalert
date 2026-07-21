@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.2.0）
+# 代码实际状态快照（v3.3.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-07-16
-> 适用版本：v3.2.0
+> 快照日期：2026-07-22
+> 适用版本：v3.3.0
 
 ---
 
@@ -136,7 +136,10 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | 配置项 | 值 | 说明 |
 |--------|-----|------|
 | `DEMO_MODE` | `true` / `false`（默认 false） | 启用后自动生成模拟检测事件（4秒/条），无需 MQTT Broker |
-| 数据格式 | 与 `DetectionData` 完全一致 | 19 字段，走同一处理管线（Pydantic 校验 + Agent 分析 + SSE 推送） |
+| 数据格式 | 与 `DetectionData` 完全一致 | 20 字段，走同一处理管线（Pydantic 校验 + SSE 推送） |
+| 设备数量 | 10 台（鲁班猫-001 ~ 010） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
+| AI 分析 | Demo Mode 下跳过 | 直接标记为 Agent 已确认（source=demo），节省 API 费用 |
+| 历史数据 | SQLite 持续增长 | 无清理机制，比赛演示 5 分钟 ≈ 75 条 |
 
 ### 1.7 容器化部署（v3.3.0 新增）
 
@@ -149,7 +152,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 启动命令：`docker-compose up --build`
 
-### 1.6 已修复问题（v3.3.0 前置修复）
+### 1.8 已修复问题（v3.3.0 前置修复）
 
 | 问题 | 修复内容 |
 |------|----------|
@@ -157,6 +160,10 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | MQTT 入口不用 Pydantic 模型 | `on_mqtt_message` 增加 `DetectionData.model_validate()` 校验 |
 | `get_trend_data` 运行时 Bug | `domain/metrics.py` 新增 `compute_analytics()` 函数 |
 | MQTT Broker IP 硬编码 | 改为环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` |
+| `/api/analytics` 字段不完整 | 新增 topDevices / environment / trends + summary 扩展字段（todayDetections 等） |
+| `useAnalytics` 真实 API 不轮询 | 添加 8 秒 setInterval，与 Mock 模式同步 |
+| 告警频率趋势图空白 | trend 数据不足 12 点时回填递减模拟数据 |
+| Demo Mode 频繁调 AI | 跳过 AI 分析，直接标记 Agent 已确认（source=demo） |
 
 ---
 
@@ -203,7 +210,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 | 变量 | 用途 | 默认值 |
 |------|------|--------|
-| `VITE_USE_MOCK` | 数据源开关 | `true` |
+| `VITE_USE_MOCK` | 数据源开关 | `false`（Demo Mode 走真实 API） |
 | `BACKEND_URL` | Vite proxy 目标 | `http://localhost:8000` |
 
 ### 2.5 视觉风格
@@ -233,7 +240,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/history` | 全部历史 |
 | GET | `/api/inspections` | 全部巡检任务 |
 | GET | `/api/knowledge` | 知识库数据 |
-| GET | `/api/analytics` | 数据分析聚合（趋势/分布/统计） |
+| GET | `/api/analytics` | 数据分析聚合（trend / distribution / levelStats / topDevices / environment / summary / trends） |
 | PUT | `/api/alerts/{alarm_id}/status` | 更新告警状态 |
 | GET | `/api/alerts` | 告警列表（含 Agent 建议，支持 status 过滤） |
 | GET | `/api/alerts/{alarm_id}/decisions` | 决策历史时间线 |

@@ -55,7 +55,7 @@
 }
 ```
 
-> ⚠️ 不反映 MQTT 连接状态（设备不便测试，7.2 留 v2.6+ 设备可达时再做）。
+> v3.3.0 已增加 `mqtt_connected` 字段，实时反映 MQTT Broker 连接状态。
 
 ---
 
@@ -213,6 +213,70 @@ eventSource.onmessage = (event) => {
 - 数据来自 SQLite `knowledge_items` 表，按 `category` 列分组返回
 - 后端启动时若表为空，自动从 `frontend/src/mocks/static/knowledge.json` 导入种子数据
 - 每个条目的业务分类标签保留在 `category` 字段中（如"轨道设备"），存储桶 key 为 JSON 顶层 key（如 `devices`）
+
+---
+
+### GET `/api/analytics`（v2.9.0，v3.3.0 扩展）
+
+数据分析聚合接口，Dashboard 图表数据源。
+
+**响应结构**：
+```json
+{
+  "trend": [
+    {"time": "07-22 00:00", "total": 12, "紧急告警": 2, "重要告警": 4, "一般告警": 6}
+  ],
+  "distribution": [
+    {"type": "金属碎片", "count": 45, "percentage": 28.1}
+  ],
+  "levelStats": [
+    {"level": "一般告警", "count": 60, "percentage": 37.5}
+  ],
+  "topDevices": [
+    {"name": "鲁班猫-001", "count": 28}
+  ],
+  "environment": [
+    {"time": "15:33:20", "temperature": 25.3, "humidity": 62, "light": 820}
+  ],
+  "summary": {
+    "totalAlerts": 160,
+    "avgPerHour": 6.7,
+    "peakHour": "07-22 12:00",
+    "topType": "金属碎片",
+    "criticalRate": 26.3,
+    "todayDetections": 49,
+    "todayAlerts": 17,
+    "onlineDevices": 10,
+    "totalDevices": 10,
+    "onlineRate": 100.0,
+    "avgConfidence": 0.547
+  },
+  "trends": {
+    "totalAlerts": 160,
+    "todayDetections": 49,
+    "onlineDevices": 10,
+    "onlineRate": 100.0,
+    "avgConfidence": 0.547
+  }
+}
+```
+
+**字段说明**：
+
+| 顶层 key | 说明 |
+|----------|------|
+| `trend` | 4 小时桶聚合趋势（最近 12 桶，不足时回填模拟数据） |
+| `distribution` | 异物类型分布（按数量降序） |
+| `levelStats` | 告警等级统计 |
+| `topDevices` | Top 10 告警设备排名 |
+| `environment` | 最近 20 条事件的温湿度/光照 |
+| `summary` | KPI 卡片数据 |
+| `trends` | 趋势变化量（KPI 卡片箭头） |
+
+**实现细节**：
+- 数据源：SQLite `detections` 表全量读取后内存聚合
+- 无分页，数据量增长后需优化
+- 前端 `useAnalytics` hook 每 8 秒轮询一次
 
 ---
 
@@ -590,11 +654,12 @@ DELETE /api/cameras/{id}
 | `knowledge.json` | 知识库演示数据 | 实际存在 |
 
 **切换策略**：
-1. **开发阶段**：使用静态数据快速搭建 UI（`VITE_USE_MOCK` 默认 `true`）
+1. **开发阶段**：使用静态数据快速搭建 UI（`VITE_USE_MOCK` 可切换）
 2. **后端就绪后**：设 `VITE_USE_MOCK=false`，`services/api.ts` 切换到真实 API
 3. **字段对齐**：静态数据字段与 API 响应保持一致
 
 > ✅ `VITE_USE_MOCK` 已统一通过环境变量控制（`src/services/api.ts:4`，v2.6.5 完成）。
+> Demo Mode 下默认 `VITE_USE_MOCK=false`，走真实 API。
 
 ---
 
