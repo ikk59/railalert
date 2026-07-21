@@ -152,6 +152,19 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 启动命令：`docker-compose up --build`
 
+### 1.7b RAG 基础设施（v3.3.0 P1 进行中）
+
+| 组件 | 选型 | 状态 |
+|------|------|------|
+| 向量数据库 | ChromaDB（纯 Python，本地持久化） | 待实现 |
+| Embedding | DashScope `text-embedding-v3`（复用现有 API Key） | 待实现 |
+| 文本切分 | 按段落优先，兜底 300-500 字/块，重叠 50 字 | 待实现 |
+| 代码位置 | `domain/knowledge/chunker.py` / `embedding.py` / `vector_store.py` | 待实现 |
+| 知识源 | 现有 `knowledge_items` 表（devices / repairs / regulations / cases） | 已有数据 |
+| 集成目标 | 改造 `tool_executor._search_knowledge()` 优先走向量搜索 | 待实现 |
+
+> 📖 详细技术方案：[archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
+
 ### 1.8 已修复问题（v3.3.0 前置修复）
 
 | 问题 | 修复内容 |
