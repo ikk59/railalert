@@ -82,7 +82,15 @@ def on_mqtt_message(client, userdata, msg):
         metrics["mqtt_msgs_total"] += 1
 
         loop = sse_broker._loop
-        if loop and loop.is_running():
+        if os.getenv("DEMO_MODE", "").lower() == "true":
+            detection_repo.set_agent_suggestion(
+                alarm_id=data.get("alarm_id", "unknown"),
+                action="confirm",
+                confidence=data.get("confidence", 0.5),
+                reasoning="Demo Mode: 自动确认",
+                source="demo",
+            )
+        elif loop and loop.is_running():
             asyncio.run_coroutine_threadsafe(_process_agent_analysis(data), loop)
         else:
             logger.warning("Agent 分析跳过：事件循环不可用")
