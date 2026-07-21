@@ -20,6 +20,7 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
 from mqtt_client import MQTTSubscriber
+from domain.demo_mode import run_demo_mode
 from storage.repository import detection_repo
 from storage.inspection_repository import inspection_repo
 from storage.knowledge_repository import knowledge_repo
@@ -172,10 +173,26 @@ async def lifespan(app: FastAPI):
     domain_agent.agent_engine = AgentEngine(openai_client, "qwen-plus")
     domain_chat.chat_engine = ChatEngine(openai_client, "qwen-plus")
     domain_chat.chat_engine.set_tool_executor(execute_tool)
-    subscriber = MQTTSubscriber(on_message_callback=on_mqtt_message)
-    subscriber.start()
+
+    demo_mode = os.getenv("DEMO_MODE", "").lower() == "true"
+    if demo_mode:
+        demo_task = asyncio.create_task(run_demo_mode(on_mqtt_message))
+        logger.info("Demo Mode 已启用（模拟数据流）")
+    else:
+        demo_task = None
+        subscriber = MQTTSubscriber(on_message_callback=on_mqtt_message)
+        subscriber.start()
+
     yield
-    subscriber.stop()
+
+    if demo_task:
+        demo_task.cancel()
+        try:
+            await demo_task
+        except asyncio.CancelledError:
+            pass
+    else:
+        subscriber.stop()
     logger.info("铁路轨道异常检测系统关闭")
 
 

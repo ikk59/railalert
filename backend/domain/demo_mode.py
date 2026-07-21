@@ -1,0 +1,103 @@
+"""Demo Mode — 模拟数据生成器.
+
+当环境变量 DEMO_MODE=true 时，后端启动后自动以固定间隔生成模拟检测事件，
+通过 SSE 推送至前端，无需真实 MQTT Broker 或边缘设备。
+
+数据格式与真实 MQTT 数据完全一致（DetectionData 20 字段）。
+"""
+import asyncio
+import json
+import logging
+import random
+import time
+from typing import Any, Dict
+
+logger = logging.getLogger(__name__)
+
+DEVICES = [
+    {"device_id": "DEV-001", "device_name": "K100+200 上行", "install_position": "K100+200", "rail_section": "上行线"},
+    {"device_id": "DEV-002", "device_name": "K100+500 下行", "install_position": "K100+500", "rail_section": "下行线"},
+    {"device_id": "DEV-003", "device_name": "K101+100 上行", "install_position": "K101+100", "rail_section": "上行线"},
+    {"device_id": "DEV-004", "device_name": "K101+800 下行", "install_position": "K101+800", "rail_section": "下行线"},
+]
+
+FOREIGN_BODY_TYPES = ["金属碎片", "岩石", "塑料袋", "树枝", "动物", "其他"]
+FOREIGN_BODY_SIZES = ["大型", "中型", "小型"]
+FOREIGN_BODY_POSITIONS = ["左侧", "中心", "右侧"]
+ALARM_LEVELS = ["紧急告警", "重要告警", "一般告警"]
+ALARM_LEVEL_WEIGHTS = [0.1, 0.3, 0.6]
+CONFIDENCE_RANGES = {
+    "紧急告警": (0.85, 0.99),
+    "重要告警": (0.55, 0.85),
+    "一般告警": (0.30, 0.60),
+}
+ALGORITHM_VERSIONS = ["v2.1.0", "v2.1.1", "v2.2.0"]
+
+
+class _MockMessage:
+    """模拟 MQTT Message 对象，仅包含 payload 属性。"""
+
+    def __init__(self, payload: bytes):
+        self.payload = payload
+
+
+def generate_event(alarm_id_counter: list) -> Dict[str, Any]:
+    """生成一条模拟检测事件（与真实 MQTT 数据格式一致）。"""
+    dev = random.choice(DEVICES)
+    level = random.choices(ALARM_LEVELS, weights=ALARM_LEVEL_WEIGHTS, k=1)[0]
+    conf_min, conf_max = CONFIDENCE_RANGES[level]
+    confidence = round(random.uniform(conf_min, conf_max), 3)
+
+    alarm_id_counter[0] += 1
+    now = time.time()
+
+    return {
+        "device_id": dev["device_id"],
+        "device_name": dev["device_name"],
+        "install_position": dev["install_position"],
+        "rail_section": dev["rail_section"],
+        "detect_event": "异物入侵",
+        "foreign_body_type": random.choice(FOREIGN_BODY_TYPES),
+        "foreign_body_size": random.choice(FOREIGN_BODY_SIZES),
+        "foreign_body_position": random.choice(FOREIGN_BODY_POSITIONS),
+        "confidence": confidence,
+        "algorithm_version": random.choice(ALGORITHM_VERSIONS),
+        "alarm_id": f"ALM-{alarm_id_counter[0]:06d}",
+        "alarm_level": level,
+        "alarm_status": "未确认",
+        "env_temperature": str(round(random.uniform(15, 38), 1)),
+        "env_humidity": str(round(random.uniform(30, 90), 1)),
+        "light_intensity": str(round(random.uniform(200, 1200), 0)),
+        "device_status": "online",
+        "server_time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
+        "timestamp": int(now),
+    }
+
+
+async def run_demo_mode(
+    on_message_callback,
+    interval_seconds: float = 4.0,
+):
+    """持续生成模拟事件并通过回调送入处理管线。
+
+    回调签名与 paho-mqtt 的 on_message 一致：(client, userdata, msg)，
+    其中 msg.payload 为 JSON bytes。
+    """
+    alarm_id_counter = [0]
+    logger.info("Demo Mode 启动：每 %.1f 秒生成一条模拟事件", interval_seconds)
+
+    try:
+        while True:
+            event = generate_event(alarm_id_counter)
+            payload = json.dumps(event).encode("utf-8")
+            msg = _MockMessage(payload)
+
+            logger.info(
+                "[Demo] alarm_id=%s level=%s confidence=%.3f device=%s",
+                event["alarm_id"], event["alarm_level"], event["confidence"], event["device_id"],
+            )
+            on_message_callback(None, None, msg)
+
+            await asyncio.sleep(interval_seconds)
+    except asyncio.CancelledError:
+        logger.info("Demo Mode 已停止")

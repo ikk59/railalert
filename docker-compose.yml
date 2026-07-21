@@ -1,0 +1,45 @@
+services:
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: railai-mqtt
+    ports:
+      - "1883:1883"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: railai-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - DEMO_MODE=true
+      - MQTT_BROKER=mqtt
+      - MQTT_PORT=1883
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY:-sk-placeholder}
+      - ALLOWED_ORIGINS=http://localhost:3000
+    depends_on:
+      - mqtt
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: railai-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_USE_MOCK=false
+      - BACKEND_URL=http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
