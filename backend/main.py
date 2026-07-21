@@ -65,6 +65,15 @@ START_TIME = time.monotonic()
 def on_mqtt_message(client, userdata, msg):
     try:
         data = json.loads(msg.payload.decode())
+
+        from models import DetectionData
+
+        try:
+            validated = DetectionData.model_validate(data)
+            data = validated.model_dump()
+        except Exception as ve:
+            logger.warning("MQTT数据校验失败: %s", str(ve)[:120])
+
         logger.info("收到MQTT数据 alarm_id=%s", data.get("alarm_id", "unknown"))
 
         data = detection_service.process_incoming(data)
@@ -400,12 +409,18 @@ def get_history():
 
 @app.get("/health")
 def health_check():
+    from mqtt_client import get_subscriber
+
+    sub = get_subscriber()
+    mqtt_connected = sub.connected if sub else False
+
     return {
         "status": "healthy",
         "version": app.version,
         "uptime_seconds": round(time.monotonic() - START_TIME, 2),
         "data_count": detection_repo.count(),
         "sse_clients": sse_broker.subscriber_count,
+        "mqtt_connected": mqtt_connected,
         "counters": metrics.snapshot(),
     }
 

@@ -66,8 +66,8 @@ async def _get_trend_data(args: Dict[str, Any]) -> Dict[str, Any]:
     try:
         from domain.metrics import compute_analytics
 
-        analytics = compute_analytics(db.get_all_data())
-        return {"status": "ok", "period": period, "metric": metric, "data": analytics}
+        analytics = compute_analytics(db.get_all_data(), period=period, metric=metric)
+        return {"status": "ok", "data": analytics}
     except Exception as e:
         return {"status": "error", "message": str(e)[:200]}
 

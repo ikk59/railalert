@@ -28,3 +28,9 @@ def test_health_counters_initialized_to_zero(client):
     for key in ("mqtt_msgs_total", "ai_calls_total", "ai_errors_total", "sse_connections_total"):
         assert key in counters
         assert counters[key] == 0
+
+
+def test_health_includes_mqtt_connected_field(client):
+    body = client.get("/health").json()
+    assert "mqtt_connected" in body
+    assert isinstance(body["mqtt_connected"], bool)
