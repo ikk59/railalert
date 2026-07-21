@@ -130,7 +130,8 @@ export function useAnalytics(): { data: AnalyticsData | null; isLoading: boolean
         }
       }
       load();
-      return () => { cancelled = true; };
+      const interval = setInterval(load, UPDATE_INTERVAL);
+      return () => { cancelled = true; clearInterval(interval); };
     }
   }, []);
 
