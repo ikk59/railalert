@@ -209,8 +209,8 @@ AI 分析（60-70%，付费）：
 - [x] `/health` 增加 MQTT 连接状态字段
 
 **P0：基础设施**
-- [ ] Demo Mode：后端模拟数据生成器，启动即有数据流
-- [ ] docker-compose 一键启动全部服务
+- [x] Demo Mode：后端模拟数据生成器，启动即有数据流
+- [x] docker-compose 一键启动全部服务
 
 **P1：Agent 核心增强**
 - [ ] Agent 推理链可视化（从扁平 reasoning → 步骤链）

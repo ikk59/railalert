@@ -131,6 +131,24 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 |------|------|
 | MQTT 断连静默失败 | 已加 `on_disconnect` 自动重连 + `/health` 暴露 `mqtt_connected` 状态 |
 
+### 1.6 Demo Mode（v3.3.0 新增）
+
+| 配置项 | 值 | 说明 |
+|--------|-----|------|
+| `DEMO_MODE` | `true` / `false`（默认 false） | 启用后自动生成模拟检测事件（4秒/条），无需 MQTT Broker |
+| 数据格式 | 与 `DetectionData` 完全一致 | 19 字段，走同一处理管线（Pydantic 校验 + Agent 分析 + SSE 推送） |
+
+### 1.7 容器化部署（v3.3.0 新增）
+
+| 文件 | 说明 |
+|------|------|
+| `Dockerfile.backend` | Python 3.12-slim + uvicorn |
+| `Dockerfile.frontend` | Node 20-alpine + Vite |
+| `docker-compose.yml` | mqtt + backend + frontend 三服务编排 |
+| `.dockerignore` | 排除敏感/冗余文件 |
+
+启动命令：`docker-compose up --build`
+
 ### 1.6 已修复问题（v3.3.0 前置修复）
 
 | 问题 | 修复内容 |
@@ -234,6 +252,8 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 ## 四、启动命令
 
+### 4.1 本地开发
+
 ```bash
 # 1. 激活 Python 虚拟环境
 conda activate rail_ai
@@ -246,6 +266,22 @@ cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 # 4. 启动前端
 cd frontend && npm run dev
+```
+
+### 4.2 容器化部署（一键启动）
+
+```bash
+docker-compose up --build
+```
+
+### 4.3 Demo Mode（无需硬件）
+
+```bash
+# 本地
+DEMO_MODE=true uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+# Docker（默认已启用 DEMO_MODE）
+docker-compose up --build
 ```
 
 ---
