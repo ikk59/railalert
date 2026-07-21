@@ -445,10 +445,11 @@ def health_check():
 @app.get("/api/analytics")
 def get_analytics():
     """Return aggregated analytics data for dashboard charts."""
-    from datetime import datetime
+    from datetime import datetime, date
     from collections import defaultdict
 
     events = detection_repo.get_all()
+    today_str = date.today().isoformat()
 
     # Trend data: aggregate by 4-hour buckets
     trend_map = defaultdict(lambda: {"total": 0, "紧急告警": 0, "重要告警": 0, "一般告警": 0})
@@ -487,24 +488,93 @@ def get_analytics():
         for k, v in sorted(level_counts.items(), key=lambda x: -x[1])
     ]
 
+    # Top devices
+    device_counts = defaultdict(int)
+    for e in events:
+        did = e.get("device_name") or e.get("device_id", "unknown")
+        device_counts[did] += 1
+
+    top_devices = [
+        {"name": k, "count": v}
+        for k, v in sorted(device_counts.items(), key=lambda x: -x[1])
+    ][:10]
+
+    # Device online status (from latest events)
+    device_latest = {}
+    for e in events:
+        did = e.get("device_id", "unknown")
+        device_latest[did] = e
+
+    total_devices = len(device_latest)
+    online_devices = sum(1 for e in device_latest.values() if e.get("device_status") == "online")
+
+    # Average confidence
+    confidences = [e.get("confidence", 0) for e in events if e.get("confidence")]
+    avg_confidence = round(sum(confidences) / len(confidences), 3) if confidences else 0
+
+    # Today's counts
+    today_detections = 0
+    today_alerts = 0
+    for e in events:
+        ts = e.get("timestamp", 0)
+        try:
+            dt = datetime.fromtimestamp(ts)
+            if dt.strftime('%Y-%m-%d') == today_str:
+                today_detections += 1
+                if e.get("alarm_level") in ("紧急告警", "重要告警"):
+                    today_alerts += 1
+        except (ValueError, OSError):
+            pass
+
     # Summary
     hours = len(trend_map) or 1
     avg_per_hour = round(total_count / hours, 1)
     peak_hour = max(trend_map.items(), key=lambda x: x[1]["total"])[0] if trend_map else "N/A"
     top_type = distribution[0]["type"] if distribution else "N/A"
     critical_count = level_counts.get("紧急告警", 0)
-    critical_rate = round(critical_count / total_count * 100, 1)
+    critical_rate = round(critical_count / total_count * 100, 1) if total_count > 1 else 0
+    online_rate = round(online_devices / total_devices * 100, 1) if total_devices > 0 else 0
+
+    # Environment data (last 20 events)
+    environment = []
+    for e in events[-20:]:
+        try:
+            ts = e.get("timestamp", 0)
+            dt = datetime.fromtimestamp(ts)
+            environment.append({
+                "time": dt.strftime('%H:%M:%S'),
+                "temperature": float(e.get("env_temperature", 25)),
+                "humidity": float(e.get("env_humidity", 60)),
+                "light": float(e.get("light_intensity", 800)),
+            })
+        except (ValueError, OSError, TypeError):
+            pass
 
     return {
         "trend": trend,
         "distribution": distribution,
         "levelStats": level_stats,
+        "topDevices": top_devices,
+        "environment": environment,
         "summary": {
             "totalAlerts": total_count,
             "avgPerHour": avg_per_hour,
             "peakHour": peak_hour,
             "topType": top_type,
             "criticalRate": critical_rate,
+            "todayDetections": today_detections or total_count,
+            "todayAlerts": today_alerts or total_count,
+            "onlineDevices": online_devices,
+            "totalDevices": total_devices,
+            "onlineRate": online_rate,
+            "avgConfidence": avg_confidence,
+        },
+        "trends": {
+            "totalAlerts": total_count,
+            "todayDetections": today_detections or total_count,
+            "onlineDevices": online_devices,
+            "onlineRate": online_rate,
+            "avgConfidence": avg_confidence,
         },
     }
 
