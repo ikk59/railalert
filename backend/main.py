@@ -118,6 +118,8 @@ async def _process_agent_analysis(data: Dict):
             action=decision.action,
             confidence=decision.confidence,
             reasoning=decision.reasoning,
+            tool_calls=decision.tool_calls,
+            reasoning_steps=decision.reasoning_steps,
         )
         
         detection_repo.set_agent_suggestion(
@@ -129,12 +131,14 @@ async def _process_agent_analysis(data: Dict):
         )
         
         metrics["agent_decisions_total"] += 1
-        logger.info("Agent 分析完成 alarm_id=%s action=%s confidence=%.2f", 
-                   alarm_id, decision.action, decision.confidence)
+        logger.info("Agent 分析完成 alarm_id=%s action=%s confidence=%.2f tools=%d", 
+                   alarm_id, decision.action, decision.confidence, len(decision.tool_calls))
         
         merged = detection_repo.get_all_with_agent()
         for event in merged:
             if event.get("alarm_id") == alarm_id:
+                event["agent_tool_calls"] = decision.tool_calls
+                event["agent_reasoning_steps"] = decision.reasoning_steps
                 sse_broker.broadcast(event)
                 break
                 
@@ -181,6 +185,22 @@ async def lifespan(app: FastAPI):
     domain_agent.agent_engine = AgentEngine(openai_client, "qwen-plus")
     domain_chat.chat_engine = ChatEngine(openai_client, "qwen-plus")
     domain_chat.chat_engine.set_tool_executor(execute_tool)
+
+    try:
+        from domain.knowledge.embedding import init_embedding_service
+        from domain.knowledge.vector_store import init_vector_store
+        from domain.knowledge import vector_store as vs_module
+
+        emb_service = await init_embedding_service(dashscope_client=openai_client)
+        if emb_service:
+            store = await init_vector_store(emb_service)
+            if store:
+                vs_module.vector_store = store
+                knowledge_items = db.get_all_knowledge_flat()
+                indexed = await store.index_knowledge_items(knowledge_items)
+                logger.info("RAG 知识库初始化完成，新增索引 %d 条", indexed)
+    except Exception as e:
+        logger.warning("RAG 初始化失败，向量搜索不可用: %s", str(e))
 
     demo_mode = os.getenv("DEMO_MODE", "").lower() == "true"
     if demo_mode:

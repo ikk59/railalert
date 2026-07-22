@@ -7,69 +7,9 @@ from typing import Any, Dict, List, Optional
 from openai import AsyncOpenAI
 
 from domain.roles import ROLES_BY_KEY
+from domain.tool_executor import TOOLS_DEFINITION
 
 logger = logging.getLogger(__name__)
-
-TOOLS_DEFINITION = [
-    {
-        "type": "function",
-        "function": {
-            "name": "search_knowledge",
-            "description": "搜索铁路知识库，获取相关规章、历史案例、设备档案",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string", "description": "搜索关键词"},
-                    "category": {
-                        "type": "string",
-                        "enum": ["devices", "repairs", "regulations", "cases"],
-                        "description": "知识分类（可选）",
-                    },
-                },
-                "required": ["query"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_trend_data",
-            "description": "查询告警趋势数据（最近7天/30天统计）",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "period": {
-                        "type": "string",
-                        "enum": ["7d", "30d"],
-                        "description": "查询周期",
-                    },
-                    "metric": {
-                        "type": "string",
-                        "enum": ["total", "by_level", "by_type", "by_device"],
-                        "description": "统计维度",
-                    },
-                },
-                "required": ["period"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_device_status",
-            "description": "查询监测设备当前状态和最近告警",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "device_id": {
-                        "type": "string",
-                        "description": "设备ID，不填则返回所有设备概览",
-                    }
-                },
-            },
-        },
-    },
-]
 
 
 class ChatEngine:

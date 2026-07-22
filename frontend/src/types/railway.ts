@@ -22,11 +22,18 @@ export interface RailwayEvent {
   agent_action?: AgentAction;
   agent_confidence?: number;
   agent_reasoning?: string;
-  agent_source?: "rule" | "ai";
+  agent_source?: "rule" | "ai" | "demo";
+  agent_tool_calls?: ToolCallRecord[];
+  agent_reasoning_steps?: ReasoningStep[];
   decided_by?: "agent" | "human";
   review_status?: ReviewStatus;
   notes?: string;
   resolved_at?: string;
+}
+
+export interface ReasoningStep {
+  title: string;
+  content: string;
 }
 
 // 告警状态（可手工覆盖的值）
@@ -45,10 +52,12 @@ export type ReviewAction = "approve" | "override" | "dismiss";
 export interface AgentDecisionRecord {
   id: string;
   alarm_id: string;
-  source: "rule" | "ai";
+  source: "rule" | "ai" | "demo";
   action: AgentAction;
   confidence: number;
   reasoning: string;
+  tool_calls?: ToolCallRecord[];
+  reasoning_steps?: ReasoningStep[];
   human_action: ReviewAction | null;
   human_notes: string | null;
   created_at: string;

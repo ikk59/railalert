@@ -3,7 +3,7 @@
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-22
-> 适用版本：v3.3.0
+> 适用版本：v3.3.0（P0 + P1 全部完成）
 
 ---
 
@@ -18,6 +18,7 @@
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
 | `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py） |
+| `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（repository.py / decision_repository.py 等） |
 
@@ -34,6 +35,7 @@ slowapi==0.1.10
 openai==1.12.0
 python-dotenv==1.0.1
 python-multipart
+chromadb>=0.5.0
 ```
 
 ### 1.3 配置
@@ -130,6 +132,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | 问题 | 状态 |
 |------|------|
 | MQTT 断连静默失败 | 已加 `on_disconnect` 自动重连 + `/health` 暴露 `mqtt_connected` 状态 |
+| AI 推理链格式不稳定 | AI 可能不返回 `reasoning_steps`，降级为单步推理链（v3.3.0 待强化 Prompt） |
 
 ### 1.6 Demo Mode（v3.3.0 新增）
 
@@ -152,16 +155,31 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 启动命令：`docker-compose up --build`
 
-### 1.7b RAG 基础设施（v3.3.0 P1 进行中）
+### 1.7b RAG 基础设施（v3.3.0 P1 完成）
 
 | 组件 | 选型 | 状态 |
 |------|------|------|
-| 向量数据库 | ChromaDB（纯 Python，本地持久化） | 待实现 |
-| Embedding | DashScope `text-embedding-v3`（复用现有 API Key） | 待实现 |
-| 文本切分 | 按段落优先，兜底 300-500 字/块，重叠 50 字 | 待实现 |
-| 代码位置 | `domain/knowledge/chunker.py` / `embedding.py` / `vector_store.py` | 待实现 |
-| 知识源 | 现有 `knowledge_items` 表（devices / repairs / regulations / cases） | 已有数据 |
-| 集成目标 | 改造 `tool_executor._search_knowledge()` 优先走向量搜索 | 待实现 |
+| 向量数据库 | ChromaDB 1.5.x（PersistentClient，本地持久化） | ✅ 已实现 |
+| Embedding | 双 Provider：Ollama `qwen3-embedding`（默认）/ DashScope `text-embedding-v3`（备选） | ✅ 已实现 |
+| 文本切分 | 按 category 拼接语义文本，短文本不切分，长文本按段落切分（500字/块，50字重叠） | ✅ 已实现 |
+| 代码位置 | `domain/knowledge/chunker.py` / `embedding.py` / `vector_store.py` | ✅ 已实现 |
+| 知识源 | 现有 `knowledge_items` 表（devices / repairs / regulations / cases） | ✅ 启动时自动索引 |
+| 集成目标 | `tool_executor._search_knowledge()` 优先走向量搜索，降级关键词匹配 | ✅ 已实现 |
+| 环境变量 | `EMBEDDING_PROVIDER=ollama`（默认）/ `dashscope`；`OLLAMA_URL`、`OLLAMA_EMBEDDING_MODEL` | ✅ 可配置 |
+| 降级策略 | 无 embedding provider 时 `vector_store=None`，`tool_executor` 自动降级关键词搜索 | ✅ 优雅降级 |
+| 存储路径 | `backend/data/chroma_db/`（已 gitignore） | ✅ |
+
+### 1.7c Agent 自主工具调用 + 推理链（v3.3.0 P1 完成）
+
+| 组件 | 说明 | 状态 |
+|------|------|------|
+| 工具定义 | `domain/tool_executor.py` 导出 `TOOLS_DEFINITION`（search_knowledge / get_trend_data / get_device_status） | ✅ 共享 |
+| Agent 工具调用 | `AgentEngine.ai_analyze()` 支持工具调用循环（最多 3 轮） | ✅ 已实现 |
+| 推理链 | AI 返回 `reasoning_steps: [{title, content}]` 结构化格式 | ✅ 已实现 |
+| `AgentDecision` | 新增 `tool_calls` 和 `reasoning_steps` 字段 | ✅ 已实现 |
+| DB 扩展 | `agent_decisions` 表新增 `tool_calls TEXT` / `reasoning_steps TEXT`（JSON） | ✅ 自动迁移 |
+| SSE 推送 | 广播包含 `agent_tool_calls` 和 `agent_reasoning_steps` | ✅ 已实现 |
+| 前端渲染 | AlertsPage Agent 卡片：推理链时间线 + 工具调用折叠面板 | ✅ 已实现 |
 
 > 📖 详细技术方案：[archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
 

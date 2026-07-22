@@ -96,6 +96,7 @@ def _ensure_table():
             ON messages(conversation_id, created_at)
         """)
         _migrate_alert_overrides(conn)
+        _migrate_agent_decisions(conn)
         conn.commit()
     finally:
         conn.close()
@@ -119,6 +120,21 @@ def _migrate_alert_overrides(conn):
     for col_name, col_type in migrations:
         if col_name not in existing_columns:
             conn.execute(f"ALTER TABLE alert_overrides ADD COLUMN {col_name} {col_type}")
+
+
+def _migrate_agent_decisions(conn):
+    """Add tool_calls and reasoning_steps columns to agent_decisions if not exist."""
+    cursor = conn.execute("PRAGMA table_info(agent_decisions)")
+    existing_columns = {row["name"] for row in cursor.fetchall()}
+    
+    migrations = [
+        ("tool_calls", "TEXT"),
+        ("reasoning_steps", "TEXT"),
+    ]
+    
+    for col_name, col_type in migrations:
+        if col_name not in existing_columns:
+            conn.execute(f"ALTER TABLE agent_decisions ADD COLUMN {col_name} {col_type}")
 
 
 _ensure_table()
@@ -288,6 +304,23 @@ def get_all_knowledge() -> Dict[str, List[Dict[str, Any]]]:
         conn.close()
 
 
+def get_all_knowledge_flat() -> List[Dict[str, Any]]:
+    """Return all knowledge items as flat list with category field."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT category, data FROM knowledge_items ORDER BY created_at, id"
+        ).fetchall()
+        result = []
+        for row in rows:
+            item = json.loads(row["data"])
+            item["bucket"] = row["category"]
+            result.append(item)
+        return result
+    finally:
+        conn.close()
+
+
 def set_agent_suggestion(alarm_id: str, action: str, confidence: float, reasoning: str, source: str) -> None:
     """Set Agent suggestion on an alert override (upsert)."""
     conn = _get_conn()
@@ -310,8 +343,8 @@ def save_agent_decision(decision: Dict[str, Any]) -> None:
     try:
         conn.execute("""
             INSERT INTO agent_decisions 
-            (id, alarm_id, source, action, confidence, reasoning, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (id, alarm_id, source, action, confidence, reasoning, tool_calls, reasoning_steps, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             decision["id"],
             decision["alarm_id"],
@@ -319,6 +352,8 @@ def save_agent_decision(decision: Dict[str, Any]) -> None:
             decision["action"],
             decision.get("confidence"),
             decision.get("reasoning"),
+            json.dumps(decision.get("tool_calls", []), ensure_ascii=False),
+            json.dumps(decision.get("reasoning_steps", []), ensure_ascii=False),
             decision["created_at"],
         ))
         conn.commit()
@@ -334,7 +369,19 @@ def get_decisions_by_alarm(alarm_id: str) -> List[Dict[str, Any]]:
             "SELECT * FROM agent_decisions WHERE alarm_id = ? ORDER BY created_at",
             (alarm_id,)
         ).fetchall()
-        return [dict(row) for row in rows]
+        result = []
+        for row in rows:
+            d = dict(row)
+            if d.get("tool_calls"):
+                d["tool_calls"] = json.loads(d["tool_calls"])
+            else:
+                d["tool_calls"] = []
+            if d.get("reasoning_steps"):
+                d["reasoning_steps"] = json.loads(d["reasoning_steps"])
+            else:
+                d["reasoning_steps"] = []
+            result.append(d)
+        return result
     finally:
         conn.close()
 

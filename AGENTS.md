@@ -20,7 +20,8 @@
 | 问题 | 说明 |
 |------|------|
 | MQTT 静默失败 | Broker 不可达时后端仍启动，前端 SSE 一直空 |
-| Mock 默认开启 | `VITE_USE_MOCK=true` 时所有数据走 mock JSON，不走后端 |
+| Mock Mode vs Demo Mode | `VITE_USE_MOCK=true` 走静态 JSON（纯前端开发）；`DEMO_MODE=true` 走后端模拟数据流（含 AI 分析） |
+| Mock 默认值 | `frontend/.env` 中 `VITE_USE_MOCK=false`（默认走真实后端） |
 | Detections 不可变 | 状态覆盖走 `alert_overrides` 表，`DetectionRepository` read-time merge |
 | SSE 跨线程 | 已修复 v2.6.2（`loop.call_soon_threadsafe`） |
 | TestClient 配置 | `raise_server_exceptions=False` 让全局异常 handler 转 500 JSON |

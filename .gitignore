@@ -11,6 +11,9 @@ backend/*.pyc
 # Backend test logs
 backend/*.log
 
+# ChromaDB vector store
+backend/data/chroma_db/
+
 # Frontend
 frontend/node_modules/
 frontend/dist/

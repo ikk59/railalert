@@ -14,7 +14,16 @@ logger = logging.getLogger(__name__)
 class DecisionRepository:
     """CRUD-style wrapper for the `agent_decisions` table."""
 
-    def save(self, alarm_id: str, source: str, action: str, confidence: float, reasoning: str) -> Dict[str, Any]:
+    def save(
+        self,
+        alarm_id: str,
+        source: str,
+        action: str,
+        confidence: float,
+        reasoning: str,
+        tool_calls: Optional[List[Dict]] = None,
+        reasoning_steps: Optional[List[Dict]] = None,
+    ) -> Dict[str, Any]:
         """Save a new Agent decision and return it."""
         decision_id = str(uuid.uuid4())
         created_at = datetime.now().isoformat()
@@ -26,6 +35,8 @@ class DecisionRepository:
             "action": action,
             "confidence": confidence,
             "reasoning": reasoning,
+            "tool_calls": tool_calls or [],
+            "reasoning_steps": reasoning_steps or [],
             "created_at": created_at,
         }
         

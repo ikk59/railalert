@@ -49,9 +49,13 @@ def main_module(tmp_db_path, monkeypatch):
     default data.db instead of the per-test tmp file).
     """
     for mod in (
-        "db", "storage", "storage.repository",
+        "db", "storage", "storage.repository", "storage.inspection_repository",
+        "storage.knowledge_repository", "storage.decision_repository",
         "ingestion", "ingestion.sse_handler",
         "domain", "domain.metrics", "domain.detection", "domain.ai",
+        "domain.agent", "domain.chat_engine", "domain.tool_executor",
+        "domain.knowledge", "domain.knowledge.chunker",
+        "domain.knowledge.embedding", "domain.knowledge.vector_store",
         "main",
     ):
         if mod in sys.modules:

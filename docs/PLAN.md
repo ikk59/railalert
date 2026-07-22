@@ -221,27 +221,27 @@ AI 分析（60-70%，付费）：
 > 调整顺序：先做 RAG 基础设施，让 `search_knowledge` 从关键词匹配升级为真正的语义搜索，
 > 再接入 Agent 工具调用，这样 Agent 调工具时拿到的是有真实相关性的结果。
 
-- [ ] **RAG 基础设施**（原 P2 提前）
-  - [ ] `domain/knowledge/chunker.py`：文本切分（按段落/固定长度 300-500 字，重叠 50 字）
-  - [ ] `domain/knowledge/embedding.py`：DashScope `text-embedding-v3` 封装
-  - [ ] `domain/knowledge/vector_store.py`：ChromaDB 存取（collection: `railway_knowledge`）
-  - [ ] 启动时自动索引现有 `knowledge_items` 表数据
-  - [ ] 改造 `tool_executor._search_knowledge()`：优先走向量搜索，降级关键词匹配
+- [x] **RAG 基础设施**（原 P2 提前）
+  - [x] `domain/knowledge/chunker.py`：文本切分（按段落/固定长度 500 字，重叠 50 字）
+  - [x] `domain/knowledge/embedding.py`：双 Provider（Ollama `qwen3-embedding` 默认 / DashScope `text-embedding-v3` 备选）
+  - [x] `domain/knowledge/vector_store.py`：ChromaDB PersistentClient（collection: `railway_knowledge`）
+  - [x] 启动时自动索引现有 `knowledge_items` 表数据（增量索引，已存在的跳过）
+  - [x] 改造 `tool_executor._search_knowledge()`：优先走向量搜索，降级关键词匹配（已有 try-import 逻辑）
   - 📖 技术方案详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
 
-- [ ] **Agent 自主工具调用**
-  - [ ] `domain/agent.py` 加入工具调用循环（复用 `TOOLS_DEFINITION` + `tool_executor`）
-  - [ ] 工具策略：`get_device_status` 总是调用，`get_trend_data` / `search_knowledge` 按需
-  - [ ] `AgentDecision` 新增 `tool_calls` 字段
-  - [ ] `agent_decisions` 表加 `tool_calls TEXT`（JSON）列
+- [x] **Agent 自主工具调用**
+  - [x] `domain/agent.py` 加入工具调用循环（复用 `TOOLS_DEFINITION` + `tool_executor`，最多 3 轮）
+  - [x] 工具策略：Agent 自主决定调用 `search_knowledge` / `get_trend_data` / `get_device_status`
+  - [x] `AgentDecision` 新增 `tool_calls` 字段
+  - [x] `agent_decisions` 表加 `tool_calls TEXT`（JSON）列
 
-- [ ] **推理链可视化**
-  - [ ] AI 提示词改为返回 `reasoning_steps: [{title, content}]` 结构化格式
-  - [ ] `AgentDecision` 新增 `reasoning_steps` 字段
-  - [ ] 前端 AlertsPage Agent 卡片重构：步骤时间线 + 工具调用折叠面板 + 引用知识
+- [x] **推理链可视化**
+  - [x] AI 提示词改为返回 `reasoning_steps: [{title, content}]` 结构化格式
+  - [x] `AgentDecision` 新增 `reasoning_steps` 字段
+  - [x] 前端 AlertsPage Agent 卡片重构：推理链时间线 + 工具调用折叠面板 + 引用知识
 
-- [ ] **多步推理能力**（前 3 项组合的自然结果）
-  - 规则初筛 → AI 感知 → 工具收集上下文 → AI 综合判断 → 输出推理链 + 决策
+- [x] **多步推理能力**（前 3 项组合的自然结果）
+  - [x] 规则初筛 → AI 感知 → 工具收集上下文 → AI 综合判断 → 输出推理链 + 决策
 
 **P2：知识库视觉升级 + Agent 展示**
 - [ ] 知识图谱网络图（ECharts 关系图，节点=知识条目，连线=关联关系）
@@ -256,7 +256,7 @@ AI 分析（60-70%，付费）：
 
 **预估工作量**：2-3 周
 
-**状态**：⏳ P0 完成，P1 执行中（RAG 先行）
+**状态**：✅ P0 + P1 全部完成（RAG + Agent 工具调用 + 推理链可视化）
 
 ---
 
@@ -411,7 +411,7 @@ docs/
 | v3.0.1 | 添加归档文档和 PowerShell 启动脚本 | ✅ 已完成 |
 | v3.1.0 | 阶段 2：Agent 驱动告警管理 | ✅ 已完成 |
 | v3.2.0 | 阶段 3：AI 智能对话重构（角色 + VL + Tool Calling） | ✅ 已完成 |
-| v3.3.0 | 阶段 3.5：竞赛改造（P0 完成，P1 RAG+Agent 执行中） | 🔄 进行中 |
+| v3.3.0 | 阶段 3.5：竞赛改造（P0 + P1 全部完成） | ✅ 完成 |
 | v3.2.5 | 阶段 4：知识库文档管理 | ⏸ 低优先级 |
 | v3.4.0 | 阶段 5：巡检智能化（简化版，摄像头搁置） | ⏳ 待开始 |
 

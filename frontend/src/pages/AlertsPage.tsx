@@ -4,8 +4,8 @@ import Panel from "@/components/ui/Panel";
 import { LEVEL_COLORS, LEVEL_LABEL } from "@/types/railway";
 import { useEvents } from "@/hooks/useEvents";
 import { updateAlertStatus, reviewAlert, getAgentStats } from "@/services/api";
-import type { RailwayEvent, AlertStatus, ReviewAction, ReviewStatus, AgentStats } from "@/types/railway";
-import { Bot, CheckCircle, XCircle, AlertTriangle, Eye, Clock } from "lucide-react";
+import type { RailwayEvent, AlertStatus, ReviewAction, ReviewStatus, AgentStats, ToolCallRecord, ReasoningStep } from "@/types/railway";
+import { Bot, CheckCircle, XCircle, AlertTriangle, Eye, Clock, ChevronDown, Wrench } from "lucide-react";
 
 const LEVEL_FILTERS = [
   { key: "all", label: "全部" },
@@ -397,7 +397,7 @@ function DetailContent({ event: e, isPending, error, notes, onNotesChange, onSta
             <Bot size={14} />
             <span className="font-mono text-[10px] uppercase tracking-wider">Agent 分析</span>
             <span className="ml-auto text-[9px] text-[#64748b]">
-              {e.agent_source === "ai" ? "AI 分析" : "规则引擎"}
+              {e.agent_source === "ai" ? "AI 推理" : e.agent_source === "demo" ? "演示模式" : "规则引擎"}
             </span>
           </div>
           {agentInfo && (
@@ -412,6 +412,41 @@ function DetailContent({ event: e, isPending, error, notes, onNotesChange, onSta
               </span>
             </div>
           )}
+
+          {e.agent_reasoning_steps && e.agent_reasoning_steps.length > 0 && (
+            <div className="mb-2">
+              <div className="text-[#06b6d4] font-mono text-[9px] uppercase tracking-wider mb-1">推理链</div>
+              <div className="space-y-1.5 border-l-2 border-[#2e4470] pl-2">
+                {e.agent_reasoning_steps.map((step: ReasoningStep, i: number) => (
+                  <div key={i}>
+                    <div className="text-[10px] font-semibold text-[#e2e8f0]">{step.title}</div>
+                    <div className="text-[10px] text-[#9ca3af] leading-relaxed">{step.content}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {e.agent_tool_calls && e.agent_tool_calls.length > 0 && (
+            <details className="mb-2">
+              <summary className="flex items-center gap-1 cursor-pointer text-[9px] text-[#64748b] hover:text-[#9ca3af]">
+                <Wrench size={10} />
+                <span>调用了 {e.agent_tool_calls.length} 个工具</span>
+                <ChevronDown size={10} className="ml-auto" />
+              </summary>
+              <div className="mt-1 space-y-1 pl-2 border-l border-[#2e4470]">
+                {e.agent_tool_calls.map((tc: ToolCallRecord, i: number) => (
+                  <div key={i} className="text-[9px]">
+                    <span className="text-[#06b6d4] font-mono">{tc.name}</span>
+                    <span className="text-[#64748b] ml-1">
+                      ({JSON.stringify(tc.args).slice(0, 60)}{JSON.stringify(tc.args).length > 60 ? "..." : ""})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+
           <div className="text-[11px] text-[#9ca3af] leading-relaxed">
             {e.agent_reasoning || "—"}
           </div>
