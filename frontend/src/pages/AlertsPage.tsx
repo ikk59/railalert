@@ -3,10 +3,10 @@ import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import { LEVEL_COLORS, LEVEL_LABEL } from "@/types/railway";
 import { useEvents } from "@/hooks/useEvents";
-import { updateAlertStatus, reviewAlert, getAgentStats, getSimilarCases } from "@/services/api";
-import type { RailwayEvent, AlertStatus, ReviewAction, ReviewStatus, AgentStats, ToolCallRecord, ReasoningStep } from "@/types/railway";
+import { updateAlertStatus, reviewAlert, getAgentStats, getSimilarCases, getAlertDecisions } from "@/services/api";
+import type { RailwayEvent, AlertStatus, ReviewAction, ReviewStatus, AgentStats, ToolCallRecord, ReasoningStep, AgentDecisionRecord } from "@/types/railway";
 import type { SimilarCase } from "@/services/api";
-import { Bot, CheckCircle, XCircle, AlertTriangle, Eye, Clock, ChevronDown, Wrench, BookOpen } from "lucide-react";
+import { Bot, CheckCircle, XCircle, AlertTriangle, Eye, Clock, ChevronDown, Wrench, BookOpen, History } from "lucide-react";
 
 const LEVEL_FILTERS = [
   { key: "all", label: "全部" },
@@ -583,7 +583,94 @@ function DetailContent({ event: e, isPending, error, notes, onNotesChange, onSta
         </div>
       )}
 
+      <DecisionTimeline alarmId={e.alarm_id} />
+
       <SimilarCases alarmId={e.alarm_id} />
+    </div>
+  );
+}
+
+function DecisionTimeline({ alarmId }: { alarmId: string }) {
+  const [decisions, setDecisions] = useState<AgentDecisionRecord[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAlertDecisions(alarmId)
+      .then((data) => {
+        if (!cancelled) setDecisions(data);
+      })
+      .catch(() => {
+        if (!cancelled) setDecisions([]);
+      });
+    return () => { cancelled = true; };
+  }, [alarmId]);
+
+  if (!decisions || decisions.length === 0) return null;
+
+  return (
+    <div className="pt-2 border-t border-[#2e4470]">
+      <div className="flex items-center gap-1.5 text-[#06b6d4] font-mono text-[10px] uppercase tracking-wider mb-2">
+        <History size={12} />
+        决策历史
+      </div>
+      <div className="space-y-2 border-l-2 border-[#2e4470] pl-3">
+        {decisions.map((d) => {
+          const actionInfo = ACTION_LABELS[d.action];
+          const humanLabel = d.human_action === "approve" ? "已同意" : d.human_action === "override" ? "已驳回" : d.human_action === "dismiss" ? "已忽略" : null;
+          const knowledgeCalls = (d.tool_calls ?? []).filter((tc) => tc.name === "search_knowledge");
+          return (
+            <div key={d.id}>
+              <div className="flex items-center gap-2">
+                {actionInfo && (
+                  <span className="inline-flex items-center gap-1" style={{ color: actionInfo.color }}>
+                    {actionInfo.icon}
+                    <span className="text-[10px] font-semibold">{actionInfo.label}</span>
+                  </span>
+                )}
+                <span className="text-[9px] text-[#64748b] font-mono">
+                  {d.source === "ai" ? "AI" : d.source === "rule" ? "规则" : "系统"}
+                </span>
+                <span className="text-[9px] text-[#64748b] font-mono ml-auto">
+                  {d.created_at?.slice(5, 16).replace("T", " ")}
+                </span>
+              </div>
+              <div className="text-[10px] text-[#9ca3af] mt-0.5 leading-relaxed">{d.reasoning}</div>
+              {knowledgeCalls.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {knowledgeCalls.flatMap((tc) => {
+                    const result = tc.result as { items?: Array<{ source?: string; text?: string }> } | null;
+                    return (result?.items ?? []).map((item, idx) => {
+                      const kid = item.source ?? "";
+                      const title = item.text?.slice(0, 20) ?? kid;
+                      return (
+                        <a
+                          key={`${tc.name}-${idx}`}
+                          href={`/knowledge?id=${encodeURIComponent(kid)}`}
+                          className="text-[9px] font-mono text-[#06b6d4] hover:underline border border-[#2e4470] px-1 py-0.5"
+                          style={{ borderRadius: 2 }}
+                          title={title}
+                        >
+                          {kid}
+                        </a>
+                      );
+                    });
+                  })}
+                </div>
+              )}
+              {humanLabel && (
+                <div className="mt-1 flex items-center gap-1.5">
+                  <span className="text-[9px] px-1 py-0.5 border border-[#06b6d4]/40 text-[#06b6d4] font-mono">
+                    人工: {humanLabel}
+                  </span>
+                  {d.human_notes && (
+                    <span className="text-[9px] text-[#9ca3af]">{d.human_notes}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

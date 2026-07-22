@@ -89,8 +89,6 @@ async def _search_knowledge(args: Dict[str, Any]) -> Dict[str, Any]:
 
         if vector_store:
             results = await vector_store.search(query, top_k=5, category=category)
-            source_ids = [r["source"] for r in results if r.get("source")]
-            db.increment_knowledge_reference_counts(source_ids)
             return {"status": "ok", "items": results}
     except ImportError:
         pass
@@ -119,8 +117,6 @@ async def _search_knowledge(args: Dict[str, Any]) -> Dict[str, Any]:
         if len(items) >= 5:
             break
 
-    source_ids = [i["source"] for i in items if i.get("source")]
-    db.increment_knowledge_reference_counts(source_ids)
     return {"status": "ok", "items": items}
 
 

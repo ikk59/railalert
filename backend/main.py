@@ -424,6 +424,18 @@ def get_knowledge_graph():
     return {"nodes": nodes, "edges": edges}
 
 
+@app.get("/api/knowledge/{knowledge_id}/neighbors")
+def get_knowledge_neighbors(knowledge_id: str, top_k: int = 8):
+    """Return knowledge items directly connected to the given item."""
+    return db.get_knowledge_neighbors(knowledge_id, top_k)
+
+
+@app.get("/api/knowledge/{knowledge_id}/citations")
+def get_knowledge_citations(knowledge_id: str):
+    """Return Agent/chat decisions that cited this knowledge item."""
+    return db.get_knowledge_citations(knowledge_id)
+
+
 @app.put("/api/alerts/{alarm_id}/status")
 def update_alert_status(alarm_id: str, payload: AlertStatusUpdate):
     """Update the acknowledged status of an alert by alarm_id.

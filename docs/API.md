@@ -356,6 +356,62 @@ eventSource.onmessage = (event) => {
 
 ---
 
+### GET `/api/knowledge/{knowledge_id}/neighbors`（v3.7.0）
+
+返回与指定知识条目直接关联的 Top-N 邻居节点（同分类 +0.3 / 共享标签 +0.2/个 / 同位置 +0.3 / 同异物 +0.3，weight ≥ 0.3）。
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `top_k` | int | 否 | 返回邻居数（默认 8） |
+
+**响应示例**：
+```json
+{
+  "nodes": [
+    {"id": "CASE-001", "title": "K100+200 落石侵入限界", "category": "cases", "refs": 3, "weight": 0.7}
+  ],
+  "edges": [
+    {"source": "DEV-001", "target": "CASE-001", "weight": 0.7}
+  ]
+}
+```
+
+---
+
+### GET `/api/knowledge/{knowledge_id}/citations`（v3.7.0）
+
+返回引用了指定知识条目的 Agent/Chat 决策记录。
+
+**响应示例**：
+```json
+{
+  "total": 5,
+  "citations": [
+    {
+      "knowledge_id": "CASE-001",
+      "source_type": "agent_decision",
+      "source_id": "uuid-xxx",
+      "alarm_id": "DEV-015_1721635200",
+      "action": "confirm",
+      "confidence": 0.91,
+      "decision_source": "ai",
+      "created_at": "2026-07-22T14:30:00"
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `source_type` | `"agent_decision"` 或 `"chat_message"` |
+| `source_id` | 决策 ID 或消息 ID |
+| `alarm_id` | 关联告警 ID（仅 agent_decision 时有值） |
+| `action` / `confidence` / `decision_source` | 从 `agent_decisions` 表 JOIN 获取（仅 agent_decision 时） |
+
+---
+
 ### PUT `/api/alerts/{alarm_id}/status`
 
 更新指定告警的人工确认状态（v2.7.0 实现）。

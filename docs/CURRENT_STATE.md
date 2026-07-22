@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.6.0）
+# 代码实际状态快照（v3.7.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-22
-> 适用版本：v3.6.0
+> 适用版本：v3.7.0
 
 ---
 
@@ -103,6 +103,17 @@ CREATE TABLE knowledge_items (
     reference_count INTEGER DEFAULT 0   -- v3.6.0 新增
 );
 CREATE INDEX idx_knowledge_category ON knowledge_items(category);
+
+-- knowledge_references 表（引用日志，v3.7.0 新增）
+CREATE TABLE knowledge_references (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    knowledge_id TEXT NOT NULL,
+    source_type TEXT NOT NULL,          -- "agent_decision" | "chat_message"
+    source_id TEXT NOT NULL,            -- decision_id 或 message_id
+    alarm_id TEXT,                      -- 关联告警 ID（agent_decision 时有值）
+    created_at TEXT NOT NULL
+);
+CREATE INDEX idx_knowledge_refs_kid ON knowledge_references(knowledge_id);
 
 -- conversations 表（AI 对话会话，v3.2.0 新增）
 CREATE TABLE conversations (
@@ -230,15 +241,19 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 > 清理后执行 `VACUUM` 回收磁盘空间。`alert_overrides` 孤儿判定使用 `json_extract(data, '$.alarm_id')`（SQLite ≥ 3.38）。
 
-### 1.10 知识库视觉升级（v3.6.0 新增）
+### 1.10 知识库视觉升级（v3.6.0 → v3.7.0 Agent 关联增强）
 
 | 组件 | 说明 | 状态 |
 |------|------|------|
 | 引用热度 | `knowledge_items` 表新增 `reference_count` 列（自动迁移）；Agent/Chat 调用 `search_knowledge` 时实时 +1 | ✅ 已实现 |
+| 引用日志 | `knowledge_references` 表记录每次引用的来源（agent_decision/chat_message）、source_id、alarm_id | ✅ v3.7.0 新增 |
 | 语义搜索 | `GET /api/knowledge/search`：向量搜索优先（ChromaDB），降级关键词匹配；前端 debounce 300ms 调用 | ✅ 已实现 |
 | KPI 统计 | `GET /api/knowledge/stats`：总条目 / 总引用 / 覆盖率 / Agent 今日引用；KnowledgePage 顶部 4 卡片 | ✅ 已实现 |
 | 相似案例 | `GET /api/alerts/{alarm_id}/similar-cases`：向量搜索 cases 分类 Top-3；AlertsPage 详情底部展示 | ✅ 已实现 |
-| 知识图谱 | `GET /api/knowledge/graph`：多维关联（同分类 +0.3 / 共享标签 +0.2/个 / 同位置 +0.3 / 同异物 +0.3）；ECharts force graph | ✅ 已实现 |
+| 三栏联动 | KnowledgePage 重构为分类+搜索 / 详情 / Agent关联 三栏布局，取消列表/图谱 Tab 切换 | ✅ v3.7.0 |
+| 微图谱 | 右侧 260px 面板：ECharts force graph 展示选中条目的 Top-8 邻居，`tooltip.confine` + `animation: false` 防频闪 | ✅ v3.7.0 |
+| Agent 引用时间线 | 右侧面板下半区：列出所有引用此条目的 Agent 决策，含操作类型、置信度、告警 ID 可点击跳转 | ✅ v3.7.0 |
+| 决策历史 | AlertsPage 详情新增决策时间线，`search_knowledge` 工具调用的知识 ID 可点击跳转 KnowledgePage | ✅ v3.7.0 |
 
 **前端变更**：
 - `KnowledgePage`：新增 KPI 行、列表/图谱 Tab 切换、语义搜索、引用列、图谱视图
@@ -323,6 +338,8 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/api/knowledge/search` | 语义搜索（向量优先 → 关键词降级）（v3.6.0） |
 | GET | `/api/knowledge/stats` | 知识库统计（总条目/引用/覆盖率/今日引用）（v3.6.0） |
 | GET | `/api/knowledge/graph` | 知识图谱数据（nodes + edges）（v3.6.0） |
+| GET | `/api/knowledge/{id}/neighbors` | 指定条目的关联邻居（v3.7.0） |
+| GET | `/api/knowledge/{id}/citations` | 引用此条目的 Agent/Chat 决策记录（v3.7.0） |
 | GET | `/api/analytics` | 数据分析聚合（trend / distribution / levelStats / topDevices / environment / summary / trends） |
 | PUT | `/api/alerts/{alarm_id}/status` | 更新告警状态 |
 | GET | `/api/alerts` | 告警列表（含 Agent 建议，支持 status 过滤） |

@@ -38,7 +38,7 @@ export default function Panel({
           </div>
         )}
       </header>
-      <div className="flex-1 p-3 overflow-hidden">{children}</div>
+      <div className="flex-1 p-3 overflow-hidden flex flex-col min-h-0">{children}</div>
     </section>
   );
 }

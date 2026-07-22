@@ -129,6 +129,25 @@ export interface KnowledgeItem {
   [key: string]: string | string[] | number | null | undefined;
 }
 
+export interface KnowledgeNeighbor {
+  id: string;
+  title: string;
+  category: string;
+  refs: number;
+  weight: number;
+}
+
+export interface KnowledgeCitation {
+  knowledge_id: string;
+  source_type: string;
+  source_id: string;
+  alarm_id: string | null;
+  action?: string;
+  confidence?: number;
+  decision_source?: string;
+  created_at: string;
+}
+
 // 知识库集合
 export interface KnowledgeCollection {
   devices: KnowledgeItem[];

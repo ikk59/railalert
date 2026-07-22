@@ -98,6 +98,7 @@ def _ensure_table():
         _migrate_alert_overrides(conn)
         _migrate_agent_decisions(conn)
         _migrate_knowledge_items(conn)
+        _migrate_knowledge_references(conn)
         conn.commit()
     finally:
         conn.close()
@@ -144,6 +145,24 @@ def _migrate_knowledge_items(conn):
     existing_columns = {row["name"] for row in cursor.fetchall()}
     if "reference_count" not in existing_columns:
         conn.execute("ALTER TABLE knowledge_items ADD COLUMN reference_count INTEGER DEFAULT 0")
+
+
+def _migrate_knowledge_references(conn):
+    """Create knowledge_references log table if not exist."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS knowledge_references (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            knowledge_id TEXT NOT NULL,
+            source_type TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            alarm_id TEXT,
+            created_at TEXT NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS idx_knowledge_refs_kid
+        ON knowledge_references(knowledge_id)
+    """)
 
 
 _ensure_table()
@@ -386,8 +405,13 @@ def get_all_knowledge_flat() -> List[Dict[str, Any]]:
         conn.close()
 
 
-def increment_knowledge_reference_counts(ids: List[str]) -> None:
-    """Increment reference_count for the given knowledge item IDs."""
+def increment_knowledge_reference_counts(
+    ids: List[str],
+    source_type: Optional[str] = None,
+    source_id: Optional[str] = None,
+    alarm_id: Optional[str] = None,
+) -> None:
+    """Increment reference_count and optionally log to knowledge_references."""
     unique_ids = list(set(ids))
     if not unique_ids:
         return
@@ -398,7 +422,111 @@ def increment_knowledge_reference_counts(ids: List[str]) -> None:
                 "UPDATE knowledge_items SET reference_count = reference_count + 1 WHERE id = ?",
                 (kid,),
             )
+            if source_type and source_id:
+                conn.execute(
+                    """INSERT INTO knowledge_references
+                       (knowledge_id, source_type, source_id, alarm_id, created_at)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (kid, source_type, source_id, alarm_id, datetime.now().isoformat()),
+                )
         conn.commit()
+    finally:
+        conn.close()
+
+
+def get_knowledge_neighbors(knowledge_id: str, top_k: int = 8) -> Dict[str, Any]:
+    """Return knowledge items directly connected to the given item."""
+    conn = _get_conn()
+    try:
+        target_row = conn.execute(
+            "SELECT category, data FROM knowledge_items WHERE id = ?", (knowledge_id,)
+        ).fetchone()
+        if not target_row:
+            return {"nodes": [], "edges": []}
+
+        target_data = json.loads(target_row["data"])
+        target_bucket = target_row["category"]
+        target_tags = set(target_data.get("tags", []))
+        target_location = target_data.get("location", "")
+        target_foreign_body = target_data.get("foreign_body", "")
+
+        rows = conn.execute(
+            "SELECT id, category, data, reference_count FROM knowledge_items ORDER BY created_at, id"
+        ).fetchall()
+
+        nodes = []
+        edges = []
+        for row in rows:
+            if row["id"] == knowledge_id:
+                continue
+            item_data = json.loads(row["data"])
+            item_tags = set(item_data.get("tags", []))
+            item_location = item_data.get("location", "")
+            item_foreign_body = item_data.get("foreign_body", "")
+
+            weight = 0.0
+            if row["category"] == target_bucket:
+                weight += 0.3
+            shared = target_tags & item_tags
+            weight += len(shared) * 0.2
+            if target_location and target_location == item_location:
+                weight += 0.3
+            if target_foreign_body and target_foreign_body == item_foreign_body:
+                weight += 0.3
+
+            if weight >= 0.3:
+                nodes.append({
+                    "id": row["id"],
+                    "title": item_data.get("title", ""),
+                    "category": row["category"],
+                    "refs": row["reference_count"] or 0,
+                    "weight": round(weight, 2),
+                })
+                edges.append({"source": knowledge_id, "target": row["id"], "weight": round(weight, 2)})
+
+        nodes.sort(key=lambda n: n["weight"], reverse=True)
+        nodes = nodes[:top_k]
+        node_ids = {n["id"] for n in nodes}
+        edges = [e for e in edges if e["target"] in node_ids]
+
+        return {"nodes": nodes, "edges": edges}
+    finally:
+        conn.close()
+
+
+def get_knowledge_citations(knowledge_id: str) -> Dict[str, Any]:
+    """Return Agent/chat decisions that cited this knowledge item."""
+    conn = _get_conn()
+    try:
+        refs = conn.execute(
+            """SELECT knowledge_id, source_type, source_id, alarm_id, created_at
+               FROM knowledge_references
+               WHERE knowledge_id = ?
+               ORDER BY created_at DESC""",
+            (knowledge_id,),
+        ).fetchall()
+
+        total = len(refs)
+        citations = []
+        for ref in refs:
+            citation: Dict[str, Any] = {
+                "source_type": ref["source_type"],
+                "source_id": ref["source_id"],
+                "alarm_id": ref["alarm_id"],
+                "created_at": ref["created_at"],
+            }
+            if ref["source_type"] == "agent_decision" and ref["alarm_id"]:
+                decision_row = conn.execute(
+                    "SELECT action, confidence, source FROM agent_decisions WHERE id = ?",
+                    (ref["source_id"],),
+                ).fetchone()
+                if decision_row:
+                    citation["action"] = decision_row["action"]
+                    citation["confidence"] = decision_row["confidence"]
+                    citation["decision_source"] = decision_row["source"]
+            citations.append(citation)
+
+        return {"total": total, "citations": citations[:20]}
     finally:
         conn.close()
 

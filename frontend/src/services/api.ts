@@ -136,6 +136,53 @@ export async function getKnowledgeGraph(): Promise<{ nodes: GraphNode[]; edges: 
   return res.json();
 }
 
+export interface KnowledgeNeighbor {
+  id: string;
+  title: string;
+  category: string;
+  refs: number;
+  weight: number;
+}
+
+export interface KnowledgeCitation {
+  knowledge_id: string;
+  source_type: string;
+  source_id: string;
+  alarm_id: string | null;
+  action?: string;
+  confidence?: number;
+  decision_source?: string;
+  created_at: string;
+}
+
+export async function getKnowledgeNeighbors(
+  knowledgeId: string,
+  topK = 8,
+): Promise<{ nodes: KnowledgeNeighbor[]; edges: { source: string; target: string; weight: number }[] }> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch(`/api/knowledge/${encodeURIComponent(knowledgeId)}/neighbors?top_k=${topK}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export interface KnowledgeCitationsResponse {
+  total: number;
+  citations: KnowledgeCitation[];
+}
+
+export async function getKnowledgeCitations(
+  knowledgeId: string,
+): Promise<KnowledgeCitationsResponse> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch(`/api/knowledge/${encodeURIComponent(knowledgeId)}/citations`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 export async function updateAlertStatus(
   alarmId: string,
   status: AlertStatus,

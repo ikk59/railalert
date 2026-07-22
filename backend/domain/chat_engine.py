@@ -145,7 +145,7 @@ class ChatEngine:
                     continue
                 else:
                     final_content = assistant_msg.content or ""
-                    cited = self._extract_cited_knowledge(collected_tool_calls)
+                    cited = self._extract_cited_knowledge(collected_tool_calls, conversation_id)
                     return {
                         "content": final_content,
                         "cited_knowledge": cited,
@@ -177,7 +177,7 @@ class ChatEngine:
             return {"status": "error", "message": str(e)[:200]}
 
     def _extract_cited_knowledge(
-        self, tool_calls: List[Dict[str, Any]]
+        self, tool_calls: List[Dict[str, Any]], conversation_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         cited = []
         for tc in tool_calls:
@@ -192,7 +192,9 @@ class ChatEngine:
                         }
                     )
         source_ids = [c["source"] for c in cited if c.get("source")]
-        db.increment_knowledge_reference_counts(source_ids)
+        db.increment_knowledge_reference_counts(
+            source_ids, "chat_message", conversation_id or "unknown"
+        )
         return cited
 
 
