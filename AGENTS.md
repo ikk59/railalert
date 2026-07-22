@@ -62,7 +62,7 @@ npx tsc -b
 | `domain/vision.py` | DashScope VL 视觉分析（v3.2.0 新增） |
 | `domain/knowledge/*` | RAG 切块/Embedding/向量库，需跑 `test_ai.py`（v3.2.0 新增） |
 | `domain/tools/*` | Tool Calling 工具，需跑 `test_ai.py`（v3.2.0 新增） |
-| `domain/camera_manager.py` | 摄像头管理（v3.4.0 新增） |
+| `domain/data_cleanup.py` | 数据保留清理（v3.5.0 新增） |
 | `main.py` 路由 | API 端点，需跑 `test_api.py` |
 | `db.py` / 仓库 | 数据层，需跑 `test_db.py` |
 | `storage/decision_repository.py` | 决策审计表，需跑 `test_db.py`（v3.1.0 新增） |

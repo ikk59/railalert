@@ -79,7 +79,7 @@ WebSocket 是双向通道（两端都能发消息），适合聊天室。SSE 是
 **阿里云百炼和 Qwen 模型的关系**：
 
 - 阿里云百炼 = 平台（类似应用商店）
-- Qwen-Plus = 模型（商店里的一个 App）
+- Qwen-Turbo = 模型（商店里的一个 App）
 - DashScope API Key = 你的账号密码
 
 ---
@@ -105,7 +105,7 @@ FastAPI 收到消息 → 存入 SQLite 数据库
     ↓ 前端发 POST 请求
 Vite proxy（vite.config.ts）→ FastAPI /api/ai-analyze
     ↓ 后端组装 Prompt
-调用阿里云百炼 Qwen-Plus
+调用阿里云百炼 Qwen-Turbo
     ↓ 返回 Markdown 格式分析结果
 前端用 react-markdown 渲染 → 用户看到 AI 回复
 ```

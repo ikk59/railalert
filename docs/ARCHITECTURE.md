@@ -40,7 +40,7 @@
 
 ## 后端架构
 
-### 目录结构（v3.2.0 实际）
+### 目录结构（v3.5.0 实际）
 
 ```
 backend/
@@ -55,7 +55,7 @@ backend/
 │   ├── agent.py         # AgentEngine(rules_analyze/ai_analyze/analyze) + 单例（v3.1.0）
 │   ├── chat_engine.py   # ChatEngine(多轮对话 + VL + Tool Calling) + 单例（v3.2.0）
 │   ├── roles.py         # ROLE_DEFINITIONS: 3 角色系统提示词（v3.2.0）
-│   ├── vision.py        # DashScope VL（qwen-vl-max）图片分析封装（v3.2.0）
+│   ├── vision.py        # DashScope VL（qwen-vl-plus）图片分析封装（v3.2.0）
 │   ├── tool_executor.py # Tool Calling 工具分发器（v3.2.0）
 │   └── metrics.py       # Metrics(dict) + 单例 metrics
 ├── ingestion/           # v2.6.2 填充
@@ -78,7 +78,7 @@ backend/
 
 | 文件 | 职责 | 状态 |
 |------|------|------|
-| `main.py` | FastAPI 入口、路由、SSE、AI 分析 | AI 调用使用 `openai.AsyncOpenAI` + `qwen-plus`，通过阿里云百炼兼容模式 API |
+| `main.py` | FastAPI 入口、路由、SSE、AI 分析 | AI 调用使用 `openai.AsyncOpenAI` + `qwen-turbo`，通过阿里云百炼兼容模式 API |
 | `mqtt_client.py` | MQTT 客户端订阅 | 使用 `paho-mqtt==1.6.1`（旧版 API） |
 | `db.py` | 数据持久化 | SQLite（`sqlite3` 模块，`data.db` 文件），重启数据不丢 |
 | `models.py` | Pydantic 模型定义 | `DetectionData`, `AIAnalyzeRequest` — AI 入口已接，MQTT 入口留 v2.6+ |
@@ -136,7 +136,7 @@ backend/
 - **业务实现**：`backend/domain/ai.py`（`AIAnalyzer.analyze`）— Prompt 构建 + Qwen 调用
 - **客户端构造**：`main.py:97-100`（lifespan 内 `openai_client = AsyncOpenAI(...)`）— v2.6.4 起从顶层常量迁入，避免模块级副作用
 - **速率限制**：`@limiter.limit("5/minute")`（slowapi 0.1.10，每 IP）
-- 使用 OpenAI SDK 兼容模式调用阿里云百炼 Qwen-Plus
+- 使用 OpenAI SDK 兼容模式调用阿里云百炼 Qwen-Turbo
 - `base_url`: `https://dashscope.aliyuncs.com/compatible-mode/v1`
 - API Key 从 `.env` 读取（`DASHSCOPE_API_KEY`）
 
@@ -184,7 +184,7 @@ User:   这是传入的最新传感器事件数据段：
 - **路由入口**：`main.py` 中 `/api/chat/*` 系列端点
 - **业务实现**：`backend/domain/chat_engine.py`（`ChatEngine.chat`）— 多轮对话 + Tool Calling + VL
 - **角色系统**：`backend/domain/roles.py` — 3 个角色（安全专家/维修工程师/调度指挥），各有独立系统提示词
-- **视觉分析**：`backend/domain/vision.py` — DashScope `qwen-vl-max` 图片分析
+- **视觉分析**：`backend/domain/vision.py` — DashScope `qwen-vl-plus` 图片分析
 - **工具调用**：`backend/domain/tool_executor.py` — 分发 tool_call 到具体实现（search_knowledge / get_trend_data / get_device_status）
 - **数据持久化**：`conversations` 表 + `messages` 表，对话历史 SQLite 存储
 - **导出报告**：`POST /api/chat/export` — AI 读取所选对话 → 生成结构化分析报告 → 返回 Markdown
@@ -194,7 +194,7 @@ User:   这是传入的最新传感器事件数据段：
 
 ## 前端架构
 
-### 目录结构（v3.2.0 实际）
+### 目录结构（v3.5.0 实际）
 
 ```
 frontend/
@@ -286,7 +286,7 @@ frontend/
 |------|------|
 | 后端框架 | FastAPI 0.109.0 + Uvicorn 0.27.0 |
 | MQTT | paho-mqtt 1.6.1 |
-| AI | OpenAI SDK 1.12.0 + 阿里云百炼 Qwen-Plus |
+| AI | OpenAI SDK 1.12.0 + 阿里云百炼 Qwen-Turbo |
 | 存储 | SQLite（`sqlite3` 模块，`data.db` 文件） |
 | 前端框架 | React 19 + Vite 8 |
 | 语言 | TypeScript 6 |
@@ -309,13 +309,13 @@ frontend/
 > 详细技术债与解决方案见 [DEVELOPMENT.md §五、踩过的坑](./DEVELOPMENT.md)。
 
 1. **~~数据持久化~~**：✅ 已修复（v2.5.2，`db.py` 改用 SQLite，重启数据不丢）
-2. **MQTT 配置硬编码**：`mqtt_client.py` 中的 Broker 地址应改为环境变量配置
-3. **Pydantic 模型部分使用**：`models.py` 中 `DetectionData` + `AIAnalyzeRequest` 已接 AI 入口；MQTT 入口仍用 raw dict
+2. **~~MQTT 配置硬编码~~**：✅ 已修复（v3.3.0，改为环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC`）
+3. **~~Pydantic 模型部分使用~~**：✅ 已修复（v3.3.0，MQTT 入口接入 `DetectionData.model_validate()` 校验）
 4. **~~SSE 跨线程隐患~~**：✅ 已修复（v2.6.2，`SseBroker.broadcast` 用 `loop.call_soon_threadsafe` 调度）
 5. **~~AI 接口无速率限制~~**：✅ 已修复（v2.5.0，`slowapi` 5/min）
 6. **~~CORS 全开~~**：✅ 已修复（v2.5.0，`ALLOWED_ORIGINS` env）
 7. **~~空目录填充~~**：✅ 已完成（v2.6.1-2.6.3，`domain/` `ingestion/` `storage/` 均已填充）
-8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 28 cases 全绿，v3.2.0；仍缺集成测试、E2E）
+8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 58 cases 全绿，v3.5.0；仍缺集成测试、E2E）
 9. **~~`USE_MOCK` 硬编码~~**：✅ 已修复（`VITE_USE_MOCK` env，`api.ts` + `useSSE.ts` 均读取）
 
 ---

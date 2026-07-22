@@ -107,7 +107,7 @@ React 组件接收到新数据后更新状态，触发 UI 重新渲染：
     ↓ POST /api/ai-analyze
 Vite proxy（vite.config.ts）→ FastAPI
     ↓ 组装 Prompt
-调用阿里云百炼 Qwen-Plus
+调用阿里云百炼 Qwen-Turbo
     ↓ 返回 Markdown 格式结果
 前端用 react-markdown 渲染
     ↓
@@ -139,7 +139,7 @@ messages = [
     {"role": "user", "content": f"这是传入的最新传感器事件数据段：\n{json.dumps(event_data, ensure_ascii=False, indent=2)}\n\n人员指令：{user_message}"},
 ]
 completion = await self._client.chat.completions.create(
-    model=self._model,   # "qwen-plus"，由 main.py lifespan 注入
+    model=self._model,   # "qwen-turbo"，由 main.py lifespan 注入
     messages=messages,
 )
 result = completion.choices[0].message.content
@@ -170,7 +170,7 @@ Agent 引擎（domain/agent.py）
     └── 一般告警 + confidence > 0.95 → 建议确认
     ↓ (规则未命中)
 AI 结构化分析（60-70%）
-    ↓ 调用 Qwen-Plus
+    ↓ 调用 Qwen-Turbo
 返回 JSON 建议
     ↓
 存入 agent_decisions 表（审计轨迹）
@@ -252,7 +252,7 @@ async def ai_analyze(self, data: Dict[str, Any]) -> AgentDecision:
   "risk_level": "high" | "medium" | "low"
 }}"""
     
-    # 调用 Qwen-Plus，解析 JSON 响应
+    # 调用 Qwen-Turbo，解析 JSON 响应
     result = await self._client.chat.completions.create(
         model=self._model,
         messages=[{"role": "user", "content": prompt}],

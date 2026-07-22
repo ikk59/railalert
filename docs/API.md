@@ -233,7 +233,7 @@ eventSource.onmessage = (event) => {
     {"level": "一般告警", "count": 60, "percentage": 37.5}
   ],
   "topDevices": [
-    {"name": "鲁班猫-001", "count": 28}
+    {"name": "高清网络球机-01", "count": 28}
   ],
   "environment": [
     {"time": "15:33:20", "temperature": 25.3, "humidity": 62, "light": 820}
@@ -499,7 +499,7 @@ POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=3
 
 ### POST `/api/ai-analyze`
 
-AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
+AI 分析对话接口，调用阿里云百炼 Qwen-Turbo 模型。
 
 **请求体**：
 ```json
@@ -538,7 +538,7 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 **实现细节**：
 - 使用 `openai.AsyncOpenAI` 调用阿里云百炼 API
-- 模型：`qwen-plus`
+- 模型：`qwen-turbo`
 - `base_url`: `https://dashscope.aliyuncs.com/compatible-mode/v1`
 - API Key 从环境变量 `DASHSCOPE_API_KEY` 读取
 
@@ -625,7 +625,7 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 #### POST `/api/vision/analyze`
 
-使用 DashScope `qwen-vl-max` 分析铁路轨道图片。限流 10/min。
+使用 DashScope `qwen-vl-plus` 分析铁路轨道图片。限流 10/min。
 
 **请求体**：
 ```json
@@ -634,7 +634,7 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 **响应**：
 ```json
-{"status": "ok", "content": "分析结果...", "model": "qwen-vl-max"}
+{"status": "ok", "content": "分析结果...", "model": "qwen-vl-plus"}
 ```
 
 ---

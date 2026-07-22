@@ -1,6 +1,6 @@
 # 铁路轨道异常检测数据流 + AI分析 + 实时可视化预警系统
 
-> v3.2.0（AI 智能对话重构，2026-07-16）
+> v3.5.0（数据管理 + 设备多样化 + 模型降本，2026-07-22）
 >
 > **代码实际状态**以 [docs/CURRENT_STATE.md](./docs/CURRENT_STATE.md) 为准。
 > **"刀"工作流**见 [AGENTS.md § 刀工作流](./AGENTS.md#刀工作流3-步)。
@@ -9,12 +9,12 @@
 
 基于 MQTT 的铁路轨道异物检测系统，实现从边缘设备数据采集、AI智能分析到前端实时可视化预警的完整链路。
 
-边缘设备（鲁班猫板卡+摄像头）检测轨道异物后，通过 MQTT 协议将告警数据推送至后端，后端存储数据并通过 SSE 实时推送至前端展示；前端还支持调用 AI（阿里云百炼 Qwen-Plus）对告警事件进行智能分析。
+边缘设备（高清球机/热成像仪/激光检测仪等）检测轨道异物后，通过 MQTT 协议将告警数据推送至后端，后端存储数据并通过 SSE 实时推送至前端展示；前端还支持调用 AI（阿里云百炼 Qwen-Turbo）对告警事件进行智能分析。
 
 ## 整体架构
 
 ```
-边缘设备（鲁班猫/摄像头）
+边缘设备（球机/热成像/激光等）
          ↓ MQTT (topic: railway/foreign_body/detect)
     MQTT Broker（Mosquitto 10.183.234.253:1883）
          ↓
@@ -36,7 +36,7 @@
 
 | 文档 | 说明 |
 |------|------|
-| [代码实际状态](./docs/CURRENT_STATE.md) | v3.2.0 事实基准，优先阅读 |
+| [代码实际状态](./docs/CURRENT_STATE.md) | v3.5.0 事实基准，优先阅读 |
 | [系统架构](./docs/ARCHITECTURE.md) | 整体架构、模块拆解、技术栈 |
 | [API 文档](./docs/API.md) | 后端 HTTP 接口参考 |
 | [数据流](./docs/DATA-FLOW.md) | MQTT → 后端 → SSE → 前端完整链路 |
@@ -45,7 +45,7 @@
 | [知识点](./docs/LEARN.md) | MQTT / SSE / FastAPI / AI 概念通俗解释 |
 | [数据分析需求](./docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | 远期规划稿（v1.0，⏸ 未实施，已归档） |
 
-## 项目结构（v3.2.0 实际）
+## 项目结构（v3.5.0 实际）
 
 ```
 rail_ai/
@@ -54,7 +54,7 @@ rail_ai/
 │   ├── mqtt_client.py      # MQTT订阅客户端（硬编码Broker）
 │   ├── db.py               # SQLite 持久化（data.db，8 表：detections/inspections/knowledge_items/alert_overrides/agent_decisions/conversations/messages）
 │   ├── models.py           # Pydantic 模型（DetectionData/AIAnalyzeRequest/Inspection/KnowledgeItem/AlertStatusUpdate/AgentDecision/AlertReviewRequest）
-│   ├── tests/              # pytest 单元测试套件（28 cases）
+│   ├── tests/              # pytest 单元测试套件（58 cases）
 │   ├── requirements.txt / requirements-dev.txt
 │   ├── domain/             # 领域层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py）
 │   ├── ingestion/          # 接入层（sse_handler.py + sse_broker）
@@ -129,17 +129,17 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 后端启动后自动：连接 MQTT Broker 并订阅 `railway/foreign_body/detect` 主题、启动 HTTP API（REST + SSE）、配置 CORS。
 
-### 2.1 跑后端单元测试（v2.5.3 起，v3.2.0 28 cases）
+### 2.1 跑后端单元测试（v2.5.3 起，v3.5.0 58 cases）
 
 ```bash
 cd backend
 pip install -r requirements-dev.txt   # 一次性安装 pytest
-python -m pytest tests/ -v           # 跑 28 个 case，约 20 秒
+python -m pytest tests/ -v           # 跑 58 个 case，约 2 分钟
 ```
 
 测试套件覆盖 `db.py` / `/health` / 中间件 / API（root / events / latest / history / inspections / knowledge / alerts）/ AI 接口（mock OpenAI），无需 MQTT Broker 或真实 API Key。详细见 [docs/DEVELOPMENT.md §三、代码规范](./docs/DEVELOPMENT.md)。
 
-> ⚠️ MQTT Broker 地址硬编码为 `10.183.234.253:1883`（`mqtt_client.py:6-7`），不可通过环境变量配置。若Broker不可达，后端仍可正常提供API服务，但不会接收MQTT数据。
+> MQTT Broker 地址通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 配置（默认 `10.183.234.253:1883`）。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据。
 
 ### 3. 启动前端服务
 
@@ -161,7 +161,7 @@ npm run dev
 
 ## MQTT 数据格式
 
-数据由鲁班猫板卡通过 MQTT 发送至 `railway/foreign_body/detect` 主题：
+数据由监测设备通过 MQTT 发送至 `railway/foreign_body/detect` 主题：
 
 ```json
 {
@@ -196,7 +196,7 @@ npm run dev
 | `/` | GET | 系统信息 |
 | `/api/events/recent` | GET | 获取最近50条监测数据 |
 | `/api/stream` | GET | SSE实时数据流（30s keepalive，新连接回放10条历史，每条间隔100ms） |
-| `/api/ai-analyze` | POST | AI分析对话（调用Qwen-Plus，slowapi 5/min 限流） |
+| `/api/ai-analyze` | POST | AI分析对话（调用Qwen-Turbo，slowapi 5/min 限流） |
 | `/api/inspections` | GET | 获取全部巡检任务列表 |
 | `/api/knowledge` | GET | 获取知识库全部分类数据 |
 | `/api/analytics` | GET | 数据分析聚合（趋势/分布/统计） |
@@ -205,6 +205,7 @@ npm run dev
 | `/api/alerts/{alarm_id}/decisions` | GET | 决策历史时间线 |
 | `/api/alerts/{alarm_id}/review` | POST | 人工审批（approve/override/dismiss） |
 | `/api/agent/stats` | GET | Agent 统计 |
+| `/api/admin/cleanup` | POST | 数据保留清理 + VACUUM（v3.5.0） |
 | `/api/chat/roles` | GET | AI 对话角色列表 |
 | `/api/chat/conversations` | GET | 对话列表（支持 role 过滤） |
 | `/api/chat/conversations` | POST | 新建对话 |
@@ -212,10 +213,10 @@ npm run dev
 | `/api/chat/conversations/{id}/messages` | GET | 获取对话消息 |
 | `/api/chat/conversations/{id}/messages` | POST | 发送消息（含 Tool Calling + VL） |
 | `/api/chat/export` | POST | 对话汇总导出报告 |
-| `/api/vision/analyze` | POST | 图片视觉分析（qwen-vl-max） |
+| `/api/vision/analyze` | POST | 图片视觉分析（qwen-vl-plus） |
 | `/latest` | GET | 获取最新检测数据 |
 | `/history` | GET | 获取所有历史数据 |
-| `/health` | GET | 健康检查（**不反映MQTT状态**） |
+| `/health` | GET | 健康检查（含 `mqtt_connected` 状态） |
 
 ### 前端代理（Vite proxy :3000）
 
@@ -240,14 +241,14 @@ npm run dev
 }
 ```
 
-AI 调用使用 OpenAI SDK 兼容模式，文本模型为 `qwen-plus`，视觉模型为 `qwen-vl-max`，通过阿里云百炼 API（`https://dashscope.aliyuncs.com/compatible-mode/v1`）。
+AI 调用使用 OpenAI SDK 兼容模式，文本模型为 `qwen-turbo`，视觉模型为 `qwen-vl-plus`，通过阿里云百炼 API（`https://dashscope.aliyuncs.com/compatible-mode/v1`）。
 
 ## AI 智能对话（v3.2.0）
 
 AI 分析页已从单轮告警分析重构为多角色智能对话系统：
 - **三个角色**：安全分析专家 / 设备维修工程师 / 调度指挥官
 - **对话持久化**：豆包式多会话管理，SQLite 持久化
-- **图片识别**：上传铁路图片 → `qwen-vl-max` 分析异物
+- **图片识别**：上传铁路图片 → `qwen-vl-plus` 分析异物
 - **Tool Calling**：AI 自主调用 search_knowledge / get_trend_data / get_device_status
 - **导出报告**：选择对话 → AI 汇总 → 下载 .md
 
@@ -264,7 +265,7 @@ AI 分析页已从单轮告警分析重构为多角色智能对话系统：
 | 层级 | 技术 |
 |------|------|
 | 后端 | Python 3.12.7 + FastAPI 0.109.0 + paho-mqtt 1.6.1 + openai SDK 1.12.0 |
-| AI | Qwen-Plus（文本分析）+ Qwen-VL-Max（图片识别）（阿里云百炼 DashScope） |
+| AI | Qwen-Turbo（文本分析）+ Qwen-VL-Plus（图片识别）（阿里云百炼 DashScope） |
 | 存储 | SQLite（`db.py` + `data.db`，8 表，重启数据不丢） |
 | 前端 | React 19 + Vite 8 + TypeScript 6 + TailwindCSS 4 |
 | 路由 | react-router-dom 7（多页面架构） |
@@ -300,7 +301,7 @@ AI 分析页已从单轮告警分析重构为多角色智能对话系统：
 - **✅ AI 接口无限流（已修复 2026-06-24）**：`slowapi` 5/min（每 IP）
 - **✅ `USE_MOCK` 硬编码（已修复 2026-06-24）**：`VITE_USE_MOCK` env，默认 true
 - **✅ Vite proxy 硬编码（已修复 2026-06-24）**：`BACKEND_URL` env，默认 `http://localhost:8000`
-- **✅ 无测试（已修复 2026-06-24 v2.5.3，v3.2.0 28 cases）**：pytest 套件全绿
+- **✅ 无测试（已修复 2026-06-24 v2.5.3，v3.5.0 58 cases）**：pytest 套件全绿
 - **✅ 空目录（已填充 v2.6.1-2.6.4）**：`backend/domain/`、`ingestion/`、`storage/` 分层重构完成；`domain/alarm.py` v2.6.5 删
 - **✅ 告警状态覆盖（已修复 v2.7.0）**：独立 `alert_overrides` 表 + read-time merge，SSE 广播保证多端一致
 

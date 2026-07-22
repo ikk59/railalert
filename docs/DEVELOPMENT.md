@@ -59,7 +59,7 @@ Remove-Item -Recurse -Force dist
 - **类型**：Pydantic 模型已定义在 `backend/models.py`
 - **日志**：已迁移到 `logging` 模块（v2.5.1）；请求 ID `ContextVar` + `logging.Filter`、访问日志中间件、全局异常兜底 handler
 - **错误处理**：`/api/ai-analyze` 出错时返回通用提示，完整堆栈保留在服务器日志
-- **AI 调用**：使用 `openai.AsyncOpenAI`（兼容模式）+ `qwen-plus`，不写自定义 SDK 封装
+- **AI 调用**：使用 `openai.AsyncOpenAI`（兼容模式）+ `qwen-turbo`，不写自定义 SDK 封装
 
 ### 3.2 前端
 

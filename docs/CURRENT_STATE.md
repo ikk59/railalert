@@ -318,7 +318,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/api/chat/conversations/{id}/messages` | 获取对话消息（v3.2.0） |
 | POST | `/api/chat/conversations/{id}/messages` | 发送消息（含 Tool Calling）（v3.2.0） |
 | POST | `/api/chat/export` | 对话汇总导出报告（v3.2.0） |
-| POST | `/api/vision/analyze` | 图片视觉分析（qwen-vl-max）（v3.2.0） |
+| POST | `/api/vision/analyze` | 图片视觉分析（qwen-vl-plus）（v3.2.0） |
 
 ---
 
