@@ -596,13 +596,15 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。
 
 ## 规划中的接口
 
-> 以下接口为 v3.2.5+ 待实现。
+> 以下接口为后续版本待实现，低优先级。
 
-### 知识库文档管理 + RAG（阶段 4，v3.2.5）
+### 知识库文档管理（阶段 4，低优先级）
+
+> RAG 基础设施已融入 Stage 3.5 P1，本阶段仅剩文档上传 CRUD。
 
 ```
 POST   /api/knowledge/upload           → multipart: file(TXT) + category
-         响应: {document_id, filename, chunks, status: "indexed"}
+          响应: {document_id, filename, chunks, status: "indexed"}
 GET    /api/knowledge/documents         → [{id, filename, size_bytes, chunk_count, created_at, status}]
 DELETE /api/knowledge/documents/{id}    → 删文档 + 删关联 chunks + 删 ChromaDB 向量
 GET    /api/knowledge/search?q=xxx&top_k=5  → [{text, score, source_id, source_type, category}]
@@ -611,14 +613,22 @@ PUT    /api/knowledge/{id}              → 更新条目 + 重新 embed
 DELETE /api/knowledge/{id}              → 删除条目 + 删 ChromaDB 向量
 ```
 
-### 摄像头监控（阶段 5，v3.4.0）
+### 巡检智能化（阶段 5，简化版）
+
+> 摄像头接入搁置，聚焦 Agent 调度。
 
 ```
-GET    /api/cameras                     → [{id, name, location, type, status, stream_url}]
-GET    /api/cameras/{id}/stream         → 视频流（MJPEG 或 HLS）
-GET    /api/cameras/{id}/snapshot       → 当前帧截图（JPEG）
-POST   /api/cameras                     → 注册摄像头/视频源
-DELETE /api/cameras/{id}
+GET    /api/inspections/suggestions     → Agent 智能调度建议 [{alarm_id, device_id, reason, priority}]
+GET    /api/inspections/timeline        → 巡检任务时间线 [{id, title, status, planned_start, agent_notes?}]
+```
+
+~~摄像头监控（阶段 5）—— 搁置~~
+```
+~~GET    /api/cameras                     → [{id, name, location, type, status, stream_url}]~~
+~~GET    /api/cameras/{id}/stream         → 视频流~~
+~~GET    /api/cameras/{id}/snapshot       → 截图~~
+~~POST   /api/cameras                     → 注册摄像头~~
+~~DELETE /api/cameras/{id}~~
 ```
 
 ### 已取消的原规划接口

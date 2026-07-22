@@ -243,11 +243,12 @@ AI 分析（60-70%，付费）：
 - [ ] **多步推理能力**（前 3 项组合的自然结果）
   - 规则初筛 → AI 感知 → 工具收集上下文 → AI 综合判断 → 输出推理链 + 决策
 
-**P2：知识库文档管理**（原阶段 4，RAG 完成后再做上传/CRUD）
-- [ ] KnowledgePage 增加"文档管理"标签页 + 上传区域
-- [ ] 文档上传 → 自动切块 → Embedding → 入库
-- [ ] 知识条目 CRUD + 删除（同步删 ChromaDB 向量）
-- [ ] 向量搜索模式切换 UI
+**P2：知识库视觉升级 + Agent 展示**
+- [ ] 知识图谱网络图（ECharts 关系图，节点=知识条目，连线=关联关系）
+- [ ] Agent 引用热度（每条知识显示被 Agent 决策引用次数）
+- [ ] 语义搜索替代关键词过滤（复用 RAG 向量搜索）
+- [ ] 相似案例推荐（点击告警时 Agent 自动检索 Top-3 历史案例）
+- [ ] KPI 行：总条目 | 被引用次数 | 覆盖告警类型 | Agent 今日引用
 
 **P3：视觉与演示**
 - [ ] 摄像头画面接入前端（预录视频模式）
@@ -259,59 +260,44 @@ AI 分析（60-70%，付费）：
 
 ---
 
-### 阶段 4：知识库文档管理 + RAG（v3.2.5）
+### 阶段 4：知识库文档管理（低优先级，有空再做）
 
-**目标**：知识库从"只读展示"升级为"文档上传 + 自动切块 + 向量搜索 + CRUD"，为 AI 对话提供 RAG 知识源。
+> 核心 RAG 基础设施已融入 Stage 3.5 P1/P2，
+> 本阶段仅剩文档上传 CRUD，比赛演示价值低。
+
+**目标**：知识库从"只读展示"升级为"文档上传 + CRUD 管理"。
 
 > 📖 **RAG技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
 
-**架构决策**：
-- **向量数据库**：ChromaDB（纯Python，本地运行，零部署）
-- **Embedding**：复用现有 DashScope API（`text-embedding-v3`）
-- **不用 LangChain**：手写 RAG，~150 行代码，完全可控
-- **文档格式**：先支持 TXT，后续扩展 PDF/Word
-- **新增依赖**：`chromadb` + `python-multipart`
-
-**前端任务**：
-- [ ] KnowledgePage 大改：增加"文档管理"标签页 + 上传区域
-- [ ] 向量搜索模式切换（文本搜索 ↔ 语义搜索）
-- [ ] 知识条目 CRUD 表单 + 删除功能
-- [ ] 搜索结果展示相似度分数 + 来源标签
-
 **后端任务**：
-- [ ] 新增 `domain/knowledge/chunker.py`：文本切片（500-1000 字，200 字重叠）
-- [ ] 新增 `domain/knowledge/embedding.py`：DashScope text-embedding-v3 封装
-- [ ] 新增 `domain/knowledge/vector_store.py`：ChromaDB 封装
-- [ ] 新增 `storage/document_repository.py`：文档 CRUD
-- [ ] 改造 `storage/knowledge_repository.py`：save 时自动 embed + 同步 ChromaDB
-- [ ] 新增 DB 表：`documents`；`knowledge_items` 加 `embedding_id` + `content_text` 列
-- [ ] 新增 API：`/api/knowledge/upload` / `/api/knowledge/documents` / `/api/knowledge/search` + CRUD
+- [ ] KnowledgePage 增加"文档管理"标签页 + 上传区域
+- [ ] 文档上传 → 自动切块 → Embedding → 入库
+- [ ] 知识条目 CRUD + 删除（同步删 ChromaDB 向量）
 
-**预估工作量**：4 天
+**预估工作量**：2 天
 
-**状态**：⏳ 待开始
+**状态**： 低优先级
 
 ---
 
-### 阶段 5：巡检任务 + 摄像头监控（v3.4.0）
+### 阶段 5：巡检智能化（简化版）
 
-**目标**：巡检页从"只读任务列表"升级为"摄像头实时监控 + 任务管理"，支持预录视频和 RTSP 摄像头双模式。
+> 摄像头画面接入搁置，聚焦 Agent 调度能力展示。
 
-**视频流方案**：
-- **预录视频模式**：FastAPI 文件服务 + Range 头 + `<video>` 循环播放（比赛演示用）
-- **RTSP 摄像头模式**：ffmpeg 转 MJPEG/WebSocket（真实部署用，需系统安装 ffmpeg）
+**目标**：巡检页从"任务看板"升级为"Agent 智能调度中心"。
+
+**Agent 展示**：
+- Agent 根据告警趋势自动推荐巡检优先级
+- 任务时间线视图替代纯看板，展示巡检 + Agent 标注异常时段
 
 **前端任务**：
-- [ ] InspectionsPage 重构：上半区摄像头网格（2x2），下半区任务看板
-- [ ] 新增 `components/CameraFeed.tsx`：单摄像头组件，支持 file/rtsp 切换
-- [ ] 摄像头状态指示器（LIVE/REC/离线）
+- [ ] Agent 智能调度建议面板（基于告警趋势自动推荐巡检优先级）
+- [ ] 任务时间线视图（替代纯看板，展示巡检 + Agent 标注异常时段）
+- [ ] 巡检页 KPI 行：在线设备 | Agent 监控中 | 今日异常 | 待巡检
 
-**后端任务**：
-- [ ] 新增 `domain/camera_manager.py`：摄像头/视频源管理
-- [ ] 新增 DB 表：`cameras`
-- [ ] 新增 API：`/api/cameras` / `/api/cameras/{id}/stream` / `/api/cameras/{id}/snapshot`
+~~摄像头画面接入（预录视频 + 检测框叠加）—— 搁置~~
 
-**预估工作量**：2-3 天
+**预估工作量**：1-2 天
 
 **状态**：⏳ 待开始
 
@@ -426,8 +412,8 @@ docs/
 | v3.1.0 | 阶段 2：Agent 驱动告警管理 | ✅ 已完成 |
 | v3.2.0 | 阶段 3：AI 智能对话重构（角色 + VL + Tool Calling） | ✅ 已完成 |
 | v3.3.0 | 阶段 3.5：竞赛改造（P0 完成，P1 RAG+Agent 执行中） | 🔄 进行中 |
-| v3.2.5 | 阶段 4：知识库文档管理 + RAG | ⏳ 待开始 |
-| v3.4.0 | 阶段 5：巡检任务 + 摄像头监控 | ⏳ 待开始 |
+| v3.2.5 | 阶段 4：知识库文档管理 | ⏸ 低优先级 |
+| v3.4.0 | 阶段 5：巡检智能化（简化版，摄像头搁置） | ⏳ 待开始 |
 
 ---
 
