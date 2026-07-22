@@ -68,7 +68,7 @@ class TestAgentEngineAI:
     async def test_ai_analyze_no_client(self):
         engine = AgentEngine(client=None)
         result = await engine.ai_analyze(VALID_EVENT)
-        assert result.action == "confirm"
+        assert result.action == "escalate"
         assert result.confidence == 0.5
         assert "未配置" in result.reasoning
 
@@ -199,7 +199,7 @@ class TestAgentEngineAI:
         engine = AgentEngine(client=mock_client)
         result = await engine.ai_analyze(VALID_EVENT)
 
-        assert result.action == "confirm"
+        assert result.action == "escalate"
         assert result.confidence == 0.3
         assert "异常" in result.reasoning
 

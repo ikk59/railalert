@@ -82,26 +82,7 @@ def on_mqtt_message(client, userdata, msg):
         metrics["mqtt_msgs_total"] += 1
 
         loop = sse_broker._loop
-        if os.getenv("DEMO_MODE", "").lower() == "true":
-            detection_repo.set_agent_suggestion(
-                alarm_id=data.get("alarm_id", "unknown"),
-                action="confirm",
-                confidence=data.get("confidence", 0.5),
-                reasoning="系统自动分析",
-                source="system",
-            )
-            data["agent_action"] = "confirm"
-            data["agent_confidence"] = data.get("confidence", 0.5)
-            data["agent_reasoning"] = "系统自动分析"
-            data["agent_source"] = "system"
-            data["decided_by"] = "agent"
-            data["review_status"] = "pending_review"
-
-            alarm_level = data.get("alarm_level", "")
-            if alarm_level in ("紧急告警", "重要告警"):
-                if loop and loop.is_running():
-                    asyncio.run_coroutine_threadsafe(_process_agent_analysis(data), loop)
-        elif loop and loop.is_running():
+        if loop and loop.is_running():
             asyncio.run_coroutine_threadsafe(_process_agent_analysis(data), loop)
         else:
             logger.warning("Agent 分析跳过：事件循环不可用")

@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.3.0）
+# 代码实际状态快照（v3.4.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-22
-> 适用版本：v3.3.0（P0 + P1 全部完成）
+> 适用版本：v3.4.0
 
 ---
 
@@ -68,7 +68,7 @@ CREATE TABLE alert_overrides (
     agent_action TEXT,        -- "confirm" | "ignore" | "escalate"
     agent_confidence REAL,    -- 0.0~1.0
     agent_reasoning TEXT,     -- Agent 分析理由
-    agent_source TEXT,        -- "rule" | "ai"
+    agent_source TEXT,        -- "rule" | "ai"（历史数据可能含 "system"）
     notes TEXT,               -- 人工备注
     resolved_at TEXT          -- 处置完成时间
 );
@@ -140,7 +140,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | `DEMO_MODE` | `true` / `false`（默认 false） | 启用后自动生成模拟检测事件（4秒/条），无需 MQTT Broker |
 | 数据格式 | 与 `DetectionData` 完全一致 | 20 字段，走同一处理管线（Pydantic 校验 + SSE 推送） |
 | 设备数量 | 10 台（鲁班猫-001 ~ 010） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
-| AI 分析 | 紧急/重要告警走 AI 分析；一般告警标记为系统分析（source=system） | 兼顾推理链展示与 API 费用 |
+| AI 分析 | 所有告警统一走 Agent 引擎（规则优先 → AI 兜底），不再硬编码占位符 | v3.4.0 起 Demo/非Demo 同一管线 |
 | 历史数据 | SQLite 持续增长 | 无清理机制，比赛演示 5 分钟 ≈ 75 条 |
 
 ### 1.7 容器化部署（v3.3.0 新增）
@@ -168,7 +168,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | 降级策略 | 无 embedding provider 时 `vector_store=None`，`tool_executor` 自动降级关键词搜索 | ✅ 优雅降级 |
 | 存储路径 | `backend/data/chroma_db/`（已 gitignore） | ✅ |
 
-### 1.7c Agent 自主工具调用 + 推理链（v3.3.0 P1 完成）
+### 1.7c Agent 自主工具调用 + 推理链（v3.3.0 P1 完成，v3.4.0 增强）
 
 | 组件 | 说明 | 状态 |
 |------|------|------|
@@ -179,11 +179,13 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | `AgentDecision` | 新增 `tool_calls` 和 `reasoning_steps` 字段 | ✅ 已实现 |
 | DB 扩展 | `agent_decisions` 表新增 `tool_calls TEXT` / `reasoning_steps TEXT`（JSON） | ✅ 自动迁移 |
 | SSE 推送 | 广播合并后数据（含 `agent_tool_calls` 和 `agent_reasoning_steps`） | ✅ 已实现 |
-| 前端渲染 | AlertsPage Agent 卡片：推理链时间线 + 工具调用折叠面板 | ✅ 已实现 |
+| 前端渲染 | AlertsPage Agent 卡片：推理链时间线 + 工具调用折叠面板；AIPage 工具调用链垂直流程链（v3.4.0） | ✅ 已实现 |
+| Prompt 判断标准 | v3.4.0：明确 confirm/ignore/escalate 适用场景，要求引用具体数据，避免千篇一律 | ✅ 已增强 |
+| 异常 Fallback | v3.4.0：AI 失败/超时/JSON 解析失败 → `escalate`（需人工审核），不再默认 `confirm` | ✅ 已修复 |
 
 > 📖 详细技术方案：[archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
 
-### 1.8 已修复问题（v3.3.0 前置修复）
+### 1.8 已修复问题（v3.3.0 前置修复 + v3.4.0）
 
 | 问题 | 修复内容 |
 |------|----------|
@@ -194,13 +196,17 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | `/api/analytics` 字段不完整 | 新增 topDevices / environment / trends + summary 扩展字段（todayDetections 等） |
 | `useAnalytics` 真实 API 不轮询 | 添加 8 秒 setInterval，与 Mock 模式同步 |
 | 告警频率趋势图空白 | trend 数据不足 12 点时回填递减模拟数据 |
-| Demo Mode 频繁调 AI | 一般告警标记系统分析（source=system），紧急/重要走 AI |
 | AI 工具参数非 dict 崩溃 | `'list' object has no attribute 'get'`：移除 `response_format` 与 tools 冲突 + `_safe_parse_args` 兜底 |
 | AI 输出格式不可控 | 移除 `response_format={"type":"json_object"}`，`_extract_json` 容错提取，失败走默认值 |
 | 推理链依赖 AI 格式 | 改为从执行轨迹自动生成（告警接收 → 工具调用 → 分析结论） |
 | SSE 更新被丢弃 | `useSSE` 按 alarm_id 原地更新已有事件，审批/分析结果可实时反映 |
 | "驳回"映射为"已同意" | `review_alert` 的 override 状态改为"已驳回"，`review_status` 正确归类为 `overridden` |
 | SSE 广播缺 Agent 字段 | `on_mqtt_message` 统一广播 `get_all_with_agent()` 合并数据 |
+| Demo Mode 占位符致分析千篇一律 | v3.4.0：移除硬编码 `"系统自动分析"` 占位符，所有告警统一走 Agent 引擎（规则 → AI） |
+| AI 异常/超时一律"建议确认" | v3.4.0：fallback 由 `confirm` 改为 `escalate`（需人工审核），JSON 解析失败记录 warning 日志 |
+| Agent Prompt 无判断标准 | v3.4.0：明确 confirm/ignore/escalate 适用场景，要求引用具体告警数据，避免千篇一律 |
+| AIPage 工具链无可视化 | v3.4.0：`ToolCallsDisplay` 改为垂直流程链（编号节点 + 连接线 + 可展开 args/result） |
+| 旧数据残留 `agent_source='demo'` | v3.4.0：数据库迁移 453 条 `'demo'` → `'system'`，reasoning 统一为"系统自动分析" |
 
 ---
 

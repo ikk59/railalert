@@ -10,23 +10,30 @@ from domain.tool_executor import TOOLS_DEFINITION, execute_tool
 logger = logging.getLogger(__name__)
 
 AGENT_PROMPT = (
-    "你是铁路轨道监测系统的智能告警分析 Agent。\n"
-    "根据告警数据，你可以调用工具收集上下文信息，然后给出结构化分析。\n\n"
-    "可用工具：\n"
+    "你是铁路轨道监测系统的智能告警分析 Agent。\n\n"
+    "## 判断标准\n"
+    "根据告警级别、置信度、设备状态和知识库信息综合判断：\n"
+    "- **confirm（确认告警）**：告警真实可信，需要处置。例如：紧急/重要告警且置信度较高，或知识库有明确处置依据\n"
+    "- **ignore（忽略/误报）**：告警可能是误报。例如：置信度很低，设备状态异常导致误检，或环境因素干扰\n"
+    "- **escalate（升级人工审核）**：无法确定，需要人工介入。例如：信息不足、矛盾信号、或置信度处于模糊区间\n\n"
+    "## 可用工具\n"
     "- search_knowledge: 搜索知识库（规章、案例、设备档案）\n"
     "- get_trend_data: 查询告警趋势\n"
     "- get_device_status: 查询设备状态\n\n"
-    "告警数据：\n{event_json}\n\n"
+    "## 告警数据\n{event_json}\n\n"
+    "## 输出要求\n"
     "请先调用必要的工具收集信息，然后以 JSON 格式返回：\n"
     "{{\n"
     '  "suggested_action": "confirm" 或 "ignore" 或 "escalate",\n'
-    '  "confidence": 0.0到1.0之间的数字,\n'
+    '  "confidence": 0.0到1.0之间的数字（你对该判断的确信程度）,\n'
     '  "reasoning_steps": [\n'
-    '    {{"title": "步骤标题", "content": "详细说明"}},\n'
+    '    {{"title": "步骤标题", "content": "基于具体数据的详细说明"}},\n'
     "    ...\n"
     "  ],\n"
-    '  "final_reasoning": "综合结论（简短中文）"\n'
-    "}}"
+    '  "final_reasoning": "综合结论（必须引用具体的告警级别、置信度数值、设备状态等数据）"\n'
+    "}}\n\n"
+    "注意：每条告警的分析必须结合其具体数据（告警级别、置信度、设备名称、异物类型等），"
+    "不要给出千篇一律的结论。不同告警应有不同的分析角度和结论。"
 )
 
 
@@ -109,9 +116,9 @@ class AgentEngine:
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="ai",
-                action="confirm",
+                action="escalate",
                 confidence=0.5,
-                reasoning="AI 客户端未配置，建议人工审核",
+                reasoning="AI 客户端未配置，无法自动分析，需人工审核",
             )
 
         prompt = AGENT_PROMPT.format(
@@ -172,9 +179,18 @@ class AgentEngine:
                 else:
                     result = self._extract_json(assistant_msg.content)
 
-                    action = result.get("suggested_action", "confirm")
+                    if not result:
+                        logger.warning(
+                            "Agent AI 分析 JSON 解析失败 alarm_id=%s raw=%s",
+                            alarm_id, (assistant_msg.content or "")[:200],
+                        )
+
+                    action = result.get("suggested_action", "escalate")
                     if action not in ("confirm", "ignore", "escalate"):
-                        action = "confirm"
+                        logger.warning(
+                            "Agent AI 分析 非法 action=%s alarm_id=%s", action, alarm_id,
+                        )
+                        action = "escalate"
 
                     try:
                         confidence = float(result.get("confidence", 0.5))
@@ -211,12 +227,12 @@ class AgentEngine:
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="ai",
-                action="confirm",
+                action="escalate",
                 confidence=0.3,
-                reasoning="分析轮次已达上限，建议人工审核",
+                reasoning="分析轮次已达上限，AI 未能给出明确结论，需人工审核",
                 tool_calls=collected_tool_calls,
                 reasoning_steps=self._build_reasoning_steps(
-                    data, collected_tool_calls, "分析轮次已达上限，建议人工审核", []
+                    data, collected_tool_calls, "分析轮次已达上限，需人工审核", []
                 ),
             )
 
@@ -225,9 +241,9 @@ class AgentEngine:
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="ai",
-                action="confirm",
+                action="escalate",
                 confidence=0.3,
-                reasoning=f"AI 分析异常：{str(e)[:100]}，建议人工审核",
+                reasoning=f"AI 分析异常：{str(e)[:100]}，需人工审核",
                 tool_calls=collected_tool_calls,
             )
 
