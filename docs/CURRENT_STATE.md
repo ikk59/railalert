@@ -132,7 +132,6 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | 问题 | 状态 |
 |------|------|
 | MQTT 断连静默失败 | 已加 `on_disconnect` 自动重连 + `/health` 暴露 `mqtt_connected` 状态 |
-| AI 推理链格式不稳定 | AI 可能不返回 `reasoning_steps`，降级为单步推理链（v3.3.0 待强化 Prompt） |
 
 ### 1.6 Demo Mode（v3.3.0 新增）
 
@@ -141,7 +140,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | `DEMO_MODE` | `true` / `false`（默认 false） | 启用后自动生成模拟检测事件（4秒/条），无需 MQTT Broker |
 | 数据格式 | 与 `DetectionData` 完全一致 | 20 字段，走同一处理管线（Pydantic 校验 + SSE 推送） |
 | 设备数量 | 10 台（鲁班猫-001 ~ 010） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
-| AI 分析 | Demo Mode 下跳过 | 直接标记为 Agent 已确认（source=demo），节省 API 费用 |
+| AI 分析 | 紧急/重要告警走 AI 分析；一般告警标记为系统分析（source=system） | 兼顾推理链展示与 API 费用 |
 | 历史数据 | SQLite 持续增长 | 无清理机制，比赛演示 5 分钟 ≈ 75 条 |
 
 ### 1.7 容器化部署（v3.3.0 新增）
@@ -175,10 +174,11 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 |------|------|------|
 | 工具定义 | `domain/tool_executor.py` 导出 `TOOLS_DEFINITION`（search_knowledge / get_trend_data / get_device_status） | ✅ 共享 |
 | Agent 工具调用 | `AgentEngine.ai_analyze()` 支持工具调用循环（最多 3 轮） | ✅ 已实现 |
-| 推理链 | AI 返回 `reasoning_steps: [{title, content}]` 结构化格式 | ✅ 已实现 |
+| 推理链 | **从执行轨迹自动生成**（告警接收 → 工具调用 → AI 补充步骤 → 分析结论），不依赖 AI 返回格式 | ✅ 已实现 |
+| 输出解析 | 移除 `response_format={"type":"json_object"}`（与 tools 冲突）；`_extract_json` 容错提取 + `_safe_parse_args` 兜底参数 | ✅ 健壮 |
 | `AgentDecision` | 新增 `tool_calls` 和 `reasoning_steps` 字段 | ✅ 已实现 |
 | DB 扩展 | `agent_decisions` 表新增 `tool_calls TEXT` / `reasoning_steps TEXT`（JSON） | ✅ 自动迁移 |
-| SSE 推送 | 广播包含 `agent_tool_calls` 和 `agent_reasoning_steps` | ✅ 已实现 |
+| SSE 推送 | 广播合并后数据（含 `agent_tool_calls` 和 `agent_reasoning_steps`） | ✅ 已实现 |
 | 前端渲染 | AlertsPage Agent 卡片：推理链时间线 + 工具调用折叠面板 | ✅ 已实现 |
 
 > 📖 详细技术方案：[archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
@@ -194,7 +194,13 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | `/api/analytics` 字段不完整 | 新增 topDevices / environment / trends + summary 扩展字段（todayDetections 等） |
 | `useAnalytics` 真实 API 不轮询 | 添加 8 秒 setInterval，与 Mock 模式同步 |
 | 告警频率趋势图空白 | trend 数据不足 12 点时回填递减模拟数据 |
-| Demo Mode 频繁调 AI | 跳过 AI 分析，直接标记 Agent 已确认（source=demo） |
+| Demo Mode 频繁调 AI | 一般告警标记系统分析（source=system），紧急/重要走 AI |
+| AI 工具参数非 dict 崩溃 | `'list' object has no attribute 'get'`：移除 `response_format` 与 tools 冲突 + `_safe_parse_args` 兜底 |
+| AI 输出格式不可控 | 移除 `response_format={"type":"json_object"}`，`_extract_json` 容错提取，失败走默认值 |
+| 推理链依赖 AI 格式 | 改为从执行轨迹自动生成（告警接收 → 工具调用 → 分析结论） |
+| SSE 更新被丢弃 | `useSSE` 按 alarm_id 原地更新已有事件，审批/分析结果可实时反映 |
+| "驳回"映射为"已同意" | `review_alert` 的 override 状态改为"已驳回"，`review_status` 正确归类为 `overridden` |
+| SSE 广播缺 Agent 字段 | `on_mqtt_message` 统一广播 `get_all_with_agent()` 合并数据 |
 
 ---
 

@@ -130,7 +130,6 @@ class AgentEngine:
                     model=self._model,
                     messages=messages,
                     tools=TOOLS_DEFINITION,
-                    response_format={"type": "json_object"},
                 )
                 choice = completion.choices[0]
                 assistant_msg = choice.message
@@ -153,12 +152,13 @@ class AgentEngine:
                     })
 
                     for tc in assistant_msg.tool_calls:
+                        parsed_args = self._safe_parse_args(tc.function.arguments)
                         tool_result = await self._execute_tool(
-                            tc.function.name, tc.function.arguments
+                            tc.function.name, parsed_args
                         )
                         collected_tool_calls.append({
                             "name": tc.function.name,
-                            "args": json.loads(tc.function.arguments),
+                            "args": parsed_args,
                             "result": tool_result,
                         })
                         messages.append({
@@ -170,21 +170,27 @@ class AgentEngine:
                     logger.info("Agent AI 分析 工具调用轮次 %d alarm_id=%s", iteration + 1, alarm_id)
                     continue
                 else:
-                    result_text = assistant_msg.content or "{}"
-                    result = json.loads(result_text)
+                    result = self._extract_json(assistant_msg.content)
 
                     action = result.get("suggested_action", "confirm")
                     if action not in ("confirm", "ignore", "escalate"):
                         action = "confirm"
 
-                    confidence = float(result.get("confidence", 0.5))
+                    try:
+                        confidence = float(result.get("confidence", 0.5))
+                    except (TypeError, ValueError):
+                        confidence = 0.5
                     confidence = max(0.0, min(1.0, confidence))
 
-                    reasoning_steps = result.get("reasoning_steps", [])
-                    if not isinstance(reasoning_steps, list):
-                        reasoning_steps = []
+                    ai_steps = result.get("reasoning_steps", [])
+                    if not isinstance(ai_steps, list):
+                        ai_steps = []
 
                     reasoning = result.get("final_reasoning") or result.get("reasoning", "AI 分析完成")
+
+                    reasoning_steps = self._build_reasoning_steps(
+                        data, collected_tool_calls, reasoning, ai_steps
+                    )
 
                     logger.info(
                         "Agent AI 分析 成功 alarm_id=%s action=%s confidence=%.2f tools=%d",
@@ -209,6 +215,9 @@ class AgentEngine:
                 confidence=0.3,
                 reasoning="分析轮次已达上限，建议人工审核",
                 tool_calls=collected_tool_calls,
+                reasoning_steps=self._build_reasoning_steps(
+                    data, collected_tool_calls, "分析轮次已达上限，建议人工审核", []
+                ),
             )
 
         except Exception as e:
@@ -222,10 +231,78 @@ class AgentEngine:
                 tool_calls=collected_tool_calls,
             )
 
-    async def _execute_tool(self, name: str, arguments: str) -> Dict[str, Any]:
-        """Execute a tool call."""
+    def _safe_parse_args(self, arguments: str) -> Dict[str, Any]:
+        """Safely parse tool call arguments, always returning a dict."""
         try:
-            args = json.loads(arguments)
+            parsed = json.loads(arguments)
+            if isinstance(parsed, dict):
+                return parsed
+            return {}
+        except (json.JSONDecodeError, TypeError):
+            return {}
+
+    def _extract_json(self, text: str) -> Dict[str, Any]:
+        """Best-effort extraction of a JSON object from AI text output."""
+        text = (text or "").strip()
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            try:
+                obj = json.loads(text[start:end + 1])
+                if isinstance(obj, dict):
+                    return obj
+            except json.JSONDecodeError:
+                pass
+        return {}
+
+    def _build_reasoning_steps(
+        self,
+        data: Dict[str, Any],
+        collected_tool_calls: List[Dict[str, Any]],
+        reasoning: str,
+        ai_steps: List[Any],
+    ) -> List[Dict[str, str]]:
+        """Build a reasoning chain from the actual execution trace.
+
+        Reliable regardless of whether the model returns reasoning_steps,
+        because the execution trace (input data + tool calls) is captured
+        directly by the engine.
+        """
+        steps: List[Dict[str, str]] = []
+
+        confidence = data.get("confidence", 0)
+        try:
+            confidence_pct = f"{float(confidence) * 100:.0f}%"
+        except (TypeError, ValueError):
+            confidence_pct = "—"
+        steps.append({
+            "title": "告警接收",
+            "content": (
+                f"{data.get('alarm_level', '未知')}级别告警，检测置信度 {confidence_pct}，"
+                f"设备 {data.get('device_name', '—')}（{data.get('install_position', '—')}）"
+            ),
+        })
+
+        for tc in collected_tool_calls:
+            args_str = json.dumps(tc.get("args", {}), ensure_ascii=False)
+            if len(args_str) > 80:
+                args_str = args_str[:80] + "..."
+            steps.append({
+                "title": f"工具调用：{tc.get('name', 'unknown')}",
+                "content": f"参数 {args_str}",
+            })
+
+        if isinstance(ai_steps, list):
+            for s in ai_steps:
+                if isinstance(s, dict) and s.get("title") and s.get("content"):
+                    steps.append({"title": str(s["title"]), "content": str(s["content"])})
+
+        steps.append({"title": "分析结论", "content": reasoning})
+        return steps
+
+    async def _execute_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute a tool call with already-parsed dict args."""
+        try:
             return await self._tool_executor(name, args)
         except Exception as e:
             logger.error("Tool execution error [%s]: %s", name, str(e))

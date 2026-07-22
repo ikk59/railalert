@@ -95,9 +95,12 @@ class TestAgentEngineAI:
         assert result.action == "confirm"
         assert result.confidence == 0.8
         assert result.source == "ai"
-        assert len(result.reasoning_steps) == 1
         assert result.reasoning == "落石侵入轨道，建议确认并派人清理"
         assert result.tool_calls == []
+        assert result.reasoning_steps[0]["title"] == "告警接收"
+        assert result.reasoning_steps[-1]["title"] == "分析结论"
+        assert result.reasoning_steps[-1]["content"] == "落石侵入轨道，建议确认并派人清理"
+        assert any(s["title"] == "分析告警数据" for s in result.reasoning_steps)
 
     @pytest.mark.asyncio
     async def test_ai_analyze_with_tool_call(self):
@@ -140,7 +143,53 @@ class TestAgentEngineAI:
         assert result.action == "escalate"
         assert len(result.tool_calls) == 1
         assert result.tool_calls[0]["name"] == "search_knowledge"
-        assert len(result.reasoning_steps) == 2
+        assert result.reasoning_steps[0]["title"] == "告警接收"
+        assert result.reasoning_steps[1]["title"] == "工具调用：search_knowledge"
+        assert result.reasoning_steps[-1]["title"] == "分析结论"
+        assert result.reasoning_steps[-1]["content"] == "历史案例显示落石可能引发二次灾害"
+
+    @pytest.mark.asyncio
+    async def test_ai_analyze_non_dict_tool_args(self):
+        mock_client = MagicMock()
+
+        tool_call = MagicMock()
+        tool_call.id = "tc_bad"
+        tool_call.function.name = "search_knowledge"
+        tool_call.function.arguments = json.dumps(["落石"])
+
+        first_message = MagicMock(content="", tool_calls=[tool_call])
+        first_choice = MagicMock(message=first_message)
+
+        response_json = json.dumps({
+            "suggested_action": "confirm",
+            "confidence": 0.6,
+            "final_reasoning": "分析完成",
+        })
+        second_message = MagicMock(content=response_json, tool_calls=None)
+        second_choice = MagicMock(message=second_message)
+
+        mock_client.chat.completions.create = AsyncMock(
+            side_effect=[
+                MagicMock(choices=[first_choice]),
+                MagicMock(choices=[second_choice]),
+            ]
+        )
+
+        received_args = {}
+
+        async def mock_tool_executor(name, args):
+            received_args["args"] = args
+            return {"status": "ok"}
+
+        engine = AgentEngine(client=mock_client)
+        engine.set_tool_executor(mock_tool_executor)
+        result = await engine.ai_analyze(VALID_EVENT)
+
+        assert result.action == "confirm"
+        assert result.confidence == 0.6
+        assert received_args["args"] == {}
+        assert len(result.tool_calls) == 1
+        assert "异常" not in result.reasoning
 
     @pytest.mark.asyncio
     async def test_ai_analyze_exception_returns_fallback(self):

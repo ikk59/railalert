@@ -397,7 +397,7 @@ function DetailContent({ event: e, isPending, error, notes, onNotesChange, onSta
             <Bot size={14} />
             <span className="font-mono text-[10px] uppercase tracking-wider">Agent 分析</span>
             <span className="ml-auto text-[9px] text-[#64748b]">
-              {e.agent_source === "ai" ? "AI 推理" : e.agent_source === "demo" ? "演示模式" : "规则引擎"}
+              {e.agent_source === "ai" ? "AI 推理" : e.agent_source === "system" ? "系统分析" : "规则引擎"}
             </span>
           </div>
           {agentInfo && (

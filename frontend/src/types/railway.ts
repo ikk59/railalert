@@ -22,7 +22,7 @@ export interface RailwayEvent {
   agent_action?: AgentAction;
   agent_confidence?: number;
   agent_reasoning?: string;
-  agent_source?: "rule" | "ai" | "demo";
+  agent_source?: "rule" | "ai" | "system";
   agent_tool_calls?: ToolCallRecord[];
   agent_reasoning_steps?: ReasoningStep[];
   decided_by?: "agent" | "human";
@@ -52,7 +52,7 @@ export type ReviewAction = "approve" | "override" | "dismiss";
 export interface AgentDecisionRecord {
   id: string;
   alarm_id: string;
-  source: "rule" | "ai" | "demo";
+  source: "rule" | "ai" | "system";
   action: AgentAction;
   confidence: number;
   reasoning: string;

@@ -87,15 +87,33 @@ def on_mqtt_message(client, userdata, msg):
                 alarm_id=data.get("alarm_id", "unknown"),
                 action="confirm",
                 confidence=data.get("confidence", 0.5),
-                reasoning="Demo Mode: 自动确认",
-                source="demo",
+                reasoning="系统自动分析",
+                source="system",
             )
+            data["agent_action"] = "confirm"
+            data["agent_confidence"] = data.get("confidence", 0.5)
+            data["agent_reasoning"] = "系统自动分析"
+            data["agent_source"] = "system"
+            data["decided_by"] = "agent"
+            data["review_status"] = "pending_review"
+
+            alarm_level = data.get("alarm_level", "")
+            if alarm_level in ("紧急告警", "重要告警"):
+                if loop and loop.is_running():
+                    asyncio.run_coroutine_threadsafe(_process_agent_analysis(data), loop)
         elif loop and loop.is_running():
             asyncio.run_coroutine_threadsafe(_process_agent_analysis(data), loop)
         else:
             logger.warning("Agent 分析跳过：事件循环不可用")
 
-        sse_broker.broadcast(data)
+        merged = detection_repo.get_all_with_agent()
+        alarm_id = data.get("alarm_id")
+        broadcast_data = data
+        for event in merged:
+            if event.get("alarm_id") == alarm_id:
+                broadcast_data = event
+                break
+        sse_broker.broadcast(broadcast_data)
 
         logger.info("SSE推送 已向 %d 个客户端发送数据", sse_broker.subscriber_count)
     except Exception as e:
@@ -369,7 +387,7 @@ def review_alert(alarm_id: str, payload: AlertReviewRequest):
     
     status_map = {
         "approve": "已确认",
-        "override": "已确认",
+        "override": "已驳回",
         "dismiss": "已忽略",
     }
     new_status = status_map.get(payload.action, "已确认")

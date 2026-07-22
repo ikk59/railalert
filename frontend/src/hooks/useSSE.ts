@@ -36,7 +36,12 @@ export function useSSE(): UseSSEReturn {
         try {
           const data: RailwayEvent = JSON.parse(e.data);
           setEvents((prev) => {
-            if (prev.some((item) => item.alarm_id === data.alarm_id)) return prev;
+            const idx = prev.findIndex((item) => item.alarm_id === data.alarm_id);
+            if (idx >= 0) {
+              const updated = [...prev];
+              updated[idx] = data;
+              return updated;
+            }
             return [data, ...prev];
           });
           setLatestEvent(data);
