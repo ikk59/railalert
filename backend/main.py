@@ -336,6 +336,94 @@ def get_knowledge():
     return knowledge_repo.get_all()
 
 
+@app.get("/api/knowledge/search")
+async def search_knowledge(q: str, category: str = None, top_k: int = 10):
+    """Semantic search over knowledge base via vector store, with keyword fallback."""
+    try:
+        from domain.knowledge.vector_store import vector_store
+
+        if vector_store:
+            results = await vector_store.search(q, top_k=top_k, category=category)
+            return {"source": "vector", "items": results}
+    except ImportError:
+        pass
+
+    all_knowledge = db.get_all_knowledge()
+    items = []
+    q_lower = q.lower()
+    for cat, entries in all_knowledge.items():
+        if category and cat != category:
+            continue
+        for entry in entries:
+            title = entry.get("title", "")
+            desc = entry.get("description", "")
+            tags = entry.get("tags", [])
+            if q_lower in title.lower() or q_lower in desc.lower() or any(q_lower in t.lower() for t in tags):
+                items.append(entry)
+                if len(items) >= top_k:
+                    break
+        if len(items) >= top_k:
+            break
+    return {"source": "keyword", "items": items}
+
+
+@app.get("/api/knowledge/stats")
+def get_knowledge_stats():
+    """Knowledge base aggregate statistics."""
+    stats = db.get_knowledge_stats()
+    today = datetime.now().strftime("%Y-%m-%d")
+    conn = db._get_conn()
+    try:
+        today_refs = conn.execute(
+            "SELECT COUNT(*) FROM agent_decisions WHERE created_at LIKE ? AND tool_calls LIKE '%search_knowledge%'",
+            (f"{today}%",),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    stats["today_agent_refs"] = today_refs
+    return stats
+
+
+@app.get("/api/knowledge/graph")
+def get_knowledge_graph():
+    """Compute knowledge graph: nodes + edges based on shared attributes."""
+    all_knowledge = db.get_all_knowledge()
+    flat_items = []
+    for cat, entries in all_knowledge.items():
+        for entry in entries:
+            flat_items.append({"bucket": cat, **entry})
+
+    nodes = []
+    for item in flat_items:
+        nodes.append({
+            "id": item.get("id", ""),
+            "title": item.get("title", ""),
+            "category": item.get("bucket", ""),
+            "refs": item.get("reference_count", 0),
+            "tags": item.get("tags", []),
+            "location": item.get("location", ""),
+            "foreign_body": item.get("foreign_body", ""),
+        })
+
+    edges = []
+    for i in range(len(flat_items)):
+        for j in range(i + 1, len(flat_items)):
+            a, b = flat_items[i], flat_items[j]
+            weight = 0.0
+            if a.get("bucket") == b.get("bucket"):
+                weight += 0.3
+            shared_tags = set(a.get("tags", [])) & set(b.get("tags", []))
+            weight += len(shared_tags) * 0.2
+            if a.get("location") and a.get("location") == b.get("location"):
+                weight += 0.3
+            if a.get("foreign_body") and a.get("foreign_body") == b.get("foreign_body"):
+                weight += 0.3
+            if weight >= 0.3:
+                edges.append({"source": a.get("id", ""), "target": b.get("id", ""), "weight": round(weight, 2)})
+
+    return {"nodes": nodes, "edges": edges}
+
+
 @app.put("/api/alerts/{alarm_id}/status")
 def update_alert_status(alarm_id: str, payload: AlertStatusUpdate):
     """Update the acknowledged status of an alert by alarm_id.
@@ -375,6 +463,48 @@ def get_alert_decisions(alarm_id: str):
         if not override:
             raise HTTPException(status_code=404, detail=f"alarm_id '{alarm_id}' 不存在")
     return decisions
+
+
+@app.get("/api/alerts/{alarm_id}/similar-cases")
+async def get_similar_cases(alarm_id: str):
+    """Find Top-3 similar historical cases for an alert via vector search."""
+    alerts = detection_repo.get_all_with_agent()
+    target = next((a for a in alerts if a.get("alarm_id") == alarm_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail=f"alarm_id '{alarm_id}' 不存在")
+
+    query_parts = []
+    if target.get("foreign_body_type"):
+        query_parts.append(str(target["foreign_body_type"]))
+    if target.get("device_name"):
+        query_parts.append(str(target["device_name"]))
+    if target.get("install_position"):
+        query_parts.append(str(target["install_position"]))
+    query = " ".join(query_parts) if query_parts else "铁路异物告警"
+
+    try:
+        from domain.knowledge.vector_store import vector_store
+
+        if vector_store:
+            results = await vector_store.search(query, top_k=3, category="cases")
+            source_ids = [r["source"] for r in results if r.get("source")]
+            db.increment_knowledge_reference_counts(source_ids)
+            return {"items": results}
+    except ImportError:
+        pass
+
+    all_knowledge = db.get_all_knowledge()
+    items = []
+    q_lower = query.lower()
+    for entry in all_knowledge.get("cases", []):
+        title = entry.get("title", "")
+        desc = entry.get("description", "")
+        tags = entry.get("tags", [])
+        if any(part in (title + desc + " ".join(tags)).lower() for part in query.lower().split() if part):
+            items.append({"text": title, "score": 0.5, "source": entry.get("id", ""), "category": "cases", "title": title})
+            if len(items) >= 3:
+                break
+    return {"items": items}
 
 
 @app.post("/api/alerts/{alarm_id}/review")

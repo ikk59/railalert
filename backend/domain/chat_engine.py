@@ -9,6 +9,8 @@ from openai import AsyncOpenAI
 from domain.roles import ROLES_BY_KEY
 from domain.tool_executor import TOOLS_DEFINITION
 
+import db
+
 logger = logging.getLogger(__name__)
 
 
@@ -189,6 +191,8 @@ class ChatEngine:
                             "category": item.get("category", ""),
                         }
                     )
+        source_ids = [c["source"] for c in cited if c.get("source")]
+        db.increment_knowledge_reference_counts(source_ids)
         return cited
 
 

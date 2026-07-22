@@ -1,10 +1,13 @@
 
 
-import { useEffect, useMemo, useState } from "react";
-import { Cpu, Wrench, FileText, History } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Cpu, Wrench, FileText, History, List, Share2 } from "lucide-react";
+import ReactECharts from "echarts-for-react";
 import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
-import { getKnowledge } from "@/services/api";
+import KpiCard from "@/components/ui/KpiCard";
+import { getKnowledge, searchKnowledge, getKnowledgeStats, getKnowledgeGraph } from "@/services/api";
+import type { KnowledgeStats, GraphNode, GraphEdge } from "@/services/api";
 import type { KnowledgeItem, KnowledgeCollection } from "@/types/railway";
 
 const CATEGORIES = [
@@ -60,6 +63,11 @@ export default function KnowledgePage() {
   const [activeCategory, setActiveCategory] = useState<CategoryKey>("devices");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<KnowledgeItem[] | null>(null);
+  const [isSearching, setIsSearching] = useState(false);
+  const [stats, setStats] = useState<KnowledgeStats | null>(null);
+  const [viewMode, setViewMode] = useState<"list" | "graph">("list");
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,10 +86,53 @@ export default function KnowledgePage() {
       .finally(() => {
         if (!cancelled) setIsLoading(false);
       });
+    getKnowledgeStats()
+      .then((s) => {
+        if (!cancelled) setStats(s);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const doSearch = useCallback(
+    async (query: string, category: string) => {
+      if (!query.trim()) {
+        setSearchResults(null);
+        setIsSearching(false);
+        return;
+      }
+      try {
+        const result = await searchKnowledge(query, category);
+        setSearchResults(result.items as KnowledgeItem[]);
+      } catch {
+        const data = knowledge[category as CategoryKey] ?? [];
+        const q = query.toLowerCase();
+        setSearchResults(
+          data.filter(
+            (item) =>
+              item.title.toLowerCase().includes(q) ||
+              item.tags.some((t) => t.toLowerCase().includes(q))
+          )
+        );
+      }
+      setIsSearching(false);
+    },
+    [knowledge]
+  );
+
+  useEffect(() => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    if (!searchQuery.trim()) return;
+    searchTimer.current = setTimeout(() => {
+      setIsSearching(true);
+      doSearch(searchQuery, activeCategory);
+    }, 300);
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, [searchQuery, activeCategory, doSearch]);
 
   const categories = useMemo(() => {
     return CATEGORIES.map((c) => ({
@@ -91,15 +142,9 @@ export default function KnowledgePage() {
   }, [knowledge]);
 
   const items = useMemo(() => {
-    const data = knowledge[activeCategory] ?? [];
-    if (!searchQuery.trim()) return data;
-    const q = searchQuery.toLowerCase();
-    return data.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.tags.some((t) => t.toLowerCase().includes(q))
-    );
-  }, [knowledge, activeCategory, searchQuery]);
+    if (searchResults !== null) return searchResults;
+    return knowledge[activeCategory] ?? [];
+  }, [knowledge, activeCategory, searchResults]);
 
   const selected = useMemo(() => {
     if (!selectedId) return null;
@@ -130,6 +175,43 @@ export default function KnowledgePage() {
         <div className="text-[11px] font-mono text-[#ef4444] py-4">[ 加载失败: {error} ]</div>
       )}
 
+      {stats && (
+        <div className="grid grid-cols-4 gap-3 mb-3">
+          <KpiCard code="TOTAL" label="知识条目" value={stats.total} unit="条" tone="cyan" />
+          <KpiCard code="REFS" label="总引用次数" value={stats.total_references} unit="次" tone="amber" />
+          <KpiCard code="COVER" label="知识覆盖率" value={stats.total_categories > 0 ? `${Math.round((stats.covered_categories / stats.total_categories) * 100)}%` : "0%"} tone="emerald" />
+          <KpiCard code="TODAY" label="Agent 今日引用" value={stats.today_agent_refs} unit="次" tone="cyan" />
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 mb-3">
+        <button
+          onClick={() => setViewMode("list")}
+          className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors flex items-center gap-1.5 ${
+            viewMode === "list"
+              ? "bg-[#06b6d4]/15 border-[#06b6d4] text-[#06b6d4]"
+              : "border-[#2e4470] text-[#9ca3af] hover:border-[#4a6590] hover:text-[#e5e7eb]"
+          }`}
+        >
+          <List size={12} />
+          列表
+        </button>
+        <button
+          onClick={() => setViewMode("graph")}
+          className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors flex items-center gap-1.5 ${
+            viewMode === "graph"
+              ? "bg-[#06b6d4]/15 border-[#06b6d4] text-[#06b6d4]"
+              : "border-[#2e4470] text-[#9ca3af] hover:border-[#4a6590] hover:text-[#e5e7eb]"
+          }`}
+        >
+          <Share2 size={12} />
+          图谱
+        </button>
+      </div>
+
+      {viewMode === "graph" ? (
+        <KnowledgeGraph />
+      ) : (
       <div className="grid gap-3" style={{ gridTemplateColumns: "200px 1fr" }}>
         <Panel title="分类" code="CATEG">
           <ul className="flex flex-col gap-1">
@@ -169,9 +251,15 @@ export default function KnowledgePage() {
               <div className="flex items-center gap-2">
                 <input
                   className="bg-[#1a2f50] border border-[#2e4470] px-2 py-1 font-mono text-[10px] text-[#e5e7eb] placeholder:text-[#64748b] focus:border-[#06b6d4] outline-none transition-colors w-36"
-                  placeholder="搜索…"
+                  placeholder={isSearching ? "搜索中…" : "语义搜索…"}
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    if (!e.target.value.trim()) {
+                      setSearchResults(null);
+                      setIsSearching(false);
+                    }
+                  }}
                 />
                 <button className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] transition-colors">
                   + 新增
@@ -196,6 +284,7 @@ export default function KnowledgePage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -263,6 +352,7 @@ function getColumns(category: CategoryKey): ColumnDef[] {
         { key: "location", label: "位置", render: (i) => (i as DeviceItem).location, tone: () => "#9ca3af" },
         { key: "model", label: "型号", render: (i) => (i as DeviceItem).model, tone: () => "#9ca3af" },
         { key: "status", label: "状态", render: (i) => (i as DeviceItem).status, tone: (i) => (i as DeviceItem).status === "正常" ? "#10b981" : "#ef4444" },
+        { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => (i.reference_count ?? 0) > 0 ? "#f59e0b" : "#64748b" },
       ];
     case "repairs":
       return [
@@ -271,6 +361,7 @@ function getColumns(category: CategoryKey): ColumnDef[] {
         { key: "location", label: "位置", render: (i) => (i as RepairItem).location, tone: () => "#9ca3af" },
         { key: "repair_date", label: "日期", render: (i) => (i as RepairItem).repair_date, tone: () => "#9ca3af" },
         { key: "executor", label: "执行人", render: (i) => (i as RepairItem).executor, tone: () => "#9ca3af" },
+        { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => (i.reference_count ?? 0) > 0 ? "#f59e0b" : "#64748b" },
       ];
     case "regulations":
       return [
@@ -279,6 +370,7 @@ function getColumns(category: CategoryKey): ColumnDef[] {
         { key: "doc_type", label: "类型", render: (i) => (i as RegulationItem).doc_type, tone: () => "#9ca3af" },
         { key: "version", label: "版本", render: (i) => (i as RegulationItem).version, tone: () => "#9ca3af" },
         { key: "publish_date", label: "发布日期", render: (i) => (i as RegulationItem).publish_date, tone: () => "#9ca3af" },
+        { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => (i.reference_count ?? 0) > 0 ? "#f59e0b" : "#64748b" },
       ];
     case "cases":
       return [
@@ -292,6 +384,7 @@ function getColumns(category: CategoryKey): ColumnDef[] {
           return "#fbbf24";
         }},
         { key: "foreign_body", label: "异物", render: (i) => (i as CaseItem).foreign_body, tone: () => "#9ca3af" },
+        { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => (i.reference_count ?? 0) > 0 ? "#f59e0b" : "#64748b" },
       ];
   }
 }
@@ -316,6 +409,7 @@ function KnowledgeDetail({ item, category }: { item: KnowledgeItem; category: Ca
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           <Field label="分类" value={item.category} />
           <Field label="状态" value={item.status} tone={item.status === "正常" || item.status === "现行" || item.status === "已处置" ? "#10b981" : "#f59e0b"} />
+          <Field label="被引用次数" value={String(item.reference_count ?? 0)} tone={(item.reference_count ?? 0) > 0 ? "#f59e0b" : "#64748b"} />
         </div>
       </div>
 
@@ -415,5 +509,91 @@ function Field({ label, value, tone }: { label: string; value: string; tone?: st
       <div className="text-[#64748b] text-[10px] uppercase tracking-wider mb-0.5">{label}</div>
       <div className="font-mono text-[11px]" style={{ color: tone ?? "#e5e7eb" }}>{value}</div>
     </div>
+  );
+}
+
+const CATEGORY_COLORS: Record<string, string> = {
+  devices: "#06B6D4",
+  repairs: "#10B981",
+  regulations: "#F59E0B",
+  cases: "#EF4444",
+};
+
+function KnowledgeGraph() {
+  const [nodes, setNodes] = useState<GraphNode[]>([]);
+  const [edges, setEdges] = useState<GraphEdge[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    getKnowledgeGraph()
+      .then((data) => {
+        if (!cancelled) {
+          setNodes(data.nodes);
+          setEdges(data.edges);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (loading) {
+    return <div className="py-12 text-center text-[#64748b] text-xs font-mono">[ 加载知识图谱... ]</div>;
+  }
+
+  if (nodes.length === 0) {
+    return <div className="py-12 text-center text-[#64748b] text-xs font-mono">暂无图谱数据</div>;
+  }
+
+  const option = {
+    tooltip: {
+      backgroundColor: "#1A2F50",
+      borderColor: "#2E4470",
+      textStyle: { color: "#E5E7EB", fontSize: 11 },
+      formatter: (params: { dataType: string; data: { title?: string; category?: string; refs?: number; weight?: number } }) => {
+        if (params.dataType === "node") {
+          const d = params.data as { title: string; category: string; refs: number };
+          return `${d.title}<br/>分类: ${d.category}<br/>引用: ${d.refs} 次`;
+        }
+        return `关联强度: ${params.data.weight}`;
+      },
+    },
+    series: [
+      {
+        type: "graph",
+        layout: "force",
+        roam: true,
+        force: { repulsion: 200, edgeLength: [80, 160], gravity: 0.1 },
+        data: nodes.map((n) => ({
+          id: n.id,
+          name: n.title,
+          symbolSize: Math.max(12, 12 + n.refs * 4),
+          category: n.category,
+          itemStyle: { color: CATEGORY_COLORS[n.category] ?? "#64748B" },
+          label: { show: true, fontSize: 9, color: "#9CA3AF" },
+        })),
+        edges: edges.map((e) => ({
+          source: e.source,
+          target: e.target,
+          lineStyle: { width: Math.max(1, e.weight * 2), color: "#2E4470", curveness: 0.1 },
+        })),
+        emphasis: {
+          focus: "adjacency",
+          lineStyle: { width: 3 },
+        },
+        categories: Object.entries(CATEGORY_COLORS).map(([name]) => ({ name })),
+      },
+    ],
+    animationDuration: 800,
+    animationEasingUpdate: "quinticInOut",
+  };
+
+  return (
+    <Panel title="知识图谱" code="GRAPH">
+      <ReactECharts option={option} style={{ height: "calc(100vh - 340px)", width: "100%" }} />
+    </Panel>
   );
 }

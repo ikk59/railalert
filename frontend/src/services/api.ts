@@ -65,6 +65,77 @@ export async function getKnowledge(): Promise<KnowledgeCollection> {
   return res.json();
 }
 
+export async function searchKnowledge(
+  query: string,
+  category?: string,
+): Promise<{ source: string; items: unknown[] }> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const params = new URLSearchParams({ q: query });
+  if (category) params.set("category", category);
+  const res = await fetch(`/api/knowledge/search?${params}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export interface KnowledgeStats {
+  total: number;
+  total_references: number;
+  covered_categories: number;
+  total_categories: number;
+  today_agent_refs: number;
+}
+
+export async function getKnowledgeStats(): Promise<KnowledgeStats> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch("/api/knowledge/stats");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export interface SimilarCase {
+  text: string;
+  score: number;
+  source: string;
+  category: string;
+  title?: string;
+}
+
+export async function getSimilarCases(alarmId: string): Promise<{ items: SimilarCase[] }> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch(`/api/alerts/${encodeURIComponent(alarmId)}/similar-cases`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export interface GraphNode {
+  id: string;
+  title: string;
+  category: string;
+  refs: number;
+  tags: string[];
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  weight: number;
+}
+
+export async function getKnowledgeGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch("/api/knowledge/graph");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 export async function updateAlertStatus(
   alarmId: string,
   status: AlertStatus,

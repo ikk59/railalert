@@ -125,6 +125,7 @@ export interface KnowledgeItem {
   tags: string[];
   description: string;
   status: string;
+  reference_count?: number;
   [key: string]: string | string[] | number | null | undefined;
 }
 

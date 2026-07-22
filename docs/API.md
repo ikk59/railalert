@@ -213,6 +213,82 @@ eventSource.onmessage = (event) => {
 - 数据来自 SQLite `knowledge_items` 表，按 `category` 列分组返回
 - 后端启动时若表为空，自动从 `frontend/src/mocks/static/knowledge.json` 导入种子数据
 - 每个条目的业务分类标签保留在 `category` 字段中（如"轨道设备"），存储桶 key 为 JSON 顶层 key（如 `devices`）
+- v3.6.0 起每个条目附带 `reference_count` 字段（Agent/Chat 引用计数）
+
+---
+
+### GET `/api/knowledge/search`（v3.6.0）
+
+语义搜索知识库，向量搜索优先，降级关键词匹配。
+
+**查询参数**：
+
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `q` | string | 是 | 搜索关键词 |
+| `category` | string | 否 | 分类过滤：`devices` / `repairs` / `regulations` / `cases` |
+| `top_k` | int | 否 | 返回条数（默认 10） |
+
+**响应示例**：
+```json
+{
+  "source": "vector",
+  "items": [
+    {"text": "K100+200 落石事件...", "score": 0.87, "source": "CASE-001", "category": "cases", "title": "K100+200 落石侵入限界"}
+  ]
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `source` | 搜索来源：`vector`（ChromaDB 语义）或 `keyword`（降级） |
+| `items[].score` | 相关度分数（0~1） |
+| `items[].source` | 知识条目 ID |
+
+---
+
+### GET `/api/knowledge/stats`（v3.6.0）
+
+知识库聚合统计。
+
+**响应示例**：
+```json
+{
+  "total": 27,
+  "total_references": 42,
+  "covered_categories": 3,
+  "total_categories": 4,
+  "today_agent_refs": 5
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `total` | 知识条目总数 |
+| `total_references` | 累计被引用次数 |
+| `covered_categories` | 有引用的分类数 |
+| `total_categories` | 总分类数 |
+| `today_agent_refs` | 今日 Agent 决策中调用 search_knowledge 的次数 |
+
+---
+
+### GET `/api/knowledge/graph`（v3.6.0）
+
+知识图谱数据：节点 + 关联边。
+
+**关联权重计算**：同分类 +0.3，共享标签 +0.2/个，同位置 +0.3，同异物类型 +0.3。weight ≥ 0.3 才生成边。
+
+**响应示例**：
+```json
+{
+  "nodes": [
+    {"id": "DEV-001", "title": "K100+200 上行线 P60 钢轨", "category": "devices", "refs": 3, "tags": ["钢轨", "P60"], "location": "K100+200 上行线", "foreign_body": ""}
+  ],
+  "edges": [
+    {"source": "DEV-001", "target": "RPR-002", "weight": 0.5}
+  ]
+}
+```
 
 ---
 
@@ -380,6 +456,29 @@ eventSource.onmessage = (event) => {
   }
 ]
 ```
+
+---
+
+### GET `/api/alerts/{alarm_id}/similar-cases`（v3.6.0）
+
+查找与指定告警最相似的 Top-3 历史案例（向量搜索 `cases` 分类）。
+
+**响应示例**：
+```json
+{
+  "items": [
+    {"text": "K100+200 落石侵入限界", "score": 0.85, "source": "CASE-001", "category": "cases", "title": "K100+200 落石侵入限界"}
+  ]
+}
+```
+
+**说明**：
+- 从告警数据提取 `foreign_body_type` + `device_name` + `install_position` 拼接查询
+- 向量搜索不可用时降级为关键词匹配
+- 命中结果同时增加对应知识条目的 `reference_count`
+
+**错误响应**：
+- `404`：`alarm_id` 不存在
 
 ---
 
@@ -646,13 +745,13 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Turbo 模型。
 ### 知识库文档管理（阶段 4，低优先级）
 
 > RAG 基础设施已融入 Stage 3.5 P1，本阶段仅剩文档上传 CRUD。
+> 语义搜索已在 v3.6.0 实现（`GET /api/knowledge/search`）。
 
 ```
 POST   /api/knowledge/upload           → multipart: file(TXT) + category
           响应: {document_id, filename, chunks, status: "indexed"}
 GET    /api/knowledge/documents         → [{id, filename, size_bytes, chunk_count, created_at, status}]
 DELETE /api/knowledge/documents/{id}    → 删文档 + 删关联 chunks + 删 ChromaDB 向量
-GET    /api/knowledge/search?q=xxx&top_k=5  → [{text, score, source_id, source_type, category}]
 POST   /api/knowledge                   → 手动新增条目（自动 embed）
 PUT    /api/knowledge/{id}              → 更新条目 + 重新 embed
 DELETE /api/knowledge/{id}              → 删除条目 + 删 ChromaDB 向量

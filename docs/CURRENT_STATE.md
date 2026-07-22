@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.5.0）
+# 代码实际状态快照（v3.6.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-22
-> 适用版本：v3.5.0
+> 适用版本：v3.6.0
 
 ---
 
@@ -94,12 +94,13 @@ CREATE TABLE inspections (
     created_at TEXT NOT NULL
 );
 
--- knowledge_items 表（JSON 存储 + 分类索引）
+-- knowledge_items 表（JSON 存储 + 分类索引 + 引用计数）
 CREATE TABLE knowledge_items (
     id TEXT PRIMARY KEY,
     category TEXT NOT NULL,
     data TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    reference_count INTEGER DEFAULT 0   -- v3.6.0 新增
 );
 CREATE INDEX idx_knowledge_category ON knowledge_items(category);
 
@@ -229,6 +230,21 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 > 清理后执行 `VACUUM` 回收磁盘空间。`alert_overrides` 孤儿判定使用 `json_extract(data, '$.alarm_id')`（SQLite ≥ 3.38）。
 
+### 1.10 知识库视觉升级（v3.6.0 新增）
+
+| 组件 | 说明 | 状态 |
+|------|------|------|
+| 引用热度 | `knowledge_items` 表新增 `reference_count` 列（自动迁移）；Agent/Chat 调用 `search_knowledge` 时实时 +1 | ✅ 已实现 |
+| 语义搜索 | `GET /api/knowledge/search`：向量搜索优先（ChromaDB），降级关键词匹配；前端 debounce 300ms 调用 | ✅ 已实现 |
+| KPI 统计 | `GET /api/knowledge/stats`：总条目 / 总引用 / 覆盖率 / Agent 今日引用；KnowledgePage 顶部 4 卡片 | ✅ 已实现 |
+| 相似案例 | `GET /api/alerts/{alarm_id}/similar-cases`：向量搜索 cases 分类 Top-3；AlertsPage 详情底部展示 | ✅ 已实现 |
+| 知识图谱 | `GET /api/knowledge/graph`：多维关联（同分类 +0.3 / 共享标签 +0.2/个 / 同位置 +0.3 / 同异物 +0.3）；ECharts force graph | ✅ 已实现 |
+
+**前端变更**：
+- `KnowledgePage`：新增 KPI 行、列表/图谱 Tab 切换、语义搜索、引用列、图谱视图
+- `AlertsPage`：告警详情底部新增"相似历史案例"区块
+- `types/railway.ts`：`KnowledgeItem` 新增 `reference_count?: number`
+
 ---
 
 ## 二、前端
@@ -303,11 +319,15 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/latest` | 最新一条事件 |
 | GET | `/history` | 全部历史 |
 | GET | `/api/inspections` | 全部巡检任务 |
-| GET | `/api/knowledge` | 知识库数据 |
+| GET | `/api/knowledge` | 知识库数据（含 `reference_count` 字段） |
+| GET | `/api/knowledge/search` | 语义搜索（向量优先 → 关键词降级）（v3.6.0） |
+| GET | `/api/knowledge/stats` | 知识库统计（总条目/引用/覆盖率/今日引用）（v3.6.0） |
+| GET | `/api/knowledge/graph` | 知识图谱数据（nodes + edges）（v3.6.0） |
 | GET | `/api/analytics` | 数据分析聚合（trend / distribution / levelStats / topDevices / environment / summary / trends） |
 | PUT | `/api/alerts/{alarm_id}/status` | 更新告警状态 |
 | GET | `/api/alerts` | 告警列表（含 Agent 建议，支持 status 过滤） |
 | GET | `/api/alerts/{alarm_id}/decisions` | 决策历史时间线 |
+| GET | `/api/alerts/{alarm_id}/similar-cases` | 相似历史案例 Top-3（v3.6.0） |
 | POST | `/api/alerts/{alarm_id}/review` | 人工审批（approve/override/dismiss） |
 | GET | `/api/agent/stats` | Agent 统计 |
 | POST | `/api/admin/cleanup` | 数据保留清理 + VACUUM（v3.5.0，参数 detection_retention_days / conversation_retention_days） |

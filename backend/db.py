@@ -97,6 +97,7 @@ def _ensure_table():
         """)
         _migrate_alert_overrides(conn)
         _migrate_agent_decisions(conn)
+        _migrate_knowledge_items(conn)
         conn.commit()
     finally:
         conn.close()
@@ -135,6 +136,14 @@ def _migrate_agent_decisions(conn):
     for col_name, col_type in migrations:
         if col_name not in existing_columns:
             conn.execute(f"ALTER TABLE agent_decisions ADD COLUMN {col_name} {col_type}")
+
+
+def _migrate_knowledge_items(conn):
+    """Add reference_count column to knowledge_items if not exist."""
+    cursor = conn.execute("PRAGMA table_info(knowledge_items)")
+    existing_columns = {row["name"] for row in cursor.fetchall()}
+    if "reference_count" not in existing_columns:
+        conn.execute("ALTER TABLE knowledge_items ADD COLUMN reference_count INTEGER DEFAULT 0")
 
 
 _ensure_table()
@@ -328,10 +337,15 @@ def get_knowledge_by_category(category: str) -> List[Dict[str, Any]]:
     conn = _get_conn()
     try:
         rows = conn.execute(
-            "SELECT data FROM knowledge_items WHERE category = ? ORDER BY created_at, id",
+            "SELECT data, reference_count FROM knowledge_items WHERE category = ? ORDER BY created_at, id",
             (category,),
         ).fetchall()
-        return [json.loads(row["data"]) for row in rows]
+        result = []
+        for row in rows:
+            item = json.loads(row["data"])
+            item["reference_count"] = row["reference_count"] or 0
+            result.append(item)
+        return result
     finally:
         conn.close()
 
@@ -342,12 +356,14 @@ def get_all_knowledge() -> Dict[str, List[Dict[str, Any]]]:
     conn = _get_conn()
     try:
         rows = conn.execute(
-            "SELECT category, data FROM knowledge_items ORDER BY created_at, id"
+            "SELECT category, data, reference_count FROM knowledge_items ORDER BY created_at, id"
         ).fetchall()
         for row in rows:
             cat = row["category"]
             if cat in result:
-                result[cat].append(json.loads(row["data"]))
+                item = json.loads(row["data"])
+                item["reference_count"] = row["reference_count"] or 0
+                result[cat].append(item)
         return result
     finally:
         conn.close()
@@ -366,6 +382,43 @@ def get_all_knowledge_flat() -> List[Dict[str, Any]]:
             item["bucket"] = row["category"]
             result.append(item)
         return result
+    finally:
+        conn.close()
+
+
+def increment_knowledge_reference_counts(ids: List[str]) -> None:
+    """Increment reference_count for the given knowledge item IDs."""
+    unique_ids = list(set(ids))
+    if not unique_ids:
+        return
+    conn = _get_conn()
+    try:
+        for kid in unique_ids:
+            conn.execute(
+                "UPDATE knowledge_items SET reference_count = reference_count + 1 WHERE id = ?",
+                (kid,),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_knowledge_stats() -> Dict[str, Any]:
+    """Aggregate knowledge base statistics."""
+    conn = _get_conn()
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM knowledge_items").fetchone()[0]
+        total_refs = conn.execute("SELECT COALESCE(SUM(reference_count), 0) FROM knowledge_items").fetchone()[0]
+        covered = conn.execute(
+            "SELECT COUNT(DISTINCT category) FROM knowledge_items WHERE reference_count > 0"
+        ).fetchone()[0]
+        total_categories = conn.execute("SELECT COUNT(DISTINCT category) FROM knowledge_items").fetchone()[0]
+        return {
+            "total": total,
+            "total_references": total_refs,
+            "covered_categories": covered,
+            "total_categories": total_categories,
+        }
     finally:
         conn.close()
 
