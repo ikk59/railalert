@@ -31,6 +31,7 @@ from domain import agent as domain_agent
 from domain import chat_engine as domain_chat
 from domain.metrics import metrics
 from domain.detection import detection_service
+from domain import data_cleanup
 from domain.ai import AIAnalyzer
 from domain.agent import AgentEngine
 from domain.chat_engine import ChatEngine
@@ -171,6 +172,17 @@ async def event_generator(request: Request):
         )
 
 
+async def _periodic_cleanup(interval_seconds: float = 6 * 3600) -> None:
+    """Periodically prune old data and reclaim disk space (every 6h by default)."""
+    while True:
+        await asyncio.sleep(interval_seconds)
+        try:
+            result = await asyncio.to_thread(data_cleanup.run_full_cleanup)
+            logger.info("定时数据清理完成: %s", result)
+        except Exception as e:
+            logger.error("定时数据清理失败: %s", str(e))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("铁路轨道异常检测系统启动")
@@ -180,9 +192,9 @@ async def lifespan(app: FastAPI):
         api_key=os.getenv("DASHSCOPE_API_KEY", "sk-placeholder"),
         base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
     )
-    domain_ai.ai_analyzer = AIAnalyzer(openai_client, "qwen-plus")
-    domain_agent.agent_engine = AgentEngine(openai_client, "qwen-plus")
-    domain_chat.chat_engine = ChatEngine(openai_client, "qwen-plus")
+    domain_ai.ai_analyzer = AIAnalyzer(openai_client, "qwen-turbo")
+    domain_agent.agent_engine = AgentEngine(openai_client, "qwen-turbo")
+    domain_chat.chat_engine = ChatEngine(openai_client, "qwen-turbo")
     domain_chat.chat_engine.set_tool_executor(execute_tool)
 
     try:
@@ -210,7 +222,16 @@ async def lifespan(app: FastAPI):
         subscriber = MQTTSubscriber(on_message_callback=on_mqtt_message)
         subscriber.start()
 
+    cleanup_task = asyncio.create_task(_periodic_cleanup())
+    logger.info("定时数据清理任务已启动（每 6 小时）")
+
     yield
+
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
 
     if demo_task:
         demo_task.cancel()
@@ -404,6 +425,20 @@ def review_alert(alarm_id: str, payload: AlertReviewRequest):
 def get_agent_stats():
     """Get Agent statistics for today."""
     return db.get_agent_stats()
+
+
+@app.post("/api/admin/cleanup")
+def admin_cleanup(
+    detection_retention_days: int = 7,
+    conversation_retention_days: int = 30,
+):
+    """Manually trigger data retention cleanup and reclaim disk space."""
+    if detection_retention_days < 1 or conversation_retention_days < 1:
+        raise HTTPException(status_code=422, detail="retention_days 必须 >= 1")
+    return data_cleanup.run_full_cleanup(
+        detection_retention_days=detection_retention_days,
+        conversation_retention_days=conversation_retention_days,
+    )
 
 
 @app.get("/api/stream")
@@ -803,7 +838,7 @@ async def export_chat_summary(payload: Dict):
 
     try:
         completion = await openai_client.chat.completions.create(
-            model="qwen-plus",
+            model="qwen-turbo",
             messages=[{"role": "user", "content": export_prompt}],
         )
         content = completion.choices[0].message.content or ""

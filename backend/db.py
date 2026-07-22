@@ -2,7 +2,7 @@ import sqlite3
 import json
 import os
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "data.db"))
 
@@ -149,11 +149,60 @@ def _read_mock_json(filename: str) -> Any:
         return None
 
 
+def _shift_date(value: str, offset_days: int) -> str:
+    """Shift a date string by ``offset_days``, preserving the original format.
+
+    Supports both ``YYYY-MM-DD HH:MM`` and ``YYYY-MM-DD`` (optionally with seconds).
+    Returns the original value unchanged if it cannot be parsed.
+    """
+    if not isinstance(value, str):
+        return value
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(value, fmt)
+            return (dt + timedelta(days=offset_days)).strftime(fmt)
+        except ValueError:
+            continue
+    return value
+
+
+def _compute_inspection_offset(inspections: List[Dict[str, Any]]) -> int:
+    """Compute day offset so the earliest planned_start lands ~6 days ago.
+
+    Returns 0 if no parseable date is found.
+    """
+    dates = []
+    for item in inspections:
+        for key in ("planned_start", "actual_start", "created_at"):
+            raw = item.get(key)
+            if not isinstance(raw, str):
+                continue
+            for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+                try:
+                    dates.append(datetime.strptime(raw, fmt))
+                    break
+                except ValueError:
+                    continue
+    if not dates:
+        return 0
+    earliest = min(dates)
+    target = datetime.now() - timedelta(days=6)
+    return (target.date() - earliest.date()).days
+
+
 def seed_initial_data() -> None:
-    """Seed inspections and knowledge tables from frontend mock JSON if empty."""
+    """Seed inspections and knowledge tables from frontend mock JSON if empty.
+
+    Inspection date fields are shifted so the data appears recent (relative to
+    today) rather than frozen at the original JSON's hardcoded dates.
+    """
     inspections_json = _read_mock_json("inspections.json")
     if inspections_json is not None and not get_all_inspections():
+        offset = _compute_inspection_offset(inspections_json)
         for item in inspections_json:
+            for key in ("planned_start", "planned_end", "actual_start", "actual_end", "created_at"):
+                if key in item:
+                    item[key] = _shift_date(item[key], offset)
             save_inspection(item)
 
     knowledge_json = _read_mock_json("knowledge.json")

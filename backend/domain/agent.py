@@ -73,7 +73,7 @@ class AgentDecision:
 class AgentEngine:
     """Agent engine with rule-based, AI-based, and tool-calling analysis."""
 
-    def __init__(self, client: Optional[AsyncOpenAI] = None, model: str = "qwen-plus"):
+    def __init__(self, client: Optional[AsyncOpenAI] = None, model: str = "qwen-turbo"):
         self._client = client
         self._model = model
         self._tool_executor = execute_tool

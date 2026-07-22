@@ -20,7 +20,7 @@ VL_PROMPT = (
 async def analyze_image(
     client: AsyncOpenAI,
     image_base64: str,
-    model: str = "qwen-vl-max",
+    model: str = "qwen-vl-plus",
     custom_prompt: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Analyze a railway track image using DashScope VL model."""

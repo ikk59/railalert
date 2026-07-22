@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.4.0）
+# 代码实际状态快照（v3.5.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-22
-> 适用版本：v3.4.0
+> 适用版本：v3.5.0
 
 ---
 
@@ -17,7 +17,7 @@
 | `db.py` | SQLite 持久化（8张表） |
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py） |
+| `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py / data_cleanup.py） |
 | `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（repository.py / decision_repository.py 等） |
@@ -45,7 +45,7 @@ chromadb>=0.5.0
 | MQTT Broker | `10.183.234.253:1883`（默认） | 环境变量 `MQTT_BROKER` / `MQTT_PORT` |
 | MQTT Topic | `railway/foreign_body/detect`（默认） | 环境变量 `MQTT_TOPIC` |
 | DASHSCOPE_API_KEY | — | 环境变量（.env） |
-| AI 模型 | `qwen-plus`（文本）/ `qwen-vl-max`（视觉） | 硬编码 |
+| AI 模型 | `qwen-turbo`（文本）/ `qwen-vl-plus`（视觉） | 硬编码 |
 | `ALLOWED_ORIGINS` | `http://localhost:3000`（默认） | 环境变量 |
 | AI 限流 | `5/minute`（每 IP） | 硬编码 |
 
@@ -139,9 +139,9 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 |--------|-----|------|
 | `DEMO_MODE` | `true` / `false`（默认 false） | 启用后自动生成模拟检测事件（4秒/条），无需 MQTT Broker |
 | 数据格式 | 与 `DetectionData` 完全一致 | 20 字段，走同一处理管线（Pydantic 校验 + SSE 推送） |
-| 设备数量 | 10 台（鲁班猫-001 ~ 010） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
+| 设备数量 | 10 台（DEV-001~010，各异设备类型：球机/热成像/激光/雷达等） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
 | AI 分析 | 所有告警统一走 Agent 引擎（规则优先 → AI 兜底），不再硬编码占位符 | v3.4.0 起 Demo/非Demo 同一管线 |
-| 历史数据 | SQLite 持续增长 | 无清理机制，比赛演示 5 分钟 ≈ 75 条 |
+| 历史数据 | SQLite 持续增长 | v3.5.0 起有定时清理（每 6h）+ 手动清理端点，见 §1.9 |
 
 ### 1.7 容器化部署（v3.3.0 新增）
 
@@ -207,6 +207,27 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | Agent Prompt 无判断标准 | v3.4.0：明确 confirm/ignore/escalate 适用场景，要求引用具体告警数据，避免千篇一律 |
 | AIPage 工具链无可视化 | v3.4.0：`ToolCallsDisplay` 改为垂直流程链（编号节点 + 连接线 + 可展开 args/result） |
 | 旧数据残留 `agent_source='demo'` | v3.4.0：数据库迁移 453 条 `'demo'` → `'system'`，reasoning 统一为"系统自动分析" |
+
+### 1.9 数据管理 / 清理机制（v3.5.0 新增）
+
+| 组件 | 说明 | 状态 |
+|------|------|------|
+| 代码位置 | `domain/data_cleanup.py`（cleanup_old_data / cleanup_conversations / vacuum_db / run_full_cleanup） | ✅ 已实现 |
+| 定时清理 | `main.py` lifespan 启动 `_periodic_cleanup()`，每 6 小时执行一次 `run_full_cleanup` | ✅ 已实现 |
+| 手动清理 | `POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=30` | ✅ 已实现 |
+| 种子时间同步 | `db.seed_initial_data()` 计算日期偏移，把 inspections 平移到"最近 6 天"，knowledge 历史日期保持不变 | ✅ 已实现 |
+
+**保留策略**：
+
+| 表 | 保留期 | 清理规则 |
+|------|--------|----------|
+| `detections` | 7 天 | 按 `created_at` 删除过期记录 |
+| `alert_overrides` | 关联存在 | 仅当 `alarm_id` 不再出现于任何 detection 时删除（避免孤儿/误删） |
+| `agent_decisions` | 7 天 | 按 `created_at` 删除过期记录 |
+| `conversations` / `messages` | 30 天 | 按 `updated_at` 删除过期会话及其消息 |
+| `inspections` / `knowledge_items` | 不清理 | 有长期业务价值，不自动删除 |
+
+> 清理后执行 `VACUUM` 回收磁盘空间。`alert_overrides` 孤儿判定使用 `json_extract(data, '$.alarm_id')`（SQLite ≥ 3.38）。
 
 ---
 
@@ -289,6 +310,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/api/alerts/{alarm_id}/decisions` | 决策历史时间线 |
 | POST | `/api/alerts/{alarm_id}/review` | 人工审批（approve/override/dismiss） |
 | GET | `/api/agent/stats` | Agent 统计 |
+| POST | `/api/admin/cleanup` | 数据保留清理 + VACUUM（v3.5.0，参数 detection_retention_days / conversation_retention_days） |
 | GET | `/api/chat/roles` | AI 对话角色列表（v3.2.0） |
 | GET | `/api/chat/conversations` | 对话列表（支持 role 过滤）（v3.2.0） |
 | POST | `/api/chat/conversations` | 新建对话（v3.2.0） |

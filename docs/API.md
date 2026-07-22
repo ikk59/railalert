@@ -452,6 +452,51 @@ eventSource.onmessage = (event) => {
 
 ---
 
+### POST `/api/admin/cleanup`（v3.5.0）
+
+手动触发数据保留清理，删除过期记录并执行 `VACUUM` 回收磁盘空间。
+
+**Query 参数**：
+
+| 参数 | 类型 | 默认 | 说明 |
+|------|------|------|------|
+| `detection_retention_days` | int | 7 | detections / alert_overrides / agent_decisions 保留天数（≥1） |
+| `conversation_retention_days` | int | 30 | conversations / messages 保留天数（≥1） |
+
+**请求示例**：
+```
+POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=30
+```
+
+**响应示例**：
+```json
+{
+  "deleted_detections": 120,
+  "deleted_overrides": 85,
+  "deleted_decisions": 60,
+  "cutoff": "2026-07-15T21:50:20.383355",
+  "deleted_conversations": 0,
+  "deleted_messages": 0,
+  "vacuum": true
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `deleted_detections` | 删除的过期检测记录数 |
+| `deleted_overrides` | 删除的孤儿告警覆盖数（alarm_id 已无任何 detection） |
+| `deleted_decisions` | 删除的过期 Agent 决策数 |
+| `deleted_conversations` | 删除的过期对话数 |
+| `deleted_messages` | 删除的过期消息数 |
+| `vacuum` | 是否执行了 VACUUM |
+
+**错误响应**：
+- `422`：`retention_days < 1`
+
+> 后台另有定时任务每 6 小时自动执行一次完整清理（默认 7 天 / 30 天保留期）。
+
+---
+
 ### POST `/api/ai-analyze`
 
 AI 分析对话接口，调用阿里云百炼 Qwen-Plus 模型。

@@ -15,16 +15,16 @@ from typing import Any, Dict
 logger = logging.getLogger(__name__)
 
 DEVICES = [
-    {"device_id": "DEV-001", "device_name": "鲁班猫-001", "install_position": "K100+200", "rail_section": "上行线"},
-    {"device_id": "DEV-002", "device_name": "鲁班猫-002", "install_position": "K100+500", "rail_section": "下行线"},
-    {"device_id": "DEV-003", "device_name": "鲁班猫-003", "install_position": "K101+100", "rail_section": "上行线"},
-    {"device_id": "DEV-004", "device_name": "鲁班猫-004", "install_position": "K101+800", "rail_section": "下行线"},
-    {"device_id": "DEV-005", "device_name": "鲁班猫-005", "install_position": "K102+300", "rail_section": "上行线"},
-    {"device_id": "DEV-006", "device_name": "鲁班猫-006", "install_position": "K102+700", "rail_section": "下行线"},
-    {"device_id": "DEV-007", "device_name": "鲁班猫-007", "install_position": "K103+100", "rail_section": "上行线"},
-    {"device_id": "DEV-008", "device_name": "鲁班猫-008", "install_position": "K103+600", "rail_section": "下行线"},
-    {"device_id": "DEV-009", "device_name": "鲁班猫-009", "install_position": "K104+200", "rail_section": "上行线"},
-    {"device_id": "DEV-010", "device_name": "鲁班猫-010", "install_position": "K104+500", "rail_section": "下行线"},
+    {"device_id": "DEV-001", "device_name": "高清网络球机-01", "install_position": "K100+200", "rail_section": "上行线"},
+    {"device_id": "DEV-002", "device_name": "红外热成像仪-02", "install_position": "K100+500", "rail_section": "下行线"},
+    {"device_id": "DEV-003", "device_name": "激光异物检测仪-03", "install_position": "K101+100", "rail_section": "上行线"},
+    {"device_id": "DEV-004", "device_name": "AI边缘分析盒-04", "install_position": "K101+800", "rail_section": "下行线"},
+    {"device_id": "DEV-005", "device_name": "双目立体相机-05", "install_position": "K102+300", "rail_section": "上行线"},
+    {"device_id": "DEV-006", "device_name": "毫米波雷达-06", "install_position": "K102+700", "rail_section": "下行线"},
+    {"device_id": "DEV-007", "device_name": "智能监控终端-07", "install_position": "K103+100", "rail_section": "上行线"},
+    {"device_id": "DEV-008", "device_name": "轨道状态监测仪-08", "install_position": "K103+600", "rail_section": "下行线"},
+    {"device_id": "DEV-009", "device_name": "周界防范探测器-09", "install_position": "K104+200", "rail_section": "上行线"},
+    {"device_id": "DEV-010", "device_name": "视频分析一体机-10", "install_position": "K104+500", "rail_section": "下行线"},
 ]
 
 FOREIGN_BODY_TYPES = ["金属碎片", "岩石", "塑料袋", "树枝", "动物", "其他"]

@@ -15,10 +15,10 @@ logger = logging.getLogger(__name__)
 class ChatEngine:
     """Multi-turn chat engine with role, vision, and tool calling support."""
 
-    def __init__(self, client: Optional[AsyncOpenAI] = None, model: str = "qwen-plus"):
+    def __init__(self, client: Optional[AsyncOpenAI] = None, model: str = "qwen-turbo"):
         self._client = client
         self._model = model
-        self._vl_model = "qwen-vl-max"
+        self._vl_model = "qwen-vl-plus"
         self._tool_executor = None
 
     def set_tool_executor(self, executor) -> None:
