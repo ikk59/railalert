@@ -352,6 +352,36 @@ def save_knowledge_item(data: Dict[str, Any], bucket: str = None) -> None:
         conn.close()
 
 
+def delete_knowledge_item(knowledge_id: str) -> bool:
+    """Delete a knowledge item and its reference logs. Returns True if a row was deleted."""
+    conn = _get_conn()
+    try:
+        cursor = conn.execute("DELETE FROM knowledge_items WHERE id = ?", (knowledge_id,))
+        conn.execute("DELETE FROM knowledge_references WHERE knowledge_id = ?", (knowledge_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+    finally:
+        conn.close()
+
+
+def get_knowledge_item(knowledge_id: str) -> Optional[Dict[str, Any]]:
+    """Return a single knowledge item with its storage bucket, or None."""
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT category, data, reference_count FROM knowledge_items WHERE id = ?",
+            (knowledge_id,),
+        ).fetchone()
+        if not row:
+            return None
+        item = json.loads(row["data"])
+        item["bucket"] = row["category"]
+        item["reference_count"] = row["reference_count"] or 0
+        return item
+    finally:
+        conn.close()
+
+
 def get_knowledge_by_category(category: str) -> List[Dict[str, Any]]:
     conn = _get_conn()
     try:

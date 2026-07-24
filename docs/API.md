@@ -412,6 +412,64 @@ eventSource.onmessage = (event) => {
 
 ---
 
+### POST `/api/knowledge`（v3.8.0）
+
+创建知识条目。ID 由后端按分类前缀自动生成（`DEV-` / `RPR-` / `REG-` / `CASE-` + 8 位短码）。创建后同步重建向量索引（向量库不可用时静默跳过）。
+
+**请求体**：
+```json
+{
+  "category": "devices",
+  "item": {
+    "title": "轨旁摄像头",
+    "location": "K100+200",
+    "model": "TC-2000",
+    "tags": ["摄像头", "轨旁"],
+    "description": "…"
+  }
+}
+```
+
+| 字段 | 必填 | 说明 |
+|------|------|------|
+| `category` | ✅ | `devices` / `repairs` / `regulations` / `cases` |
+| `item.title` | ✅ | 条目名称 |
+| `item.description` | 否 | 默认 `""` |
+| `item.tags` | 否 | 默认 `[]` |
+| 分类专属字段 | 否 | 如 devices: location/model/manufacturer；cases: foreign_body/alarm_level 等 |
+
+**响应**：`201` 返回完整条目（含生成的 `id`）。错误：`422` 分类非法或 title 缺失。
+
+---
+
+### PUT `/api/knowledge/{knowledge_id}`（v3.8.0）
+
+更新知识条目（整体替换），同步重建向量索引。请求体同 POST。**响应**：`200` 返回更新后的条目；`404` ID 不存在。
+
+---
+
+### DELETE `/api/knowledge/{knowledge_id}`（v3.8.0）
+
+删除知识条目，同时清除其向量索引和 `knowledge_references` 引用日志。**响应**：`204`；`404` ID 不存在。
+
+---
+
+### POST `/api/knowledge/upload`（v3.8.0）
+
+上传文档（multipart/form-data），解析全文后创建知识条目：全文存入 `description`，文件名存入 `source_file`，自动切块进入向量索引。
+
+**表单字段**：
+
+| 字段 | 必填 | 说明 |
+|------|------|------|
+| `file` | ✅ | TXT / MD / DOCX，最大 5 MB |
+| `category` | ✅ | 目标分类 |
+| `title` | 否 | 默认取文件名（去扩展名） |
+
+**响应**：`201` 返回创建的条目。错误：`422` 格式不支持 / 内容为空 / 分类非法。
+
+---
+
 ### PUT `/api/alerts/{alarm_id}/status`
 
 更新指定告警的人工确认状态（v2.7.0 实现）。

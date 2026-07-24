@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactECharts from "echarts-for-react";
-import { Cpu, Wrench, FileText, History, ExternalLink } from "lucide-react";
+import { Cpu, Wrench, FileText, History, ExternalLink, ChevronLeft, ChevronRight, Pencil, Trash2, Upload } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import KpiCard from "@/components/ui/KpiCard";
+import Modal from "@/components/ui/Modal";
+import KnowledgeForm from "@/components/KnowledgeForm";
 import {
   getKnowledge,
   searchKnowledge,
   getKnowledgeStats,
   getKnowledgeNeighbors,
   getKnowledgeCitations,
+  createKnowledge,
+  updateKnowledge,
+  deleteKnowledge,
+  uploadKnowledgeDocument,
 } from "@/services/api";
 import type {
   KnowledgeStats,
@@ -93,11 +99,26 @@ export default function KnowledgePage() {
     edges: { source: string; target: string; weight: number }[];
   } | null>(null);
   const [citations, setCitations] = useState<KnowledgeCitationsResponse | null>(null);
+  const [formModal, setFormModal] = useState<{ mode: "create" | "edit"; item?: KnowledgeItem } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<KnowledgeItem | null>(null);
+  const [uploadModal, setUploadModal] = useState(false);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout>>(null);
 
   const urlId = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get("id");
+  }, []);
+
+  const refreshKnowledge = useCallback(async () => {
+    const data = await getKnowledge();
+    setKnowledge(data);
+    setError(null);
+    getKnowledgeStats().then(setStats).catch(() => {});
+    return data;
   }, []);
 
   useEffect(() => {
@@ -133,6 +154,62 @@ export default function KnowledgePage() {
       cancelled = true;
     };
   }, [urlId]);
+
+  const handleFormSubmit = useCallback(
+    async (item: Partial<KnowledgeItem>) => {
+      if (!formModal) return;
+      setSubmitting(true);
+      try {
+        if (formModal.mode === "create") {
+          const created = await createKnowledge(activeCategory, item);
+          await refreshKnowledge();
+          setSelectedId(created.id);
+        } else if (formModal.item) {
+          await updateKnowledge(formModal.item.id, activeCategory, item);
+          await refreshKnowledge();
+        }
+        setFormModal(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [formModal, activeCategory, refreshKnowledge]
+  );
+
+  const handleDeleteConfirm = useCallback(async () => {
+    if (!deleteTarget) return;
+    setSubmitting(true);
+    try {
+      await deleteKnowledge(deleteTarget.id);
+      setDeleteTarget(null);
+      setSelectedId(null);
+      await refreshKnowledge();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [deleteTarget, refreshKnowledge]);
+
+  const handleUploadSubmit = useCallback(async () => {
+    if (!uploadFile) return;
+    setSubmitting(true);
+    setUploadError(null);
+    try {
+      const created = await uploadKnowledgeDocument(uploadFile, activeCategory, uploadTitle || undefined);
+      await refreshKnowledge();
+      setUploadModal(false);
+      setUploadFile(null);
+      setUploadTitle("");
+      setSelectedId(created.id);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }, [uploadFile, uploadTitle, activeCategory, refreshKnowledge]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -212,6 +289,19 @@ export default function KnowledgePage() {
   }, [items, selectedId, knowledge]);
 
   const activeCat = categories.find((c) => c.key === activeCategory)!;
+
+  const currentIndex = useMemo(() => {
+    if (!selectedId) return -1;
+    return items.findIndex((i) => i.id === selectedId);
+  }, [selectedId, items]);
+
+  const handlePrev = useCallback(() => {
+    if (currentIndex > 0) setSelectedId(items[currentIndex - 1].id);
+  }, [currentIndex, items]);
+
+  const handleNext = useCallback(() => {
+    if (currentIndex >= 0 && currentIndex < items.length - 1) setSelectedId(items[currentIndex + 1].id);
+  }, [currentIndex, items]);
 
   const handleNeighborClick = (neighborId: string) => {
     const neighborCategory = neighbors?.nodes.find((n) => n.id === neighborId)?.category;
@@ -306,8 +396,18 @@ export default function KnowledgePage() {
                   }
                 }}
               />
-              <button className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] transition-colors">
+              <button
+                onClick={() => setFormModal({ mode: "create" })}
+                className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] transition-colors"
+              >
                 + 新增
+              </button>
+              <button
+                onClick={() => { setUploadModal(true); setUploadError(null); }}
+                className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#10b981] hover:text-[#10b981] transition-colors flex items-center gap-1"
+              >
+                <Upload size={10} />
+                上传文档
               </button>
             </div>
           }
@@ -315,12 +415,50 @@ export default function KnowledgePage() {
         >
           {selected ? (
             <div className="overflow-y-auto flex flex-col min-h-0">
-              <button
-                onClick={() => setSelectedId(null)}
-                className="text-[10px] font-mono text-[#06b6d4] hover:underline mb-3 text-left"
-              >
-                ← 返回列表
-              </button>
+              <div className="flex items-center gap-2 mb-3">
+                <button
+                  onClick={() => setSelectedId(null)}
+                  className="text-[10px] font-mono text-[#06b6d4] hover:underline"
+                >
+                  ← 返回列表
+                </button>
+                <div className="flex-1" />
+                <button
+                  onClick={handlePrev}
+                  disabled={currentIndex <= 0}
+                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  style={{ borderRadius: 2 }}
+                >
+                  <ChevronLeft size={12} />
+                </button>
+                <span className="font-mono text-[10px] text-[#64748b] min-w-[48px] text-center">
+                  {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ""}
+                </span>
+                <button
+                  onClick={handleNext}
+                  disabled={currentIndex < 0 || currentIndex >= items.length - 1}
+                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  style={{ borderRadius: 2 }}
+                >
+                  <ChevronRight size={12} />
+                </button>
+                <button
+                  onClick={() => setFormModal({ mode: "edit", item: selected })}
+                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#f59e0b] hover:text-[#f59e0b] transition-colors"
+                  style={{ borderRadius: 2 }}
+                  title="编辑"
+                >
+                  <Pencil size={12} />
+                </button>
+                <button
+                  onClick={() => setDeleteTarget(selected)}
+                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#ef4444] hover:text-[#ef4444] transition-colors"
+                  style={{ borderRadius: 2 }}
+                  title="删除"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
               <KnowledgeDetail item={selected} category={activeCategory} />
             </div>
           ) : (
@@ -359,6 +497,135 @@ export default function KnowledgePage() {
           )}
         </div>
       </div>
+
+      <Modal
+        title={formModal?.mode === "create" ? `新增 · ${activeCat.title}` : `编辑 · ${formModal?.item?.id ?? ""}`}
+        open={formModal !== null}
+        onClose={() => setFormModal(null)}
+      >
+        {formModal && (
+          <KnowledgeForm
+            key={`${formModal.mode}-${formModal.item?.id ?? "new"}-${activeCategory}`}
+            category={activeCategory}
+            initial={formModal.item ?? null}
+            onSubmit={handleFormSubmit}
+            onCancel={() => setFormModal(null)}
+            submitting={submitting}
+          />
+        )}
+      </Modal>
+
+      <Modal
+        title="确认删除"
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        width={420}
+        footer={
+          <>
+            <button
+              onClick={() => setDeleteTarget(null)}
+              disabled={submitting}
+              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#64748b] transition-colors disabled:opacity-40"
+              style={{ borderRadius: 2 }}
+            >
+              取消
+            </button>
+            <button
+              onClick={handleDeleteConfirm}
+              disabled={submitting}
+              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#ef4444] text-[#ef4444] hover:bg-[#ef4444]/10 transition-colors disabled:opacity-40"
+              style={{ borderRadius: 2 }}
+            >
+              {submitting ? "删除中…" : "确认删除"}
+            </button>
+          </>
+        }
+      >
+        <div className="font-mono text-[11px] text-[#9ca3af] leading-relaxed">
+          确定要删除知识条目
+          <span className="text-[#06b6d4]"> {deleteTarget?.id} </span>
+          <span className="text-[#e5e7eb]">「{deleteTarget?.title}」</span>
+          吗？此操作将同时清除其向量索引和引用记录，不可恢复。
+        </div>
+      </Modal>
+
+      <Modal
+        title={`上传文档 · ${activeCat.title}`}
+        open={uploadModal}
+        onClose={() => { setUploadModal(false); setUploadFile(null); setUploadTitle(""); setUploadError(null); }}
+        width={460}
+        footer={
+          <>
+            <button
+              onClick={() => { setUploadModal(false); setUploadFile(null); setUploadTitle(""); setUploadError(null); }}
+              disabled={submitting}
+              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#64748b] transition-colors disabled:opacity-40"
+              style={{ borderRadius: 2 }}
+            >
+              取消
+            </button>
+            <button
+              onClick={handleUploadSubmit}
+              disabled={!uploadFile || submitting}
+              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#10b981] text-[#10b981] hover:bg-[#10b981]/10 transition-colors disabled:opacity-40"
+              style={{ borderRadius: 2 }}
+            >
+              {submitting ? "上传中…" : "上传"}
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <div
+            className="border border-dashed border-[#2e4470] hover:border-[#10b981] transition-colors p-6 text-center cursor-pointer"
+            style={{ borderRadius: 4 }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const f = e.dataTransfer.files?.[0];
+              if (f) setUploadFile(f);
+            }}
+            onClick={() => document.getElementById("knowledge-upload-input")?.click()}
+          >
+            <Upload size={20} className="mx-auto mb-2 text-[#64748b]" />
+            {uploadFile ? (
+              <div className="font-mono text-[11px] text-[#10b981]">{uploadFile.name}（{(uploadFile.size / 1024).toFixed(1)} KB）</div>
+            ) : (
+              <div className="font-mono text-[11px] text-[#64748b]">
+                拖拽文件到此处，或点击选择文件
+                <br />
+                <span className="text-[10px]">支持 TXT / Markdown / DOCX，最大 5 MB</span>
+              </div>
+            )}
+            <input
+              id="knowledge-upload-input"
+              type="file"
+              accept=".txt,.md,.markdown,.docx"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) setUploadFile(f);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <div>
+            <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">标题（可选，默认取文件名）</label>
+            <input
+              type="text"
+              className="w-full bg-[#1a2f50] border border-[#2e4470] px-2 py-1.5 font-mono text-[11px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none transition-colors"
+              style={{ borderRadius: 2 }}
+              value={uploadTitle}
+              onChange={(e) => setUploadTitle(e.target.value)}
+              placeholder={uploadFile ? uploadFile.name.replace(/\.[^.]+$/, "") : ""}
+            />
+          </div>
+          <div className="font-mono text-[10px] text-[#64748b] leading-relaxed">
+            文档全文将被解析并存入「描述」字段，自动切块后进入向量索引，可被语义搜索和 Agent 引用。
+          </div>
+          {uploadError && <div className="font-mono text-[10px] text-[#ef4444]">{uploadError}</div>}
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -374,9 +641,21 @@ function MicroGraph({
   edges: { source: string; target: string; weight: number }[];
   onNodeClick: (id: string) => void;
 }) {
-  if (nodes.length === 0) {
+  const uniqueNodes = useMemo(() => {
+    const seen = new Map<string, KnowledgeNeighbor>();
+    for (const n of nodes) {
+      if (n.id !== centerId && !seen.has(n.id)) {
+        seen.set(n.id, n);
+      }
+    }
+    return Array.from(seen.values());
+  }, [nodes, centerId]);
+
+  if (uniqueNodes.length === 0) {
     return <div className="py-8 text-center text-[#64748b] text-xs font-mono">暂无关联节点</div>;
   }
+
+  const nodeIds = new Set([centerId, ...uniqueNodes.map((n) => n.id)]);
 
   const option = {
     tooltip: {
@@ -411,7 +690,7 @@ function MicroGraph({
             refs: 0,
             weight: 0,
           },
-          ...nodes.map((n) => ({
+          ...uniqueNodes.map((n) => ({
             id: n.id,
             name: n.title.slice(0, 12),
             symbolSize: Math.max(10, 10 + n.refs * 3),
@@ -423,11 +702,13 @@ function MicroGraph({
             weight: n.weight,
           })),
         ],
-        edges: edges.map((e) => ({
-          source: centerId,
-          target: e.target,
-          lineStyle: { width: Math.max(1, e.weight * 2), color: "#2E4470" },
-        })),
+        edges: edges
+          .filter((e) => nodeIds.has(e.target))
+          .map((e) => ({
+            source: centerId,
+            target: e.target,
+            lineStyle: { width: Math.max(1, e.weight * 2), color: "#2E4470" },
+          })),
         emphasis: {
           focus: "adjacency",
           lineStyle: { width: 2 },
@@ -441,9 +722,12 @@ function MicroGraph({
       option={option}
       style={{ height: "100%", width: "100%" }}
       onEvents={{
-        click: (params: { dataType: string; data: Record<string, unknown> }) => {
-          if (params.dataType === "node" && (params.data as { id: string }).id !== centerId) {
-            onNodeClick((params.data as { id: string }).id);
+        click: (params: { dataType?: string; data?: Record<string, unknown> }) => {
+          if (params.dataType === "node" && params.data && typeof (params.data as { id: string }).id === "string") {
+            const clickedId = (params.data as { id: string }).id;
+            if (clickedId !== centerId) {
+              onNodeClick(clickedId);
+            }
           }
         },
       }}
@@ -618,6 +902,9 @@ function KnowledgeDetail({ item, category }: { item: KnowledgeItem; category: Ca
           <Field label="分类" value={item.category} />
           <Field label="状态" value={item.status} tone={item.status === "正常" || item.status === "现行" || item.status === "已处置" ? "#10b981" : "#f59e0b"} />
           <Field label="被引用次数" value={String(item.reference_count ?? 0)} tone={(item.reference_count ?? 0) > 0 ? "#f59e0b" : "#64748b"} />
+          {typeof item.source_file === "string" && item.source_file && (
+            <Field label="来源文件" value={item.source_file} tone="#10b981" />
+          )}
         </div>
       </div>
 

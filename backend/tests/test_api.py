@@ -128,3 +128,129 @@ def test_api_analytics_with_data(client, db_module):
     assert body["summary"]["totalAlerts"] == 2
     assert len(body["distribution"]) >= 1
     assert len(body["levelStats"]) >= 1
+
+
+# ---------- Knowledge CRUD ----------
+
+def test_knowledge_create_returns_201_with_generated_id(client):
+    res = client.post("/api/knowledge", json={
+        "category": "devices",
+        "item": {"title": "测试摄像头", "location": "K1+000", "model": "TC-100"},
+    })
+    assert res.status_code == 201
+    body = res.json()
+    assert body["id"].startswith("DEV-")
+    assert body["title"] == "测试摄像头"
+    assert body["description"] == ""
+    assert body["tags"] == []
+
+
+def test_knowledge_create_invalid_category_returns_422(client):
+    res = client.post("/api/knowledge", json={
+        "category": "unknown",
+        "item": {"title": "x"},
+    })
+    assert res.status_code == 422
+
+
+def test_knowledge_create_missing_title_returns_422(client):
+    res = client.post("/api/knowledge", json={
+        "category": "devices",
+        "item": {"location": "K1+000"},
+    })
+    assert res.status_code == 422
+
+
+def test_knowledge_update_existing_item(client):
+    created = client.post("/api/knowledge", json={
+        "category": "cases",
+        "item": {"title": "原始标题", "foreign_body": "落石"},
+    }).json()
+    res = client.put(f"/api/knowledge/{created['id']}", json={
+        "category": "cases",
+        "item": {"title": "更新标题", "foreign_body": "金属碎片", "description": "新描述"},
+    })
+    assert res.status_code == 200
+    body = res.json()
+    assert body["id"] == created["id"]
+    assert body["title"] == "更新标题"
+    assert body["description"] == "新描述"
+
+
+def test_knowledge_update_not_found_returns_404(client):
+    res = client.put("/api/knowledge/DEV-NOT-EXIST", json={
+        "category": "devices",
+        "item": {"title": "x"},
+    })
+    assert res.status_code == 404
+
+
+def test_knowledge_delete_removes_item(client):
+    created = client.post("/api/knowledge", json={
+        "category": "regulations",
+        "item": {"title": "待删除规程", "doc_type": "标准"},
+    }).json()
+    res = client.delete(f"/api/knowledge/{created['id']}")
+    assert res.status_code == 204
+    assert client.put(f"/api/knowledge/{created['id']}", json={
+        "category": "regulations", "item": {"title": "x"},
+    }).status_code == 404
+
+
+def test_knowledge_delete_not_found_returns_404(client):
+    res = client.delete("/api/knowledge/CASE-NOT-EXIST")
+    assert res.status_code == 404
+
+
+# ---------- Knowledge document upload ----------
+
+def test_knowledge_upload_txt_creates_item(client):
+    content = "轨旁摄像头巡检规程\n一、每日检查镜头清洁度。\n二、每周校准角度。".encode("utf-8")
+    res = client.post(
+        "/api/knowledge/upload",
+        files={"file": ("巡检规程.txt", content, "text/plain")},
+        data={"category": "regulations", "title": "摄像头巡检规程"},
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["id"].startswith("REG-")
+    assert body["title"] == "摄像头巡检规程"
+    assert "镜头清洁度" in body["description"]
+    assert body["source_file"] == "巡检规程.txt"
+
+
+def test_knowledge_upload_default_title_from_filename(client):
+    res = client.post(
+        "/api/knowledge/upload",
+        files={"file": ("notes.md", "# 标题\n内容".encode("utf-8"), "text/markdown")},
+        data={"category": "regulations"},
+    )
+    assert res.status_code == 201
+    assert res.json()["title"] == "notes"
+
+
+def test_knowledge_upload_unsupported_format_returns_422(client):
+    res = client.post(
+        "/api/knowledge/upload",
+        files={"file": ("data.csv", "a,b".encode("utf-8"), "text/csv")},
+        data={"category": "regulations"},
+    )
+    assert res.status_code == 422
+
+
+def test_knowledge_upload_empty_file_returns_422(client):
+    res = client.post(
+        "/api/knowledge/upload",
+        files={"file": ("empty.txt", b"   ", "text/plain")},
+        data={"category": "regulations"},
+    )
+    assert res.status_code == 422
+
+
+def test_knowledge_upload_invalid_category_returns_422(client):
+    res = client.post(
+        "/api/knowledge/upload",
+        files={"file": ("doc.txt", "内容".encode("utf-8"), "text/plain")},
+        data={"category": "unknown"},
+    )
+    assert res.status_code == 422

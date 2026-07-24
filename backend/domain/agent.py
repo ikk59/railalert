@@ -208,18 +208,6 @@ class AgentEngine:
                         data, collected_tool_calls, reasoning, ai_steps
                     )
 
-                    import db as _db
-                    knowledge_ids = []
-                    for tc in collected_tool_calls:
-                        if tc["name"] == "search_knowledge" and tc.get("result", {}).get("items"):
-                            for item in tc["result"]["items"]:
-                                if item.get("source"):
-                                    knowledge_ids.append(item["source"])
-                    if knowledge_ids:
-                        _db.increment_knowledge_reference_counts(
-                            knowledge_ids, "agent_decision", alarm_id, alarm_id
-                        )
-
                     logger.info(
                         "Agent AI 分析 成功 alarm_id=%s action=%s confidence=%.2f tools=%d",
                         alarm_id, action, confidence, len(collected_tool_calls)
@@ -237,18 +225,6 @@ class AgentEngine:
 
             logger.warning("Agent AI 分析 达到最大轮次 alarm_id=%s", alarm_id)
 
-            import db as _db
-            knowledge_ids = []
-            for tc in collected_tool_calls:
-                if tc["name"] == "search_knowledge" and tc.get("result", {}).get("items"):
-                    for item in tc["result"]["items"]:
-                        if item.get("source"):
-                            knowledge_ids.append(item["source"])
-            if knowledge_ids:
-                _db.increment_knowledge_reference_counts(
-                    knowledge_ids, "agent_decision", alarm_id, alarm_id
-                )
-
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="ai",
@@ -263,18 +239,6 @@ class AgentEngine:
 
         except Exception as e:
             logger.error("Agent AI 分析 失败 alarm_id=%s error=%s", alarm_id, str(e))
-
-            import db as _db
-            knowledge_ids = []
-            for tc in collected_tool_calls:
-                if tc["name"] == "search_knowledge" and tc.get("result", {}).get("items"):
-                    for item in tc["result"]["items"]:
-                        if item.get("source"):
-                            knowledge_ids.append(item["source"])
-            if knowledge_ids:
-                _db.increment_knowledge_reference_counts(
-                    knowledge_ids, "agent_decision", alarm_id, alarm_id
-                )
 
             return AgentDecision(
                 alarm_id=alarm_id,

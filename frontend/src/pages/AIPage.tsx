@@ -493,6 +493,11 @@ function MessageBubble({ message, roleName }: { message: ChatMessage; roleName?:
         {message.cited_knowledge && message.cited_knowledge.length > 0 && (
           <CitedKnowledgeDisplay items={message.cited_knowledge} />
         )}
+        {message.created_at && (
+          <div className="font-mono text-[9px] text-[#64748b] mt-1">
+            {message.created_at.slice(11, 16)}
+          </div>
+        )}
       </div>
     </div>
   );

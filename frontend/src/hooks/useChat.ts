@@ -11,7 +11,9 @@ import {
 
 export function useChat() {
   const [roles, setRoles] = useState<ChatRole[]>([]);
-  const [activeRole, setActiveRole] = useState<string>("safety_expert");
+  const [activeRole, setActiveRole] = useState<string>(() => {
+    return localStorage.getItem("chat_active_role") || "safety_expert";
+  });
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -56,6 +58,7 @@ export function useChat() {
 
   const handleSelectRole = useCallback((roleKey: string) => {
     setActiveRole(roleKey);
+    localStorage.setItem("chat_active_role", roleKey);
   }, []);
 
   const handleSelectConversation = useCallback((convId: string) => {
@@ -63,6 +66,7 @@ export function useChat() {
     const conv = conversations.find((c) => c.id === convId);
     if (conv) {
       setActiveRole(conv.role);
+      localStorage.setItem("chat_active_role", conv.role);
     }
     setActiveConvId(convId);
   }, [activeConvId, conversations]);

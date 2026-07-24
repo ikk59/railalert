@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.7.0）
+# 代码实际状态快照（v3.8.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-22
-> 适用版本：v3.7.0
+> 适用版本：v3.8.0
 
 ---
 
@@ -18,7 +18,7 @@
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
 | `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py / data_cleanup.py） |
-| `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py） |
+| `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py / doc_parser.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（repository.py / decision_repository.py 等） |
 
@@ -36,6 +36,7 @@ openai==1.12.0
 python-dotenv==1.0.1
 python-multipart
 chromadb>=0.5.0
+python-docx>=1.0.0
 ```
 
 ### 1.3 配置
@@ -254,6 +255,8 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | 微图谱 | 右侧 260px 面板：ECharts force graph 展示选中条目的 Top-8 邻居，`tooltip.confine` + `animation: false` 防频闪 | ✅ v3.7.0 |
 | Agent 引用时间线 | 右侧面板下半区：列出所有引用此条目的 Agent 决策，含操作类型、置信度、告警 ID 可点击跳转 | ✅ v3.7.0 |
 | 决策历史 | AlertsPage 详情新增决策时间线，`search_knowledge` 工具调用的知识 ID 可点击跳转 KnowledgePage | ✅ v3.7.0 |
+| 条目 CRUD | `POST/PUT/DELETE /api/knowledge`（ID 按分类前缀自动生成）；前端 Modal 表单（分类专属字段）+ 删除二次确认；写操作同步重建向量索引 | ✅ v3.8.0 |
+| 文档上传 | `POST /api/knowledge/upload`（TXT/MD/DOCX，≤5MB）→ `doc_parser.py` 提取全文入 description + `source_file` 字段 → 自动切块入向量库；前端拖拽上传 Modal | ✅ v3.8.0 |
 
 **前端变更**：
 - `KnowledgePage`：新增 KPI 行、列表/图谱 Tab 切换、语义搜索、引用列、图谱视图
@@ -340,6 +343,10 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/api/knowledge/graph` | 知识图谱数据（nodes + edges）（v3.6.0） |
 | GET | `/api/knowledge/{id}/neighbors` | 指定条目的关联邻居（v3.7.0） |
 | GET | `/api/knowledge/{id}/citations` | 引用此条目的 Agent/Chat 决策记录（v3.7.0） |
+| POST | `/api/knowledge` | 创建知识条目（ID 按分类前缀自动生成 + 向量索引）（v3.8.0） |
+| PUT | `/api/knowledge/{id}` | 更新知识条目（同步重建向量索引）（v3.8.0） |
+| DELETE | `/api/knowledge/{id}` | 删除知识条目（同步清向量 + 引用日志）（v3.8.0） |
+| POST | `/api/knowledge/upload` | 上传文档（TXT/MD/DOCX）解析入库（v3.8.0） |
 | GET | `/api/analytics` | 数据分析聚合（trend / distribution / levelStats / topDevices / environment / summary / trends） |
 | PUT | `/api/alerts/{alarm_id}/status` | 更新告警状态 |
 | GET | `/api/alerts` | 告警列表（含 Agent 建议，支持 status 过滤） |

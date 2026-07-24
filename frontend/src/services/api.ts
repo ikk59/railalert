@@ -2,6 +2,7 @@ import type {
   RailwayEvent,
   Inspection,
   KnowledgeCollection,
+  KnowledgeItem,
   AlertStatus,
   ReviewAction,
   ReviewStatus,
@@ -180,6 +181,81 @@ export async function getKnowledgeCitations(
   }
   const res = await fetch(`/api/knowledge/${encodeURIComponent(knowledgeId)}/citations`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function createKnowledge(
+  category: string,
+  item: Partial<KnowledgeItem>,
+): Promise<KnowledgeItem> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch("/api/knowledge", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category, item }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function updateKnowledge(
+  knowledgeId: string,
+  category: string,
+  item: Partial<KnowledgeItem>,
+): Promise<KnowledgeItem> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch(`/api/knowledge/${encodeURIComponent(knowledgeId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category, item }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function deleteKnowledge(knowledgeId: string): Promise<void> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch(`/api/knowledge/${encodeURIComponent(knowledgeId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
+}
+
+export async function uploadKnowledgeDocument(
+  file: File,
+  category: string,
+  title?: string,
+): Promise<KnowledgeItem> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const form = new FormData();
+  form.append("file", file);
+  form.append("category", category);
+  if (title) form.append("title", title);
+  const res = await fetch("/api/knowledge/upload", {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `HTTP ${res.status}`);
+  }
   return res.json();
 }
 

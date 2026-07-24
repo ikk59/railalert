@@ -1,6 +1,6 @@
 from typing import List, Optional, Dict
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse
 from contextlib import asynccontextmanager
@@ -112,7 +112,7 @@ async def _process_agent_analysis(data: Dict):
 
         decision = await domain_agent.agent_engine.analyze(data)
         
-        decision_repo.save(
+        saved = decision_repo.save(
             alarm_id=decision.alarm_id,
             source=decision.source,
             action=decision.action,
@@ -121,6 +121,17 @@ async def _process_agent_analysis(data: Dict):
             tool_calls=decision.tool_calls,
             reasoning_steps=decision.reasoning_steps,
         )
+        
+        knowledge_ids = []
+        for tc in decision.tool_calls:
+            if tc.get("name") == "search_knowledge" and tc.get("result", {}).get("items"):
+                for item in tc["result"]["items"]:
+                    if item.get("source"):
+                        knowledge_ids.append(item["source"])
+        if knowledge_ids:
+            db.increment_knowledge_reference_counts(
+                knowledge_ids, "agent_decision", saved["id"], alarm_id
+            )
         
         detection_repo.set_agent_suggestion(
             alarm_id=alarm_id,
@@ -434,6 +445,129 @@ def get_knowledge_neighbors(knowledge_id: str, top_k: int = 8):
 def get_knowledge_citations(knowledge_id: str):
     """Return Agent/chat decisions that cited this knowledge item."""
     return db.get_knowledge_citations(knowledge_id)
+
+
+KNOWLEDGE_CATEGORIES = ("devices", "repairs", "regulations", "cases")
+KNOWLEDGE_ID_PREFIX = {"devices": "DEV", "repairs": "RPR", "regulations": "REG", "cases": "CASE"}
+
+
+async def _reindex_knowledge_item(item: Dict) -> None:
+    """Re-index a single knowledge item in the vector store (delete old chunks + index new).
+
+    Silently skips when the vector store is unavailable (e.g. chromadb not installed).
+    """
+    try:
+        from domain.knowledge.vector_store import vector_store
+        if vector_store:
+            vector_store.delete(item["id"])
+            await vector_store.index_knowledge_items([item])
+    except ImportError:
+        pass
+    except Exception as e:
+        logger.warning("向量重索引失败 knowledge_id=%s: %s", item.get("id"), e)
+
+
+def _delete_knowledge_vectors(knowledge_id: str) -> None:
+    """Delete vector chunks for a knowledge item, silently skipping if store unavailable."""
+    try:
+        from domain.knowledge.vector_store import vector_store
+        if vector_store:
+            vector_store.delete(knowledge_id)
+    except ImportError:
+        pass
+    except Exception as e:
+        logger.warning("向量删除失败 knowledge_id=%s: %s", knowledge_id, e)
+
+
+@app.post("/api/knowledge", status_code=201)
+async def create_knowledge_item(payload: Dict):
+    """Create a knowledge item. ID is auto-generated with a category prefix."""
+    category = payload.get("category", "")
+    item = payload.get("item")
+    if category not in KNOWLEDGE_CATEGORIES:
+        raise HTTPException(status_code=422, detail=f"category 必须是 {KNOWLEDGE_CATEGORIES} 之一")
+    if not isinstance(item, dict) or not item.get("title"):
+        raise HTTPException(status_code=422, detail="item.title 必填")
+
+    item["id"] = f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}"
+    item.setdefault("description", "")
+    item.setdefault("tags", [])
+    item.setdefault("status", "正常")
+    db.save_knowledge_item(item, bucket=category)
+    await _reindex_knowledge_item(item)
+    logger.info("知识条目已创建 id=%s category=%s", item["id"], category)
+    return item
+
+
+@app.put("/api/knowledge/{knowledge_id}")
+async def update_knowledge_item(knowledge_id: str, payload: Dict):
+    """Update an existing knowledge item and re-index its vectors."""
+    existing = db.get_knowledge_item(knowledge_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"knowledge_id '{knowledge_id}' 不存在")
+
+    category = payload.get("category", existing.get("bucket", ""))
+    if category not in KNOWLEDGE_CATEGORIES:
+        raise HTTPException(status_code=422, detail=f"category 必须是 {KNOWLEDGE_CATEGORIES} 之一")
+    item = payload.get("item")
+    if not isinstance(item, dict) or not item.get("title"):
+        raise HTTPException(status_code=422, detail="item.title 必填")
+
+    item["id"] = knowledge_id
+    db.save_knowledge_item(item, bucket=category)
+    await _reindex_knowledge_item(item)
+    logger.info("知识条目已更新 id=%s category=%s", knowledge_id, category)
+    return item
+
+
+@app.delete("/api/knowledge/{knowledge_id}", status_code=204)
+def delete_knowledge_item(knowledge_id: str):
+    """Delete a knowledge item from SQLite, vector store, and reference logs."""
+    deleted = db.delete_knowledge_item(knowledge_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"knowledge_id '{knowledge_id}' 不存在")
+    _delete_knowledge_vectors(knowledge_id)
+    logger.info("知识条目已删除 id=%s", knowledge_id)
+    return None
+
+
+@app.post("/api/knowledge/upload", status_code=201)
+async def upload_knowledge_document(
+    file: UploadFile = File(...),
+    category: str = Form(...),
+    title: str = Form(default=""),
+):
+    """Upload a document (TXT/MD/DOCX), extract text, and create a knowledge item.
+
+    The extracted full text is stored in the item's ``description`` field and
+    indexed into the vector store for semantic search.
+    """
+    if category not in KNOWLEDGE_CATEGORIES:
+        raise HTTPException(status_code=422, detail=f"category 必须是 {KNOWLEDGE_CATEGORIES} 之一")
+
+    from domain.knowledge.doc_parser import parse_document
+
+    content = await file.read()
+    filename = file.filename or "unnamed"
+    try:
+        text = parse_document(filename, content)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    doc_title = title.strip() or filename.rsplit(".", 1)[0]
+    item = {
+        "id": f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}",
+        "title": doc_title,
+        "description": text,
+        "tags": [],
+        "status": "正常",
+        "source_file": filename,
+    }
+    db.save_knowledge_item(item, bucket=category)
+    await _reindex_knowledge_item(item)
+    logger.info("文档已上传入库 id=%s file=%s category=%s chars=%d",
+                item["id"], filename, category, len(text))
+    return item
 
 
 @app.put("/api/alerts/{alarm_id}/status")
@@ -893,6 +1027,7 @@ async def send_chat_message(conv_id: str, payload: Dict):
         history=history_for_ai,
         user_content=user_content,
         image_base64=image_base64,
+        conversation_id=conv_id,
     )
 
     assistant_msg_id = uuid.uuid4().hex
@@ -913,6 +1048,7 @@ async def send_chat_message(conv_id: str, payload: Dict):
         "content": result["content"],
         "cited_knowledge": result.get("cited_knowledge", []),
         "tool_calls": result.get("tool_calls", []),
+        "created_at": assistant_msg["created_at"],
     }
 
 

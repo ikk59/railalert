@@ -32,6 +32,7 @@ class ChatEngine:
         history: List[Dict[str, Any]],
         user_content: str,
         image_base64: Optional[str] = None,
+        conversation_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         if not self._client:
             return {

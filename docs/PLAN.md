@@ -270,13 +270,22 @@ AI 分析（60-70%，付费）：
 > 📖 **RAG技术方案**：详见 [archive/future/RAG-SELF-HOSTED-PLAN.md](./archive/future/RAG-SELF-HOSTED-PLAN.md)
 
 **后端任务**：
-- [ ] KnowledgePage 增加"文档管理"标签页 + 上传区域
-- [ ] 文档上传 → 自动切块 → Embedding → 入库
-- [ ] 知识条目 CRUD + 删除（同步删 ChromaDB 向量）
+- [x] 知识条目 CRUD（`POST/PUT/DELETE /api/knowledge`，ID 按分类前缀自动生成）
+- [x] 文档上传 → 解析（TXT/MD/DOCX）→ 入库 → 自动切块 → Embedding
+- [x] 删除联动（同步删 ChromaDB 向量 + knowledge_references 日志）
+
+**前端任务**：
+- [x] KnowledgePage 新增/编辑 Modal 表单（分类专属字段）+ 删除二次确认
+- [x] 拖拽上传 Modal（文件选择 + 标题可选 + 目标分类 = 当前分类）
 
 **预估工作量**：2 天
 
-**状态**： 低优先级
+**状态**：✅ 已完成 v3.8.0（2026-07-22）
+
+**总结**：
+- 上传文档解析后作为普通知识条目存入选定分类（全文入 description + source_file 记原文件名），不新增第 5 分类，chunker/向量库全复用
+- 写操作统一走 `_reindex_knowledge_item`（先删旧块再索引），向量库不可用时优雅降级
+- 关键决策：python-docx 解析 DOCX；python-multipart 补装（FastAPI 表单依赖）
 
 ---
 
@@ -412,10 +421,11 @@ docs/
 | v3.1.0 | 阶段 2：Agent 驱动告警管理 | ✅ 已完成 |
 | v3.2.0 | 阶段 3：AI 智能对话重构（角色 + VL + Tool Calling） | ✅ 已完成 |
 | v3.3.0 | 阶段 3.5：竞赛改造（P0 + P1 全部完成） | ✅ 完成 |
-| v3.2.5 | 阶段 4：知识库文档管理 | ⏸ 低优先级 |
+| v3.2.5 | 阶段 4：知识库文档管理（CRUD + 文档上传） | ✅ 已完成 v3.8.0 |
 | v3.4.0 | 阶段 5：巡检智能化（简化版，摄像头搁置） | ⏳ 待开始 |
 | v3.6.0 | 阶段 3.5 P2：知识库视觉升级 + Agent 展示 | ✅ 已完成 |
 | v3.7.0 | 阶段 3.5 P2 增强：Agent-知识双向关联 + 三栏联动 | ✅ 已完成 |
+| v3.8.0 | 阶段 4：知识库文档管理（CRUD + 文档上传） | ✅ 已完成 |
 
 ---
 
