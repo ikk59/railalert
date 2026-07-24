@@ -1,4 +1,5 @@
 """Unit tests for basic GET API routes."""
+import time
 import uuid
 
 
@@ -254,3 +255,47 @@ def test_knowledge_upload_invalid_category_returns_422(client):
         data={"category": "unknown"},
     )
     assert res.status_code == 422
+
+
+def _recent_detection(alarm_id, rail_section="测试线", level="紧急告警", device="DEV-T1"):
+    det = _sample_detection(alarm_id)
+    det["rail_section"] = rail_section
+    det["alarm_level"] = level
+    det["device_id"] = device
+    det["device_status"] = "online"
+    det["timestamp"] = int(time.time())
+    return det
+
+
+def test_inspection_scheduling_empty_returns_structure(client):
+    res = client.get("/api/inspections/scheduling")
+    assert res.status_code == 200
+    body = res.json()
+    assert "kpis" in body and "recommendations" in body
+    for key in ("online_devices", "agent_monitoring", "today_anomalies", "pending_inspections"):
+        assert key in body["kpis"]
+    assert isinstance(body["recommendations"], list)
+
+
+def test_inspection_scheduling_with_data(client, db_module):
+    for i in range(3):
+        db_module.save_data(_recent_detection(f"ALM-S{i:03d}"))
+
+    res = client.get("/api/inspections/scheduling")
+    assert res.status_code == 200
+    body = res.json()
+
+    kpis = body["kpis"]
+    assert kpis["online_devices"] == 1
+    assert kpis["agent_monitoring"] == 1
+    assert kpis["today_anomalies"] == 3
+
+    recs = body["recommendations"]
+    assert len(recs) == 1
+    rec = recs[0]
+    assert rec["rail_section"] == "测试线"
+    assert rec["alert_count"] == 3
+    assert rec["level_breakdown"]["紧急告警"] == 3
+    assert rec["coverage"] == "none"
+    assert rec["urgency"] == "high"
+    assert rec["suggested_action"] == "建议优先安排巡检"

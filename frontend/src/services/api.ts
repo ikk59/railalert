@@ -1,6 +1,7 @@
 import type {
   RailwayEvent,
   Inspection,
+  SchedulingData,
   KnowledgeCollection,
   KnowledgeItem,
   AlertStatus,
@@ -53,6 +54,15 @@ export async function getInspections(): Promise<Inspection[]> {
     return mockInspections as Inspection[];
   }
   const res = await fetch("/api/inspections");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getInspectionScheduling(): Promise<SchedulingData> {
+  if (USE_MOCK) {
+    throw new Error("MOCK_MODE_NO_BACKEND");
+  }
+  const res = await fetch("/api/inspections/scheduling");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }

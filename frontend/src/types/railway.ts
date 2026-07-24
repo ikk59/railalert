@@ -117,6 +117,37 @@ export interface Inspection {
   created_at: string;
 }
 
+// 巡检智能调度（Agent 规则引擎输出）
+export interface SchedulingKpis {
+  online_devices: number;
+  total_devices: number;
+  agent_monitoring: number;
+  today_anomalies: number;
+  pending_inspections: number;
+}
+
+export type SchedulingUrgency = "high" | "medium" | "low";
+
+export interface InspectionRecommendation {
+  rail_section: string;
+  urgency: SchedulingUrgency;
+  alert_count: number;
+  level_breakdown: { 紧急告警: number; 重要告警: number; 一般告警: number };
+  weighted_score: number;
+  last_alert_at: string | null;
+  coverage: "covered" | "stale" | "ok" | "none";
+  days_since_inspection: number | null;
+  related_task_id: string | null;
+  reason: string;
+  suggested_action: string;
+}
+
+export interface SchedulingData {
+  kpis: SchedulingKpis;
+  recommendations: InspectionRecommendation[];
+  generated_at: string;
+}
+
 // 知识库条目（各 category 字段不同，使用索引签名容纳扩展字段）
 export interface KnowledgeItem {
   id: string;

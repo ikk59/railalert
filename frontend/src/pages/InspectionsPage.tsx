@@ -3,8 +3,8 @@ import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import KpiCard from "@/components/ui/KpiCard";
 import StatusLight from "@/components/ui/StatusLight";
-import { getInspections } from "@/services/api";
-import type { Inspection } from "@/types/railway";
+import { getInspections, getInspectionScheduling } from "@/services/api";
+import type { Inspection, SchedulingData, SchedulingUrgency } from "@/types/railway";
 
 const PRIORITY_COLORS: Record<string, string> = {
   "高": "#ef4444",
@@ -18,11 +18,19 @@ const STATUS_GROUPS = [
   { key: "已完成", title: "已完成", code: "DONE", tone: "emerald" as const },
 ];
 
+const URGENCY_META: Record<SchedulingUrgency, { label: string; color: string }> = {
+  high: { label: "优先", color: "#ef4444" },
+  medium: { label: "关注", color: "#f59e0b" },
+  low: { label: "常规", color: "#64748b" },
+};
+
 export default function InspectionsPage() {
   const [tasks, setTasks] = useState<Inspection[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [scheduling, setScheduling] = useState<SchedulingData | null>(null);
+  const [focusSection, setFocusSection] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,23 +49,41 @@ export default function InspectionsPage() {
       .finally(() => {
         if (!cancelled) setIsLoading(false);
       });
+
+    getInspectionScheduling()
+      .then((data) => {
+        if (!cancelled) setScheduling(data);
+      })
+      .catch(() => {
+        if (!cancelled) setScheduling(null);
+      });
+
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const kpis = useMemo(() => {
-    const total = tasks.length;
-    const todo = tasks.filter((t) => t.status === "待执行").length;
-    const doing = tasks.filter((t) => t.status === "执行中").length;
-    const done = tasks.filter((t) => t.status === "已完成").length;
-    return { total, todo, doing, done };
+  const taskCounts = useMemo(() => {
+    return {
+      total: tasks.length,
+      todo: tasks.filter((t) => t.status === "待执行").length,
+    };
   }, [tasks]);
+
+  const sk = scheduling?.kpis;
 
   const selected = useMemo(() => {
     if (!selectedId) return null;
     return tasks.find((t) => t.id === selectedId) || null;
   }, [tasks, selectedId]);
+
+  function handleRecommendationClick(section: string, relatedTaskId: string | null) {
+    const next = focusSection === section ? null : section;
+    setFocusSection(next);
+    if (next && relatedTaskId) {
+      setSelectedId(relatedTaskId);
+    }
+  }
 
   return (
     <div>
@@ -69,7 +95,7 @@ export default function InspectionsPage() {
             ? "LOADING..."
             : error
               ? `ERROR · ${error}`
-              : `${kpis.total} TASKS`
+              : `${taskCounts.total} TASKS`
         }
       />
 
@@ -82,11 +108,86 @@ export default function InspectionsPage() {
       )}
 
       <div className="grid grid-cols-4 gap-3 mb-3">
-        <KpiCard code="TOTAL" label="总任务数" value={kpis.total.toString()} unit="项" tone="cyan" />
-        <KpiCard code="TODO" label="待执行" value={kpis.todo.toString()} unit="项" tone="amber" />
-        <KpiCard code="DOING" label="执行中" value={kpis.doing.toString()} unit="项" tone="amber" />
-        <KpiCard code="DONE" label="已完成" value={kpis.done.toString()} unit="项" tone="emerald" />
+        <KpiCard
+          code="ONLINE"
+          label="在线设备"
+          value={sk ? sk.online_devices.toString() : "—"}
+          unit={sk ? `/ ${sk.total_devices}` : undefined}
+          tone="cyan"
+        />
+        <KpiCard
+          code="MONITORING"
+          label="Agent 监控中"
+          value={sk ? sk.agent_monitoring.toString() : "—"}
+          unit="区段"
+          tone="emerald"
+        />
+        <KpiCard
+          code="ANOMALY"
+          label="今日异常"
+          value={sk ? sk.today_anomalies.toString() : "—"}
+          unit="起"
+          tone="red"
+        />
+        <KpiCard
+          code="PENDING"
+          label="待巡检"
+          value={(sk ? sk.pending_inspections : taskCounts.todo).toString()}
+          unit="项"
+          tone="amber"
+        />
       </div>
+
+      {scheduling && scheduling.recommendations.length > 0 && (
+        <Panel
+          title="Agent 智能调度建议"
+          code="AGENT · SCHEDULING"
+          className="mb-3"
+          right={<span>更新于 {scheduling.generated_at.slice(5)}</span>}
+        >
+          <div className="flex flex-wrap gap-2">
+            {scheduling.recommendations.map((rec) => {
+              const meta = URGENCY_META[rec.urgency];
+              const active = focusSection === rec.rail_section;
+              return (
+                <div
+                  key={rec.rail_section}
+                  onClick={() => handleRecommendationClick(rec.rail_section, rec.related_task_id)}
+                  className={`flex-1 min-w-[220px] border p-2.5 cursor-pointer transition-colors ${
+                    active
+                      ? "bg-[#06b6d4]/10"
+                      : "bg-[#1a2f50]/60 hover:border-[#4a6590]"
+                  }`}
+                  style={{ borderRadius: 4, borderColor: active ? "#06b6d4" : "#2e4470" }}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] tracking-wider text-[#06b6d4]">
+                      {rec.rail_section}
+                    </span>
+                    <span
+                      className="font-mono text-[10px] px-1.5 py-0.5 rounded-sm"
+                      style={{ color: meta.color, background: `${meta.color}1a`, border: `1px solid ${meta.color}55` }}
+                    >
+                      {meta.label}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 text-[11px] text-[#9ca3af] leading-relaxed">{rec.reason}</div>
+                  <div className="mt-2 flex items-center justify-between">
+                    <div className="flex items-center gap-2 font-mono text-[10px]">
+                      <LevelDot count={rec.level_breakdown["紧急告警"]} color="#ef4444" />
+                      <LevelDot count={rec.level_breakdown["重要告警"]} color="#f97316" />
+                      <LevelDot count={rec.level_breakdown["一般告警"]} color="#fbbf24" />
+                    </div>
+                    <span className="text-[10px] font-mono" style={{ color: meta.color }}>
+                      {rec.suggested_action}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
 
       <div className="grid gap-3" style={{ gridTemplateColumns: selected ? "1fr 380px" : "1fr" }}>
         <div className="grid grid-cols-3 gap-3">
@@ -97,6 +198,7 @@ export default function InspectionsPage() {
                 <div className="flex flex-col gap-2 overflow-y-auto" style={{ maxHeight: "calc(100vh - 340px)" }}>
                   {items.map((it) => {
                     const isSelected = selectedId === it.id;
+                    const dimmed = focusSection !== null && it.rail_section !== focusSection;
                     return (
                       <div
                         key={it.id}
@@ -106,7 +208,7 @@ export default function InspectionsPage() {
                             ? "border-[#06b6d4] bg-[#06b6d4]/10"
                             : "border-[#2e4470] bg-[#1a2f50]/60 hover:border-[#4a6590]"
                         }`}
-                        style={{ borderRadius: 4 }}
+                        style={{ borderRadius: 4, opacity: dimmed ? 0.35 : 1 }}
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
@@ -159,6 +261,15 @@ export default function InspectionsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+function LevelDot({ count, color }: { count: number; color: string }) {
+  return (
+    <span className="flex items-center gap-1 text-[#9ca3af]">
+      <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
+      {count}
+    </span>
   );
 }
 

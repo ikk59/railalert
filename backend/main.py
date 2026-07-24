@@ -32,6 +32,7 @@ from domain import chat_engine as domain_chat
 from domain.metrics import metrics
 from domain.detection import detection_service
 from domain import data_cleanup
+from domain.inspection_scheduling import compute_scheduling
 from domain.ai import AIAnalyzer
 from domain.agent import AgentEngine
 from domain.chat_engine import ChatEngine
@@ -340,6 +341,12 @@ def get_recent_events():
 @app.get("/api/inspections", response_model=List[Inspection])
 def get_inspections():
     return inspection_repo.get_all()
+
+
+@app.get("/api/inspections/scheduling")
+def get_inspection_scheduling():
+    """Agent 智能调度建议：按区段聚合告警热度 + 比对巡检覆盖。"""
+    return compute_scheduling(detection_repo.get_all(), inspection_repo.get_all())
 
 
 @app.get("/api/knowledge", response_model=KnowledgeCollection)

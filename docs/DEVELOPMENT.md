@@ -16,11 +16,11 @@
 | 入口 | 路径 | 用途 |
 |------|------|------|
 | 后端入口 | `backend/main.py` | FastAPI 路由 + SSE + AI 分析（v2.6.4 起：仅路由 + 中间件 + lifespan；业务逻辑全在 `domain/` + `storage/` + `ingestion/`） |
-| 后端 MQ | `backend/mqtt_client.py` | MQTTSubscriber，硬编码 broker IP |
+| 后端 MQ | `backend/mqtt_client.py` | MQTTSubscriber，Broker IP 环境变量可配置（`MQTT_BROKER`/`MQTT_PORT`/`MQTT_TOPIC`，v3.3.0） |
 | 后端数据 | `backend/db.py`（v2.6.1 起被 `storage/repository.py` 包装） | SQLite 持久化（`data.db`） |
 | 前端入口 | `frontend/src/main.tsx` → `App.tsx` | 5 条路由配置 |
 | 前端业务 | `frontend/src/hooks/` | useEvents / useSSE / useClock / useAI |
-| 前端数据层 | `frontend/src/services/api.ts` | HTTP + SSE 客户端（`VITE_USE_MOCK` env，默认 true；`VITE_USE_MOCK=false` 走真实后端，v2.6.5 起 Inspections/Knowledge 页已接真实 API） |
+| 前端数据层 | `frontend/src/services/api.ts` | HTTP + SSE 客户端（`VITE_USE_MOCK` env，默认 false 走真实后端；设 `true` 走静态 mock，v2.6.5 起 Inspections/Knowledge 页已接真实 API） |
 | 前端 Mock | `frontend/src/mocks/static/` | events.json / inspections.json / knowledge.json |
 | 项目根 | `AGENTS.md` / `README.md` | AI 引导 / 项目说明 |
 

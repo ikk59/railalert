@@ -18,11 +18,11 @@
     ① 存SQLite  ② 调AI分析  ③ SSE实时推送
          ↓ HTTP API + SSE (经 Vite 代理)
     前端（React Router 多页面 :3000）
-         ├─ /dashboard   实时监控大屏
-         ├─ /alerts      告警管理
-         ├─ /inspections 巡检任务（mock）
-         ├─ /ai          AI 对话
-         └─ /knowledge   知识库（mock）
+          ├─ /dashboard   实时监控大屏
+          ├─ /alerts      告警管理
+          ├─ /inspections 巡检任务 + Agent 智能调度
+          ├─ /ai          AI 对话
+          └─ /knowledge   知识库（RAG）
 ```
 
 ---
@@ -40,12 +40,12 @@
 
 ## 后端架构
 
-### 目录结构（v3.5.0 实际）
+### 目录结构（v3.9.0 实际）
 
 ```
 backend/
 ├── main.py              # FastAPI 入口、路由定义、SSE生成器、AI分析、Agent分析、Chat、Vision、中间件
-├── mqtt_client.py       # MQTTSubscriber 类，硬编码 Broker IP
+├── mqtt_client.py       # MQTTSubscriber 类，Broker IP 环境变量可配置（v3.3.0）
 ├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 8 表：detections / inspections / knowledge_items / alert_overrides / agent_decisions / conversations / messages（v3.2.0）
 ├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate / AgentDecision / AlertReviewRequest）
 ├── domain/              # 领域层
@@ -57,7 +57,10 @@ backend/
 │   ├── roles.py         # ROLE_DEFINITIONS: 3 角色系统提示词（v3.2.0）
 │   ├── vision.py        # DashScope VL（qwen-vl-plus）图片分析封装（v3.2.0）
 │   ├── tool_executor.py # Tool Calling 工具分发器（v3.2.0）
-│   └── metrics.py       # Metrics(dict) + 单例 metrics
+│   ├── metrics.py       # Metrics(dict) + 单例 metrics + compute_analytics
+│   ├── data_cleanup.py  # 数据保留清理（v3.5.0）
+│   ├── inspection_scheduling.py # 巡检智能调度规则引擎（v3.9.0）
+│   └── knowledge/       # RAG 基础设施：chunker / embedding / vector_store / doc_parser（v3.3.0）
 ├── ingestion/           # v2.6.2 填充
 │   ├── __init__.py
 │   └── sse_handler.py   # SseBroker + 单例 sse_broker
@@ -248,6 +251,7 @@ frontend/
 | `getHistory()` | GET `/history` 获取全部历史 |
 | `aiAnalyze(eventData, userMessage?)` | POST `/api/ai-analyze` 调 AI 分析 |
 | `getInspections()` | GET `/api/inspections` 拉取巡检任务（v2.6.5） |
+| `getInspectionScheduling()` | GET `/api/inspections/scheduling` 拉取 Agent 调度建议 + KPI（v3.9.0，mock 模式抛错降级） |
 | `getKnowledge()` | GET `/api/knowledge` 拉取知识库 4 类（v2.6.5） |
 | `getAlerts(status?)` | GET `/api/alerts` 拉取告警列表含 Agent 建议（v3.1.0） |
 | `getAlertDecisions(alarmId)` | GET `/api/alerts/{alarm_id}/decisions` 拉取决策历史（v3.1.0） |
@@ -274,7 +278,7 @@ frontend/
 | TopBar | `components/TopBar.tsx` | 顶部栏（系统标题/实时时钟/连接状态） |
 | DashboardPage | `pages/DashboardPage.tsx` | 实时监控大屏：KPI、趋势图、AI 分析矩阵、告警流 |
 | AlertsPage | `pages/AlertsPage.tsx` | 告警管理：分级筛选、状态筛选、Agent 建议列、审批操作、详情抽屉（v3.1.0 增强） |
-| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板：待执行/执行中/已完成 三栏（v2.6.5 起接真实 API） |
+| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板（待执行/执行中/已完成 三栏）+ Agent KPI 行 + 智能调度建议面板（v3.9.0）；v2.6.5 起接真实 API |
 | AIPage | `pages/AIPage.tsx` | AI 智能对话：左侧对话历史（角色徽章 + 时间）+ 右侧聊天区（图片上传 + 知识引用 + Tool Calling 展示）+ 导出报告弹窗（v3.2.0 重写） |
 | KnowledgePage | `pages/KnowledgePage.tsx` | 知识库：分类树 + 列表/详情视图（v2.6.5 起接真实 API） |
 

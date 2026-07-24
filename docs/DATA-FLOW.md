@@ -294,6 +294,28 @@ FastAPI 返回 all_data[-50:]
 
 ---
 
+## 巡检调度数据流（v3.9.0）
+
+```
+前端 InspectionsPage 加载
+    ↓ GET /api/inspections/scheduling
+后端 compute_scheduling(detection_repo.get_all(), inspection_repo.get_all())
+    ↓
+按 rail_section 聚合近 7 天告警（等级加权）
+    ↓
+比对各区段巡检覆盖（covered / stale / ok / none）
+    ↓
+评分 → urgency（high / medium / low）+ reason + suggested_action
+    ↓
+返回 {kpis, recommendations[], generated_at}
+    ↓
+前端渲染 Agent KPI 行 + 调度建议面板（点击联动高亮看板任务）
+```
+
+> 纯规则引擎（零 AI 成本），关联键为告警与巡检任务共享的 `rail_section` 字段。业务逻辑见 `backend/domain/inspection_scheduling.py`。
+
+---
+
 ## MQTT 数据格式
 
 > 📖 RailwayEvent 完整 19 字段 + 完整 JSON 示例，详见 [CURRENT_STATE.md §三、API 实际暴露](./CURRENT_STATE.md#三-api-实际暴露) 与 [API.md §数据模型](./API.md#数据模型)。
@@ -308,8 +330,8 @@ FastAPI 返回 all_data[-50:]
 
 | 配置项 | 值 | 位置 | 说明 |
 |--------|-----|------|------|
-| MQTT Broker | `10.183.234.253:1883` | `mqtt_client.py:6-7` | 硬编码，不可配置 |
-| MQTT Topic | `railway/foreign_body/detect` | `mqtt_client.py:8` | 硬编码 |
+| MQTT Broker | `10.183.234.253:1883`（默认） | `mqtt_client.py` | 环境变量 `MQTT_BROKER` / `MQTT_PORT` 可配置（v3.3.0） |
+| MQTT Topic | `railway/foreign_body/detect`（默认） | `mqtt_client.py` | 环境变量 `MQTT_TOPIC` 可配置（v3.3.0） |
 | SSE keepalive | 30 秒 | `main.py:56-59` | 超时发送心跳 |
 | SSE 历史数据 | 最近 10 条 | `main.py:50-52` | 新连接时推送，**每条间隔 100ms** |
 | SSE 历史间隔 | 100ms | `main.py:52` | `await asyncio.sleep(0.1)` |

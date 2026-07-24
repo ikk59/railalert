@@ -195,6 +195,61 @@ eventSource.onmessage = (event) => {
 
 ---
 
+### GET `/api/inspections/scheduling`（v3.9.0）
+
+Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比对各区段巡检覆盖情况，输出巡检页 KPI 与调度建议列表。纯规则引擎（零 AI 成本）。
+
+**响应示例**：
+```json
+{
+  "kpis": {
+    "online_devices": 10,
+    "total_devices": 10,
+    "agent_monitoring": 3,
+    "today_anomalies": 17,
+    "pending_inspections": 2
+  },
+  "recommendations": [
+    {
+      "rail_section": "下行线",
+      "urgency": "high",
+      "alert_count": 12,
+      "level_breakdown": {"紧急告警": 3, "重要告警": 5, "一般告警": 4},
+      "weighted_score": 23,
+      "last_alert_at": "07-25 14:30",
+      "coverage": "stale",
+      "days_since_inspection": 6,
+      "related_task_id": null,
+      "reason": "近7天 12 起告警（紧急3/重要5/一般4），最近巡检在 6 天前",
+      "suggested_action": "建议优先安排巡检"
+    }
+  ],
+  "generated_at": "2026-07-25 14:35:00"
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `kpis.online_devices` / `total_devices` | 最新事件 `device_status="online"` 的去重设备数 / 总设备数 |
+| `kpis.agent_monitoring` | 近 24h 有告警的去重区段数 |
+| `kpis.today_anomalies` | 今日检测事件数 |
+| `kpis.pending_inspections` | `status="待执行"` 的巡检任务数 |
+| `recommendations[].urgency` | `high` / `medium` / `low` |
+| `recommendations[].level_breakdown` | 该区段近 7 天各等级告警数 |
+| `recommendations[].weighted_score` | 等级加权和（紧急×3 / 重要×2 / 一般×1） |
+| `recommendations[].coverage` | `covered`（有在途任务）/ `stale`（>3 天未巡检）/ `ok`（3 天内）/ `none`（无记录） |
+| `recommendations[].days_since_inspection` | 距上次完成巡检天数（无记录为 `null`） |
+| `recommendations[].related_task_id` | 该区段在途巡检任务 ID（无则 `null`），前端用于联动高亮 |
+
+**评分规则**：覆盖缺口（stale/none）+5、在途任务 -3、24h 内 ≥2 起紧急 +6；总分 ≥15 为 high，≥7 为 medium，否则 low。列表按 urgency → weighted_score 降序排列。
+
+**实现细节**：
+- 数据源：`detection_repo.get_all()` + `inspection_repo.get_all()`，内存聚合
+- 关联键：告警与巡检任务共享 `rail_section` 字段
+- 业务逻辑：`backend/domain/inspection_scheduling.py`
+
+---
+
 ### GET `/api/knowledge`
 
 获取知识库全部分类数据（v2.6.5 实现）。
@@ -856,28 +911,18 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Turbo 模型。
 
 > 以下接口为后续版本待实现，低优先级。
 
-### 知识库文档管理（阶段 4，低优先级）
+### 知识库文档管理（阶段 4 — ✅ 已完成 v3.8.0）
 
-> RAG 基础设施已融入 Stage 3.5 P1，本阶段仅剩文档上传 CRUD。
-> 语义搜索已在 v3.6.0 实现（`GET /api/knowledge/search`）。
-
-```
-POST   /api/knowledge/upload           → multipart: file(TXT) + category
-          响应: {document_id, filename, chunks, status: "indexed"}
-GET    /api/knowledge/documents         → [{id, filename, size_bytes, chunk_count, created_at, status}]
-DELETE /api/knowledge/documents/{id}    → 删文档 + 删关联 chunks + 删 ChromaDB 向量
-POST   /api/knowledge                   → 手动新增条目（自动 embed）
-PUT    /api/knowledge/{id}              → 更新条目 + 重新 embed
-DELETE /api/knowledge/{id}              → 删除条目 + 删 ChromaDB 向量
-```
+> 已在 v3.8.0 实现，见上方正式接口：`POST/PUT/DELETE /api/knowledge`、`POST /api/knowledge/upload`。
+> 语义搜索在 v3.6.0 实现（`GET /api/knowledge/search`）。原规划的独立 `documents` 子端点被"按条目管理"方案取代，未实现。
 
 ### 巡检智能化（阶段 5，简化版）
 
 > 摄像头接入搁置，聚焦 Agent 调度。
 
 ```
-GET    /api/inspections/suggestions     → Agent 智能调度建议 [{alarm_id, device_id, reason, priority}]
-GET    /api/inspections/timeline        → 巡检任务时间线 [{id, title, status, planned_start, agent_notes?}]
+GET    /api/inspections/scheduling      → ✅ 已实现 v3.9.0（见上方正式接口）
+GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待实现）[{id, title, status, planned_start, agent_notes?}]
 ```
 
 ~~摄像头监控（阶段 5）—— 搁置~~

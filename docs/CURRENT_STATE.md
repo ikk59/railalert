@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.8.0）
+# 代码实际状态快照（v3.9.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-07-22
-> 适用版本：v3.8.0
+> 快照日期：2026-07-25
+> 适用版本：v3.9.0
 
 ---
 
@@ -17,7 +17,7 @@
 | `db.py` | SQLite 持久化（8张表） |
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py / data_cleanup.py） |
+| `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py / data_cleanup.py / inspection_scheduling.py） |
 | `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py / doc_parser.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（repository.py / decision_repository.py 等） |
@@ -263,6 +263,37 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 - `AlertsPage`：告警详情底部新增"相似历史案例"区块
 - `types/railway.ts`：`KnowledgeItem` 新增 `reference_count?: number`
 
+### 1.11 巡检智能调度（v3.9.0 新增，阶段 5 Phase 1）
+
+| 组件 | 说明 | 状态 |
+|------|------|------|
+| 代码位置 | `domain/inspection_scheduling.py`（`compute_scheduling(events, inspections, now=None)`） | ✅ 已实现 |
+| 实现方式 | 纯规则引擎（零 AI 成本），与 Agent "规则优先" 哲学一致；聚合放后端，沿用 `/api/analytics` 模式 | ✅ |
+| API 端点 | `GET /api/inspections/scheduling` → `{kpis, recommendations[], generated_at}` | ✅ 已实现 |
+| 关联键 | 告警（`DetectionData.rail_section`）与巡检任务（`Inspection.rail_section`）共享区段字段 | ✅ |
+
+**调度逻辑**：
+- 按 `rail_section` 聚合近 7 天告警：计数 + 等级加权（紧急×3 / 重要×2 / 一般×1）+ 最近告警时间
+- 比对各区段巡检覆盖：`covered`（有待执行/执行中任务）/ `stale`（最近完成 > 3 天）/ `ok`（3 天内完成）/ `none`（无记录）
+- 评分：覆盖缺口（stale/none）+5、在途任务 -3、24h 内 ≥2 起紧急 +6 → 判定 `high`(≥15) / `medium`(≥7) / `low`
+- 每条建议输出 `urgency` / `reason`（中文理由）/ `suggested_action`（优先巡检 / 增加频次 / 常规）/ `related_task_id`
+
+**KPI 定义**（替换巡检页原 TOTAL/TODO/DOING/DONE 行）：
+
+| KPI | 计算口径 |
+|------|----------|
+| 在线设备 | 最新事件 `device_status="online"` 的去重设备数（`/ total_devices`） |
+| Agent 监控中 | 近 24h 有告警的去重 `rail_section` 数 |
+| 今日异常 | 今日（按 `timestamp`）的检测事件数 |
+| 待巡检 | `status="待执行"` 的巡检任务数 |
+
+**前端变更**：
+- `InspectionsPage`：顶部 KPI 行替换为 4 个 Agent KPI；新增"Agent 智能调度建议"面板（urgency 徽章 + 区段 + 理由 + 等级分布 + 建议动作），点击建议联动高亮看板对应区段任务并选中在途任务
+- `types/railway.ts`：新增 `SchedulingKpis` / `InspectionRecommendation` / `SchedulingData` / `SchedulingUrgency`
+- `services/api.ts`：新增 `getInspectionScheduling()`（mock 模式抛 `MOCK_MODE_NO_BACKEND`，页面优雅降级）
+
+> 阶段 5 Phase 2（任务时间线视图）尚未实现，见 [PLAN.md](./PLAN.md) 阶段 5。
+
 ---
 
 ## 二、前端
@@ -337,6 +368,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/latest` | 最新一条事件 |
 | GET | `/history` | 全部历史 |
 | GET | `/api/inspections` | 全部巡检任务 |
+| GET | `/api/inspections/scheduling` | Agent 智能调度建议（区段告警热度 + 巡检覆盖 → KPI + 建议）（v3.9.0） |
 | GET | `/api/knowledge` | 知识库数据（含 `reference_count` 字段） |
 | GET | `/api/knowledge/search` | 语义搜索（向量优先 → 关键词降级）（v3.6.0） |
 | GET | `/api/knowledge/stats` | 知识库统计（总条目/引用/覆盖率/今日引用）（v3.6.0） |

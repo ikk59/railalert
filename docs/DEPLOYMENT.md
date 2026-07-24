@@ -29,7 +29,7 @@ sc query mosquitto
 
 > 首次使用需下载安装：https://mosquitto.org/download/
 >
-> ⚠️ Broker 地址硬编码为 `10.183.234.253:1883`（`mqtt_client.py:6-7`），不可通过环境变量配置。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据。
+> ⚠️ Broker 地址默认 `10.183.234.253:1883`，可通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 覆盖（v3.3.0）。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据（`/health` 的 `mqtt_connected` 字段反映连接状态）。
 
 ### 2. 启动后端服务
 
@@ -66,6 +66,33 @@ npm run dev
 
 ---
 
+## Demo Mode（无需硬件，v3.3.0）
+
+无 MQTT Broker / 边缘设备时，启用 Demo Mode 自动生成模拟检测事件（10 台设备，4 秒/条，走同一处理管线）：
+
+```bash
+# 一键脚本
+start-demo.bat
+
+# 或命令行
+cd backend
+set DEMO_MODE=true
+conda activate rail_ai
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+> 连接真实硬件时设 `DEMO_MODE=false`（默认）。
+
+## 容器化部署（一键演示，v3.3.0）
+
+```bash
+docker-compose up --build
+```
+
+编排 mqtt + backend + frontend 三服务（`Dockerfile.backend` / `Dockerfile.frontend` / `docker-compose.yml`）。默认 `DEMO_MODE=true`，打开 `http://localhost:3000` 即有实时数据；连真实硬件时把 `docker-compose.yml` 中 `DEMO_MODE` 改为 `false`。
+
+---
+
 ## 访问地址
 
 | 服务 | 地址 | 说明 |
@@ -84,16 +111,23 @@ npm run dev
 DASHSCOPE_API_KEY=sk-your-actual-api-key
 ```
 
-| 变量 | 必填 | 说明 |
-|------|------|------|
-| `DASHSCOPE_API_KEY` | 是 | 阿里云百炼 API Key，用于 AI 分析功能 |
+| 变量 | 必填 | 默认值 | 说明 |
+|------|------|--------|------|
+| `DASHSCOPE_API_KEY` | 是 | — | 阿里云百炼 API Key，用于 AI 分析 / 对话 / 视觉 / Embedding（备选）|
+| `MQTT_BROKER` | 否 | `10.183.234.253` | MQTT Broker 地址（v3.3.0） |
+| `MQTT_PORT` | 否 | `1883` | MQTT Broker 端口（v3.3.0） |
+| `MQTT_TOPIC` | 否 | `railway/foreign_body/detect` | 订阅主题（v3.3.0） |
+| `DEMO_MODE` | 否 | `false` | 启用后自动生成模拟检测事件，无需 MQTT Broker（v3.3.0） |
+| `ALLOWED_ORIGINS` | 否 | `http://localhost:3000` | CORS 允许来源（逗号分隔多源） |
+| `EMBEDDING_PROVIDER` | 否 | `ollama` | RAG Embedding 提供方：`ollama` / `dashscope`（v3.3.0） |
+| `OLLAMA_URL` / `OLLAMA_EMBEDDING_MODEL` | 否 | — | Ollama 地址与嵌入模型（`EMBEDDING_PROVIDER=ollama` 时） |
 
 ### 前端
 
 | 变量 | 用途 | 默认值 |
 |------|------|--------|
-| `VITE_USE_MOCK` | 数据源开关（`services/api.ts:4` + `hooks/useSSE.ts:6`） | `true`（设 `false` 切真实后端） |
-| `BACKEND_URL` | Vite proxy 目标地址（`vite.config.ts:6`） | `http://localhost:8000` |
+| `VITE_USE_MOCK` | 数据源开关（`services/api.ts` + `hooks/useSSE.ts`） | `false`（设 `true` 走静态 mock JSON，纯前端开发用） |
+| `BACKEND_URL` | Vite proxy 目标地址（`vite.config.ts`） | `http://localhost:8000` |
 
 > 旧文档提及的 `VITE_API_BASE_URL`、`VITE_SSE_URL` 均不再使用。
 
@@ -159,9 +193,10 @@ pip install -r requirements.txt
 
 **排查**：
 1. 检查 Mosquitto 服务是否运行：`sc query mosquitto`
-2. 检查 Broker IP 是否正确：`mqtt_client.py:6-7`
+2. 访问 `/health` 查看 `mqtt_connected` 字段确认连接状态
 3. 后端日志中是否有 `[MQTT] 连接 Broker 失败` 错误
-4. 修改 Broker 地址需改 `mqtt_client.py`（硬编码）
+4. 修改 Broker 地址：设置环境变量 `MQTT_BROKER` / `MQTT_PORT`（v3.3.0，无需改代码）
+5. 无 Broker 环境可改用 Demo Mode（`DEMO_MODE=true`）演示
 
 ### AI 分析失败
 
