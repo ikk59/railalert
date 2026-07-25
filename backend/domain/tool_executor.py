@@ -1,10 +1,24 @@
 """Tool executor for Tool Calling - dispatches tool calls to implementations."""
+import json
 import logging
 from typing import Any, Dict, List
 
 import db
 
 logger = logging.getLogger(__name__)
+
+
+def safe_parse_args(arguments: Any) -> Dict[str, Any]:
+    """Safely parse tool call arguments, always returning a dict."""
+    if isinstance(arguments, dict):
+        return arguments
+    try:
+        parsed = json.loads(arguments)
+        if isinstance(parsed, dict):
+            return parsed
+        return {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
 
 TOOLS_DEFINITION = [
     {

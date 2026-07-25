@@ -1,8 +1,8 @@
 """Repository pattern over the SQLite-backed :mod:`db` module.
 
-This is the single entry point the rest of the backend should use for
-detection event persistence. The raw :mod:`db` module remains available for
-direct access (and for tests) but new code must go through this class.
+Scope note: detection events (with read-time alert/agent override merging) go
+through this repository. Other tables (knowledge, conversations, stats) are
+accessed via :mod:`db` directly — see routers/* for the actual usage split.
 """
 from __future__ import annotations
 
@@ -58,29 +58,7 @@ class DetectionRepository:
 
     def get_all_with_agent(self) -> List[Dict[str, Any]]:
         """Return all events merged with alert overrides and agent suggestions."""
-        events = db.get_all_data()
-        overrides = db.get_all_overrides_with_agent()
-        override_map = {o["alarm_id"]: o for o in overrides}
-        
-        result = []
-        for event in events:
-            aid = event.get("alarm_id")
-            if aid and aid in override_map:
-                override = override_map[aid]
-                event = {
-                    **event,
-                    "alarm_status": override.get("status", event.get("alarm_status")),
-                    "agent_action": override.get("agent_action"),
-                    "agent_confidence": override.get("agent_confidence"),
-                    "agent_reasoning": override.get("agent_reasoning"),
-                    "agent_source": override.get("agent_source"),
-                    "decided_by": override.get("decided_by"),
-                    "review_status": self._compute_review_status(override),
-                    "notes": override.get("notes"),
-                    "resolved_at": override.get("resolved_at"),
-                }
-            result.append(event)
-        return result
+        return self._apply_overrides(db.get_all_data())
 
     def _compute_review_status(self, override: Dict[str, Any]) -> str:
         """Compute review status from override fields."""

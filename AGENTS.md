@@ -20,8 +20,7 @@
 | 问题 | 说明 |
 |------|------|
 | MQTT 静默失败 | Broker 不可达时后端仍启动，前端 SSE 一直空 |
-| Mock Mode vs Demo Mode | `VITE_USE_MOCK=true` 走静态 JSON（纯前端开发）；`DEMO_MODE=true` 走后端模拟数据流（含 AI 分析） |
-| Mock 默认值 | `frontend/.env` 中 `VITE_USE_MOCK=false`（默认走真实后端） |
+| Mock 体系已删除 | v4.0.0 起 `VITE_USE_MOCK` 与 `src/mocks/` 不复存在；纯演示统一用后端 `DEMO_MODE=true` |
 | Detections 不可变 | 状态覆盖走 `alert_overrides` 表，`DetectionRepository` read-time merge |
 | SSE 跨线程 | 已修复 v2.6.2（`loop.call_soon_threadsafe`） |
 | TestClient 配置 | `raise_server_exceptions=False` 让全局异常 handler 转 500 JSON |
@@ -34,9 +33,10 @@
 
 ```bash
 # 单文件
-pytest tests/test_ai.py -v
+pytest tests/test_agent.py -v
 pytest tests/test_api.py -v
 pytest tests/test_db.py -v
+pytest tests/test_knowledge.py -v
 
 # 全量
 pytest tests/ -v
@@ -55,20 +55,21 @@ npx tsc -b
 
 | 改了 | 影响 |
 |------|------|
-| `domain/ai.py` | AI 分析逻辑，需跑 `test_ai.py` |
-| `domain/agent.py` | Agent 决策逻辑，需跑 `test_ai.py`（v3.1.0 新增） |
-| `domain/chat_engine.py` | AI 对话引擎，需跑 `test_ai.py`（v3.2.0 新增） |
-| `domain/roles.py` | 角色系统提示词（v3.2.0 新增） |
-| `domain/vision.py` | DashScope VL 视觉分析（v3.2.0 新增） |
-| `domain/knowledge/*` | RAG 切块/Embedding/向量库，需跑 `test_ai.py`（v3.2.0 新增） |
-| `domain/tools/*` | Tool Calling 工具，需跑 `test_ai.py`（v3.2.0 新增） |
-| `domain/data_cleanup.py` | 数据保留清理（v3.5.0 新增） |
-| `main.py` 路由 | API 端点，需跑 `test_api.py` |
+| `domain/agent.py` | Agent 决策逻辑，需跑 `test_agent.py` |
+| `domain/chat_engine.py` | AI 对话引擎，需跑 `test_agent.py` |
+| `domain/roles.py` | 角色系统提示词 |
+| `domain/knowledge/*` | RAG 切块/Embedding/向量库，需跑 `test_knowledge.py` |
+| `domain/tool_executor.py` | Tool Calling 工具 + 共享 `safe_parse_args` |
+| `domain/data_cleanup.py` | 数据保留清理 |
+| `domain/demo_mode.py` | Demo 数据生成（置信度区间与 agent 规则阈值对齐，改动需同步检查） |
+| `main.py` / `routers/*` | API 端点，需跑 `test_api.py` |
+| `openai_client.py` / `rate_limit.py` | 共享 AI 客户端单例 / 限流器，影响 routers 与 lifespan |
 | `db.py` / 仓库 | 数据层，需跑 `test_db.py` |
-| `storage/decision_repository.py` | 决策审计表，需跑 `test_db.py`（v3.1.0 新增） |
+| `data/seed/` | 种子数据（后端自包含，不再读前端 mocks） |
 | `mqtt_client.py` | 数据源，影响 SSE 推送 |
 | `frontend/src/services/api.ts` | 前后端数据交互 |
 | `frontend/src/types/railway.ts` | 类型定义，影响所有页面 |
+| `frontend/src/features/alerts/*` | 告警域组件（AgentStatusBar / AlertDetail / 决策时间线 / 相似案例） |
 
 ---
 

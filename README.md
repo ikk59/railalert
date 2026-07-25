@@ -45,18 +45,22 @@
 | [知识点](./docs/LEARN.md) | MQTT / SSE / FastAPI / AI 概念通俗解释 |
 | [数据分析需求](./docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | 远期规划稿（v1.0，⏸ 未实施，已归档） |
 
-## 项目结构（v3.5.0 实际）
+## 项目结构（v4.0.0-rc 实际）
 
 ```
 rail_ai/
-├── backend/                # 后端服务（FastAPI，分层架构 v2.6.1-2.6.5 完成）
-│   ├── main.py             # 路由层（API入口、SSE、AI分析、Agent、Chat、Vision、中间件、lifespan）
-│   ├── mqtt_client.py      # MQTT订阅客户端（硬编码Broker）
-│   ├── db.py               # SQLite 持久化（data.db，8 表：detections/inspections/knowledge_items/alert_overrides/agent_decisions/conversations/messages）
-│   ├── models.py           # Pydantic 模型（DetectionData/AIAnalyzeRequest/Inspection/KnowledgeItem/AlertStatusUpdate/AgentDecision/AlertReviewRequest）
-│   ├── tests/              # pytest 单元测试套件（58 cases）
+├── backend/                # 后端服务（FastAPI）
+│   ├── main.py             # 应用入口（中间件、MQTT/Demo 管线、Agent 流水线、lifespan，~280 行）
+│   ├── routers/            # 路由层（events / inspections / analytics / knowledge / alerts / chat）
+│   ├── openai_client.py    # 共享 AsyncOpenAI 单例 + 模型常量
+│   ├── rate_limit.py       # slowapi 限流器单例
+│   ├── mqtt_client.py      # MQTT订阅客户端（Broker 地址走环境变量）
+│   ├── db.py               # SQLite 持久化（data.db，8 表 + 迁移 + 种子）
+│   ├── data/seed/          # 种子数据（inspections.json / knowledge.json，后端自包含）
+│   ├── models.py           # Pydantic 模型（DetectionData/Inspection/KnowledgeItem/AlertStatusUpdate/AlertReviewRequest）
+│   ├── tests/              # pytest 单元测试套件（66 cases）
 │   ├── requirements.txt / requirements-dev.txt
-│   ├── domain/             # 领域层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py）
+│   ├── domain/             # 领域层（agent.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py / knowledge/）
 │   ├── ingestion/          # 接入层（sse_handler.py + sse_broker）
 │   ├── storage/            # 数据层（repository.py / inspection_repository.py / knowledge_repository.py / decision_repository.py）
 │   └── .env                # 环境变量（DASHSCOPE_API_KEY，gitignored）
@@ -74,27 +78,30 @@ rail_ai/
 │       │   ├── Layout.tsx
 │       │   ├── SideNav.tsx
 │       │   ├── TopBar.tsx
-│       │   └── ui/         # Panel / KpiCard / StatusLight / PageHeader
+│       │   └── ui/         # Panel / KpiCard / StatusLight / PageHeader / Field / ECharts 图表
+│       ├── features/
+│       │   └── alerts/     # 告警域组件（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases）
 │       ├── pages/          # 5个页面
 │       │   ├── DashboardPage.tsx
 │       │   ├── AlertsPage.tsx
 │       │   ├── InspectionsPage.tsx
 │       │   ├── AIPage.tsx
 │       │   └── KnowledgePage.tsx
-│       ├── hooks/          # useEvents / useSSE / useClock / useAI / useAnalytics / useChat
+│       ├── hooks/          # useEvents / useSSE / useClock / useAnalytics / useChat
 │       ├── services/
-│       │   └── api.ts      # HTTP + SSE客户端（VITE_USE_MOCK env；chat API 不走 mock）
+│       │   └── api.ts      # HTTP + SSE客户端（直连真实后端）
 │       ├── types/
 │       │   └── railway.ts  # TypeScript类型（含 ChatRole/Conversation/ChatMessage 等）
-│       └── mocks/
-│           └── static/     # events.json / inspections.json / knowledge.json
+│       └── utils/
+│           └── format.ts   # 共享时间格式化
 ├── docs/                   # 项目文档（8 份：ARCHITECTURE/API/CURRENT_STATE/DATA-FLOW/DEPLOYMENT/DEVELOPMENT/LEARN + archive/future/）
 ├── AGENTS.md               # AI Agent 指引
 └── README.md               # 本文件
 ```
 
+> ⚠️ v4.0.0 起前端 mock 体系（`src/mocks/` + `VITE_USE_MOCK`）已删除；演示统一用后端 `DEMO_MODE=true`。
+> ⚠️ v4.0.0 起 `domain/ai.py` / `domain/vision.py` / `domain/detection.py` 及 `/api/ai-analyze` / `/api/vision/analyze` / `/latest` / `/history` / `/api/knowledge/graph` 端点已删除（死代码）。
 > ⚠️ `frontend/server.ts` 已删除（v2.3 前后切换为纯 Vite + proxy 模式）。
-> ⚠️ `backend/ai_service.py` 已删除（v2.3 死代码清理）。
 > ⚠️ `frontend/src/router.tsx` 不存在（路由在 `App.tsx`）。
 > ⚠️ `frontend/src/stores/` 不存在（状态逻辑在 `hooks/`）。
 
@@ -129,15 +136,15 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 后端启动后自动：连接 MQTT Broker 并订阅 `railway/foreign_body/detect` 主题、启动 HTTP API（REST + SSE）、配置 CORS。
 
-### 2.1 跑后端单元测试（v2.5.3 起，v3.5.0 58 cases）
+### 2.1 跑后端单元测试（v4.0.0 共 66 cases）
 
 ```bash
 cd backend
 pip install -r requirements-dev.txt   # 一次性安装 pytest
-python -m pytest tests/ -v           # 跑 58 个 case，约 2 分钟
+python -m pytest tests/ -v           # 跑 66 个 case，约 1 分钟
 ```
 
-测试套件覆盖 `db.py` / `/health` / 中间件 / API（root / events / latest / history / inspections / knowledge / alerts）/ AI 接口（mock OpenAI），无需 MQTT Broker 或真实 API Key。详细见 [docs/DEVELOPMENT.md §三、代码规范](./docs/DEVELOPMENT.md)。
+测试套件覆盖 `db.py` / `/health` / 中间件（含限流）/ API（events / inspections / knowledge / alerts / analytics / scheduling）/ Agent 引擎（mock OpenAI）/ RAG 组件，无需 MQTT Broker 或真实 API Key。详细见 [docs/DEVELOPMENT.md §三、代码规范](./docs/DEVELOPMENT.md)。
 
 > MQTT Broker 地址通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 配置（默认 `10.183.234.253:1883`）。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据。
 
@@ -149,7 +156,7 @@ npm install
 npm run dev
 ```
 
-> `npm run dev` 运行的是 `vite`（**不是** `tsx server.ts`）。Vite proxy 在 `vite.config.ts:18-23` 中配置，把 `/api` / `/latest` / `/history` / `/health` 转发到 `BACKEND_URL` env（默认 `http://localhost:8000`）。
+> `npm run dev` 运行的是 `vite`（**不是** `tsx server.ts`）。Vite proxy 在 `vite.config.ts` 中配置，把 `/api` / `/health` 转发到 `BACKEND_URL` env（默认 `http://localhost:8000`）。
 
 ### 访问系统
 
@@ -196,8 +203,8 @@ npm run dev
 | `/` | GET | 系统信息 |
 | `/api/events/recent` | GET | 获取最近50条监测数据 |
 | `/api/stream` | GET | SSE实时数据流（30s keepalive，新连接回放10条历史，每条间隔100ms） |
-| `/api/ai-analyze` | POST | AI分析对话（调用Qwen-Turbo，slowapi 5/min 限流） |
 | `/api/inspections` | GET | 获取全部巡检任务列表 |
+| `/api/inspections/scheduling` | GET | Agent 智能调度建议（v3.9.0） |
 | `/api/knowledge` | GET | 获取知识库全部分类数据 |
 | `/api/analytics` | GET | 数据分析聚合（趋势/分布/统计） |
 | `/api/alerts/{alarm_id}/status` | PUT | 修改告警状态（独立 alert_overrides 表 + SSE 广播） |
@@ -211,46 +218,26 @@ npm run dev
 | `/api/chat/conversations` | POST | 新建对话 |
 | `/api/chat/conversations/{id}` | DELETE | 删除对话 |
 | `/api/chat/conversations/{id}/messages` | GET | 获取对话消息 |
-| `/api/chat/conversations/{id}/messages` | POST | 发送消息（含 Tool Calling + VL） |
-| `/api/chat/export` | POST | 对话汇总导出报告 |
-| `/api/vision/analyze` | POST | 图片视觉分析（qwen-vl-plus） |
-| `/latest` | GET | 获取最新检测数据 |
-| `/history` | GET | 获取所有历史数据 |
+| `/api/chat/conversations/{id}/messages` | POST | 发送消息（含 Tool Calling + VL，限流 30/min） |
+| `/api/chat/export` | POST | 对话汇总导出报告（限流 10/min） |
 | `/health` | GET | 健康检查（含 `mqtt_connected` 状态） |
+
+> v4.0.0 已删除死端点：`/api/ai-analyze`、`/api/vision/analyze`、`/latest`、`/history`、`/api/knowledge/graph`。
 
 ### 前端代理（Vite proxy :3000）
 
-前端通过 Vite proxy（`vite.config.ts:18-23`）将 `/api` / `/latest` / `/history` / `/health` 请求转发到 FastAPI 后端，地址由 `BACKEND_URL` env 决定（默认 `http://localhost:8000`）。
-
-## AI 分析接口
-
-### 请求格式
-
-```json
-{
-  "eventData": { ... },
-  "userMessage": "请评估当前告警详情"
-}
-```
-
-### 返回格式
-
-```json
-{
-  "result": "1. 风险分析：检测到石块...\n2. 建议措施：..."
-}
-```
-
-AI 调用使用 OpenAI SDK 兼容模式，文本模型为 `qwen-turbo`，视觉模型为 `qwen-vl-plus`，通过阿里云百炼 API（`https://dashscope.aliyuncs.com/compatible-mode/v1`）。
+前端通过 Vite proxy 将 `/api` / `/health` 请求转发到 FastAPI 后端，地址由 `BACKEND_URL` env 决定（默认 `http://localhost:8000`）。
 
 ## AI 智能对话（v3.2.0）
 
 AI 分析页已从单轮告警分析重构为多角色智能对话系统：
 - **三个角色**：安全分析专家 / 设备维修工程师 / 调度指挥官
 - **对话持久化**：豆包式多会话管理，SQLite 持久化
-- **图片识别**：上传铁路图片 → `qwen-vl-plus` 分析异物
+- **图片识别**：上传铁路图片 → `qwen-vl-plus` 分析异物（经 chat 消息通道）
 - **Tool Calling**：AI 自主调用 search_knowledge / get_trend_data / get_device_status
 - **导出报告**：选择对话 → AI 汇总 → 下载 .md
+
+AI 调用使用 OpenAI SDK 兼容模式（共享 `backend/openai_client.py` 单例），文本模型 `qwen-turbo`，视觉模型 `qwen-vl-plus`，通过阿里云百炼 API。
 
 ## 告警等级说明
 
@@ -269,41 +256,35 @@ AI 分析页已从单轮告警分析重构为多角色智能对话系统：
 | 存储 | SQLite（`db.py` + `data.db`，8 表，重启数据不丢） |
 | 前端 | React 19 + Vite 8 + TypeScript 6 + TailwindCSS 4 |
 | 路由 | react-router-dom 7（多页面架构） |
-| 图表 | Recharts |
-| 动画 | Motion（原 Framer Motion） |
+| 图表 | ECharts 6（echarts-for-react，全站统一） |
 | 图标 | Lucide React |
 | Markdown渲染 | react-markdown |
 | 开发服务器 | Vite（无 Express 中间件） |
 | 字体 | JetBrains Mono + Oxanium + Noto Sans SC |
 
-## 数据分离策略
+## 数据策略（v4.0.0 起）
 
-项目采用动静分离策略，便于前后端并行开发和后续维护：
+前端不再内置 mock 数据，全部数据来自真实后端：
 
-| 数据类型 | 存储位置 | 用途 |
-|----------|----------|----------|
-| 静态数据 | `frontend/src/mocks/static/` | 初始演示、离线展示（JSON文件） |
-| 运行时数据 | `services/api.ts` + `hooks/useSSE.ts` | API调用、SSE推送 |
-
-`USE_MOCK` 由 `VITE_USE_MOCK` env 控制（`src/services/api.ts:4` + `src/hooks/useSSE.ts:6`，默认 true；设 `false` 走真实后端）。注意：AI 对话相关 API（chat/vision）不走 mock，始终调用真实后端。
-
-详见 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md#数据分离策略)
+| 数据类型 | 来源 |
+|----------|------|
+| 检测事件流 | MQTT 真实接入，或 `DEMO_MODE=true` 时后端模拟生成（走完整 Agent 管线） |
+| 种子数据（巡检/知识库） | `backend/data/seed/`，后端启动时自动导入空表 |
+| 运行时数据 | `services/api.ts` + `hooks/useSSE.ts` 直连后端 |
 
 ## 已知问题与注意事项
 
 > 详细技术债与解决方案见 [docs/DEVELOPMENT.md §五、踩过的坑](./docs/DEVELOPMENT.md)。
 
 - **✅ 数据持久化（已修复 2026-06-24 v2.5.2）**：`db.py` 改用 SQLite（`data.db`），重启后历史数据保留
-- **⚠️ MQTT Broker 地址硬编码**：`mqtt_client.py:6-7` 中 `10.183.234.253:1883` 不可配置
+- **✅ MQTT Broker 地址可配置（已修复 v3.3.0）**：`MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` env
 - **✅ SSE 跨线程隐患（已修复 v2.6.2）**：`SseBroker.broadcast` 用 `loop.call_soon_threadsafe`
-- **✅ 错误响应泄露堆栈（已修复 2026-06-24）**：AI 错误改为返回通用提示，堆栈仅在服务器日志
 - **✅ CORS 全开（已修复 2026-06-24）**：`ALLOWED_ORIGINS` env，默认 `http://localhost:3000`
-- **✅ AI 接口无限流（已修复 2026-06-24）**：`slowapi` 5/min（每 IP）
-- **✅ `USE_MOCK` 硬编码（已修复 2026-06-24）**：`VITE_USE_MOCK` env，默认 true
+- **✅ LLM 接口限流（v4.0.0）**：chat 发消息 30/min、导出 10/min（每 IP）
 - **✅ Vite proxy 硬编码（已修复 2026-06-24）**：`BACKEND_URL` env，默认 `http://localhost:8000`
-- **✅ 无测试（已修复 2026-06-24 v2.5.3，v3.5.0 58 cases）**：pytest 套件全绿
-- **✅ 空目录（已填充 v2.6.1-2.6.4）**：`backend/domain/`、`ingestion/`、`storage/` 分层重构完成；`domain/alarm.py` v2.6.5 删
+- **✅ 无测试（已修复 2026-06-24 v2.5.3，v4.0.0 共 66 cases）**：pytest 套件全绿
 - **✅ 告警状态覆盖（已修复 v2.7.0）**：独立 `alert_overrides` 表 + read-time merge，SSE 广播保证多端一致
+- **✅ 重构除债（v4.0.0）**：实证修复 8 个 Bug（含 knowledge/stats 500、override 抹 Agent 数据、agent_stats 恒错、demo 规则不可达），净删 ~3400 行死代码，`main.py` 拆分为 `routers/` 六模块，前端 mock 体系整体移除
 
 ## 前后端对接说明
 

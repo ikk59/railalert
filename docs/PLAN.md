@@ -35,12 +35,8 @@
 - ✅ MQTT 数据接入
 - ✅ SQLite 持久化（6 张表）
 
-**技术债**（待处理）：
-- MQTT Broker 地址硬编码
-- `/health` 不反映 MQTT 状态
-- MQTT 入口不用 Pydantic 模型
-
-详见 [CURRENT_STATE.md](./CURRENT_STATE.md)
+**技术债**：v3.3.0 前的 3 项（MQTT 硬编码 / health 状态 / Pydantic 校验）早已修复；
+v4.0.0 重构又实证修复 8 个 Bug 并清除 ~3400 行死代码，详见阶段 6 与 [CURRENT_STATE.md](./CURRENT_STATE.md) §1.12。
 
 ---
 
@@ -322,6 +318,31 @@ AI 分析（60-70%，付费）：
 
 ---
 
+### 阶段 6：重构与除债（v4.0.0，进行中）
+
+> 依据：2026-07-25 全量代码体检（实证 8 Bug + ~1500 行死代码），
+> 执行计划见桌面《rail_ai-重构改进计划.md》，事实快照见 [CURRENT_STATE.md](./CURRENT_STATE.md) §1.12。
+
+**目标**：演示核心链路更稳、更可信；清除坏死组织；结构对齐"Agent 研判"叙事。
+
+**已完成**：
+- [x] P0 Bug ×8 修复（knowledge/stats 500、override 抹 Agent 数据、agent_stats 恒错、chat JSON 兜底、demo×规则对齐、前端 trend 语义/断链/乐观更新）
+- [x] Demo 置信度区间 × 规则阈值对齐（规则真实分流 ~20%，LLM 日调用量大降）
+- [x] 种子数据迁入 `backend/data/seed/`（解除后端对前端目录耦合）
+- [x] 后端死代码清除（ai.py / vision.py / detection.py + 5 端点 + 死函数死模型）
+- [x] 前端 mock 体系整体删除（mocks/ 目录 + 18 个 USE_MOCK 分支 + 死图表死 hook）
+- [x] `main.py` 1138 → ~280 行，拆 `routers/` 六模块；analytics 聚合下沉且删除 random 凑点
+- [x] 共享 `openai_client.py`（单例+模型常量）、`rate_limit.py`；chat 补限流 30/min
+- [x] 前端 `features/alerts/` 拆分 + 共享 Field/format；环境图 recharts→echarts
+
+**待完成**：
+- [ ] npm 卸载 recharts / motion / @tailwindcss/typography
+- [ ] KnowledgePage / AIPage 组件拆分 + 类型收紧 + 假数据装饰清理
+- [ ] 测试补强（knowledge/stats、demo 规则命中率、chat 冒烟、override 保留回归）
+- [ ] 全量验证 + demo 冒烟 + 打 tag v4.0.0
+
+---
+
 ## 四、已决策 & 待讨论
 
 ### 4.1 数据分析可视化（已随阶段 1 完成解决）
@@ -340,25 +361,23 @@ AI 分析（60-70%，付费）：
 
 - [x] 角色系统：3 个角色（安全分析专家 / 设备维修工程师 / 调度指挥官）
 - [x] 对话历史：SQLite 持久化，支持多会话
-- [x] 视觉分析：DashScope `qwen-vl-max`（同一 API key，无需 GPU）
+- [x] 视觉分析：DashScope `qwen-vl-plus`（同一 API key，无需 GPU，经 chat 消息通道）
 - [x] Tool Calling：AI 自主调用 search_knowledge / get_trend_data / get_device_status
-- [ ] 待定：对话结果是否自动存入知识库？
+- [x] ~~待定：对话结果是否自动存入知识库？~~ → **结论：不做**（避免低质量内容污染 RAG，知识沉淀走人工上传/CRUD）
 
 ### 4.4 知识库（阶段 4 方案已确定）
 
-- [x] 文档格式：先 TXT，后续扩展 PDF/Word
-- [x] 切块策略：500-1000 字/块，200 字重叠
-- [x] Embedding：DashScope `text-embedding-v3`（复用现有 API key）
+- [x] 文档格式：TXT/MD/DOCX（python-docx）
+- [x] 切块策略：500 字/块，50 字重叠
+- [x] Embedding：Ollama `qwen3-embedding`（默认）/ DashScope `text-embedding-v3`（备选）
 - [x] 向量数据库：ChromaDB（本地持久化）
-- [ ] 待定：知识条目是否支持关联（"类似案例"推荐）？
+- [x] ~~待定：知识条目是否支持关联（"类似案例"推荐）？~~ → **已实现**（v3.6.0 相似案例 + v3.7.0 邻居图谱）
 
 ### 4.5 巡检监控（阶段 5 方案已确定）
 
-- [x] 视频源：预录视频 + RTSP 摄像头双模式，可切换
-- [x] 预录视频：FastAPI 文件服务 + `<video>` 标签
-- [x] RTSP：ffmpeg 转 MJPEG（需系统安装 ffmpeg）
-- [x] 巡检任务 CRUD 已取消（比赛展示价值低，摄像头监控取代）
-- [ ] 待定：摄像头数量？演示时几个画面？
+- [x] ~~视频源：预录视频 + RTSP 摄像头双模式~~ → **结论：搁置**（摄像头接入取消，巡检页走 Agent 智能调度路线，v3.9.0）
+- [x] 巡检任务 CRUD 已取消（比赛展示价值低）
+- [x] ~~待定：摄像头数量？演示时几个画面？~~ → 随摄像头搁置失效；视频里用预录检测镜头即可
 
 ---
 
@@ -431,10 +450,13 @@ docs/
 | v3.1.0 | 阶段 2：Agent 驱动告警管理 | ✅ 已完成 |
 | v3.2.0 | 阶段 3：AI 智能对话重构（角色 + VL + Tool Calling） | ✅ 已完成 |
 | v3.3.0 | 阶段 3.5：竞赛改造（P0 + P1 全部完成） | ✅ 完成 |
+| v3.4.0 | Agent 决策差异化 + 工具链可视化 + 移除 Demo 占位符 | ✅ 已完成 |
+| v3.5.0 | 数据管理（定时清理）+ 切换低成本模型 | ✅ 已完成 |
 | v3.6.0 | 阶段 3.5 P2：知识库视觉升级 + Agent 展示 | ✅ 已完成 |
 | v3.7.0 | 阶段 3.5 P2 增强：Agent-知识双向关联 + 三栏联动 | ✅ 已完成 |
 | v3.8.0 | 阶段 4：知识库文档管理（CRUD + 文档上传） | ✅ 已完成 |
 | v3.9.0 | 阶段 5 Phase 1：巡检智能调度（规则引擎 + KPI + 建议面板） | ✅ 已完成 |
+| v4.0.0 | 阶段 6：重构与除债（8 Bug 修复 + 死代码清除 + router 拆分 + mock 体系删除） | 🔄 进行中 |
 
 ---
 

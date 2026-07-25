@@ -52,11 +52,14 @@ def main_module(tmp_db_path, monkeypatch):
         "db", "storage", "storage.repository", "storage.inspection_repository",
         "storage.knowledge_repository", "storage.decision_repository",
         "ingestion", "ingestion.sse_handler",
-        "domain", "domain.metrics", "domain.detection", "domain.ai",
+        "domain", "domain.metrics",
         "domain.agent", "domain.chat_engine", "domain.tool_executor",
         "domain.inspection_scheduling",
         "domain.knowledge", "domain.knowledge.chunker",
         "domain.knowledge.embedding", "domain.knowledge.vector_store",
+        "openai_client", "rate_limit",
+        "routers", "routers.events", "routers.inspections", "routers.analytics",
+        "routers.knowledge", "routers.alerts", "routers.chat",
         "main",
     ):
         if mod in sys.modules:

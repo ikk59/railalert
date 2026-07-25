@@ -252,3 +252,21 @@ class TestAgentDecisionPersistence:
         assert len(results) == 1
         assert results[0]["tool_calls"] == []
         assert results[0]["reasoning_steps"] == []
+
+
+# ---------- B4 regression: demo distribution alignment ----------
+
+class TestDemoDistributionAlignment:
+    def test_rule_hit_rate_above_threshold(self):
+        """Demo 数据生成器应让规则引擎命中 >10% 的告警（"规则优先"叙事可演示）。"""
+        from domain.demo_mode import generate_event
+        engine = AgentEngine()
+        counter = [0]
+        rule_hits = 0
+        n = 300
+        for _ in range(n):
+            event = generate_event(counter)
+            if engine.rules_analyze(event) is not None:
+                rule_hits += 1
+        hit_rate = rule_hits / n
+        assert hit_rate > 0.10, f"rule hit rate {hit_rate:.1%} < 10%"

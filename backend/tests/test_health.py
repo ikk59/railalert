@@ -25,7 +25,7 @@ def test_health_data_count_reflects_db(client, db_module):
 def test_health_counters_initialized_to_zero(client):
     body = client.get("/health").json()
     counters = body["counters"]
-    for key in ("mqtt_msgs_total", "ai_calls_total", "ai_errors_total", "sse_connections_total"):
+    for key in ("mqtt_msgs_total", "sse_connections_total", "agent_decisions_total"):
         assert key in counters
         assert counters[key] == 0
 

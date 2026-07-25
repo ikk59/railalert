@@ -41,18 +41,6 @@ def test_api_events_recent_empty_returns_list(client):
     assert res.json() == []
 
 
-def test_latest_empty_returns_null(client):
-    res = client.get("/latest")
-    assert res.status_code == 200
-    assert res.json() is None
-
-
-def test_history_empty_returns_list(client):
-    res = client.get("/history")
-    assert res.status_code == 200
-    assert res.json() == []
-
-
 def test_api_inspections_returns_list(client):
     res = client.get("/api/inspections")
     assert res.status_code == 200
@@ -299,3 +287,15 @@ def test_inspection_scheduling_with_data(client, db_module):
     assert rec["coverage"] == "none"
     assert rec["urgency"] == "high"
     assert rec["suggested_action"] == "建议优先安排巡检"
+
+
+# ---------- Knowledge stats (B1 regression) ----------
+
+def test_knowledge_stats_returns_200_with_all_fields(client):
+    res = client.get("/api/knowledge/stats")
+    assert res.status_code == 200
+    body = res.json()
+    for key in ("total", "total_references", "covered_categories", "total_categories", "today_agent_refs"):
+        assert key in body, f"missing field: {key}"
+    assert body["total"] > 0
+    assert body["total_categories"] == 4

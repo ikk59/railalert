@@ -1,0 +1,202 @@
+"""知识库路由：查询 / 语义搜索 / 统计 / 邻居 / 引用 / CRUD / 文档上传。"""
+import logging
+import uuid
+from datetime import datetime
+from typing import Dict
+
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+
+import db
+from models import KnowledgeCollection
+from storage.knowledge_repository import knowledge_repo
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+KNOWLEDGE_CATEGORIES = ("devices", "repairs", "regulations", "cases")
+KNOWLEDGE_ID_PREFIX = {"devices": "DEV", "repairs": "RPR", "regulations": "REG", "cases": "CASE"}
+
+
+@router.get("/api/knowledge", response_model=KnowledgeCollection)
+def get_knowledge():
+    return knowledge_repo.get_all()
+
+
+@router.get("/api/knowledge/search")
+async def search_knowledge(q: str, category: str = None, top_k: int = 10):
+    """Semantic search over knowledge base via vector store, with keyword fallback."""
+    try:
+        from domain.knowledge.vector_store import vector_store
+
+        if vector_store:
+            results = await vector_store.search(q, top_k=top_k, category=category)
+            return {"source": "vector", "items": results}
+    except ImportError:
+        pass
+
+    all_knowledge = db.get_all_knowledge()
+    items = []
+    q_lower = q.lower()
+    for cat, entries in all_knowledge.items():
+        if category and cat != category:
+            continue
+        for entry in entries:
+            title = entry.get("title", "")
+            desc = entry.get("description", "")
+            tags = entry.get("tags", [])
+            if q_lower in title.lower() or q_lower in desc.lower() or any(q_lower in t.lower() for t in tags):
+                items.append(entry)
+                if len(items) >= top_k:
+                    break
+        if len(items) >= top_k:
+            break
+    return {"source": "keyword", "items": items}
+
+
+@router.get("/api/knowledge/stats")
+def get_knowledge_stats():
+    """Knowledge base aggregate statistics."""
+    stats = db.get_knowledge_stats()
+    today = datetime.now().strftime("%Y-%m-%d")
+    conn = db._get_conn()
+    try:
+        today_refs = conn.execute(
+            "SELECT COUNT(*) FROM agent_decisions WHERE created_at LIKE ? AND tool_calls LIKE '%search_knowledge%'",
+            (f"{today}%",),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    stats["today_agent_refs"] = today_refs
+    return stats
+
+
+@router.get("/api/knowledge/{knowledge_id}/neighbors")
+def get_knowledge_neighbors(knowledge_id: str, top_k: int = 8):
+    """Return knowledge items directly connected to the given item."""
+    return db.get_knowledge_neighbors(knowledge_id, top_k)
+
+
+@router.get("/api/knowledge/{knowledge_id}/citations")
+def get_knowledge_citations(knowledge_id: str):
+    """Return Agent/chat decisions that cited this knowledge item."""
+    return db.get_knowledge_citations(knowledge_id)
+
+
+async def _reindex_knowledge_item(item: Dict) -> None:
+    """Re-index a single knowledge item in the vector store (delete old chunks + index new).
+
+    Silently skips when the vector store is unavailable (e.g. chromadb not installed).
+    """
+    try:
+        from domain.knowledge.vector_store import vector_store
+        if vector_store:
+            vector_store.delete(item["id"])
+            await vector_store.index_knowledge_items([item])
+    except ImportError:
+        pass
+    except Exception as e:
+        logger.warning("向量重索引失败 knowledge_id=%s: %s", item.get("id"), e)
+
+
+def _delete_knowledge_vectors(knowledge_id: str) -> None:
+    """Delete vector chunks for a knowledge item, silently skipping if store unavailable."""
+    try:
+        from domain.knowledge.vector_store import vector_store
+        if vector_store:
+            vector_store.delete(knowledge_id)
+    except ImportError:
+        pass
+    except Exception as e:
+        logger.warning("向量删除失败 knowledge_id=%s: %s", knowledge_id, e)
+
+
+@router.post("/api/knowledge", status_code=201)
+async def create_knowledge_item(payload: Dict):
+    """Create a knowledge item. ID is auto-generated with a category prefix."""
+    category = payload.get("category", "")
+    item = payload.get("item")
+    if category not in KNOWLEDGE_CATEGORIES:
+        raise HTTPException(status_code=422, detail=f"category 必须是 {KNOWLEDGE_CATEGORIES} 之一")
+    if not isinstance(item, dict) or not item.get("title"):
+        raise HTTPException(status_code=422, detail="item.title 必填")
+
+    item["id"] = f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}"
+    item.setdefault("description", "")
+    item.setdefault("tags", [])
+    item.setdefault("status", "正常")
+    db.save_knowledge_item(item, bucket=category)
+    await _reindex_knowledge_item(item)
+    logger.info("知识条目已创建 id=%s category=%s", item["id"], category)
+    return item
+
+
+@router.put("/api/knowledge/{knowledge_id}")
+async def update_knowledge_item(knowledge_id: str, payload: Dict):
+    """Update an existing knowledge item and re-index its vectors."""
+    existing = db.get_knowledge_item(knowledge_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail=f"knowledge_id '{knowledge_id}' 不存在")
+
+    category = payload.get("category", existing.get("bucket", ""))
+    if category not in KNOWLEDGE_CATEGORIES:
+        raise HTTPException(status_code=422, detail=f"category 必须是 {KNOWLEDGE_CATEGORIES} 之一")
+    item = payload.get("item")
+    if not isinstance(item, dict) or not item.get("title"):
+        raise HTTPException(status_code=422, detail="item.title 必填")
+
+    item["id"] = knowledge_id
+    db.save_knowledge_item(item, bucket=category)
+    await _reindex_knowledge_item(item)
+    logger.info("知识条目已更新 id=%s category=%s", knowledge_id, category)
+    return item
+
+
+@router.delete("/api/knowledge/{knowledge_id}", status_code=204)
+def delete_knowledge_item(knowledge_id: str):
+    """Delete a knowledge item from SQLite, vector store, and reference logs."""
+    deleted = db.delete_knowledge_item(knowledge_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"knowledge_id '{knowledge_id}' 不存在")
+    _delete_knowledge_vectors(knowledge_id)
+    logger.info("知识条目已删除 id=%s", knowledge_id)
+    return None
+
+
+@router.post("/api/knowledge/upload", status_code=201)
+async def upload_knowledge_document(
+    file: UploadFile = File(...),
+    category: str = Form(...),
+    title: str = Form(default=""),
+):
+    """Upload a document (TXT/MD/DOCX), extract text, and create a knowledge item.
+
+    The extracted full text is stored in the item's ``description`` field and
+    indexed into the vector store for semantic search.
+    """
+    if category not in KNOWLEDGE_CATEGORIES:
+        raise HTTPException(status_code=422, detail=f"category 必须是 {KNOWLEDGE_CATEGORIES} 之一")
+
+    from domain.knowledge.doc_parser import parse_document
+
+    content = await file.read()
+    filename = file.filename or "unnamed"
+    try:
+        text = parse_document(filename, content)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+    doc_title = title.strip() or filename.rsplit(".", 1)[0]
+    item = {
+        "id": f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}",
+        "title": doc_title,
+        "description": text,
+        "tags": [],
+        "status": "正常",
+        "source_file": filename,
+    }
+    db.save_knowledge_item(item, bucket=category)
+    await _reindex_knowledge_item(item)
+    logger.info("文档已上传入库 id=%s file=%s category=%s chars=%d",
+                item["id"], filename, category, len(text))
+    return item

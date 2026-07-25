@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "data.db"))
 
-# Relative path from backend/ to frontend mock data used for initial seeding.
-_MOCK_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend", "src", "mocks", "static")
+# Seed data lives inside the backend so it deploys self-contained (no frontend coupling).
+_SEED_DIR = os.path.join(os.path.dirname(__file__), "data", "seed")
 
 
 def _get_conn():
@@ -168,8 +168,8 @@ def _migrate_knowledge_references(conn):
 _ensure_table()
 
 
-def _read_mock_json(filename: str) -> Any:
-    path = os.path.join(_MOCK_DIR, filename)
+def _read_seed_json(filename: str) -> Any:
+    path = os.path.join(_SEED_DIR, filename)
     try:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -219,12 +219,12 @@ def _compute_inspection_offset(inspections: List[Dict[str, Any]]) -> int:
 
 
 def seed_initial_data() -> None:
-    """Seed inspections and knowledge tables from frontend mock JSON if empty.
+    """Seed inspections and knowledge tables from bundled seed JSON if empty.
 
     Inspection date fields are shifted so the data appears recent (relative to
     today) rather than frozen at the original JSON's hardcoded dates.
     """
-    inspections_json = _read_mock_json("inspections.json")
+    inspections_json = _read_seed_json("inspections.json")
     if inspections_json is not None and not get_all_inspections():
         offset = _compute_inspection_offset(inspections_json)
         for item in inspections_json:
@@ -233,7 +233,7 @@ def seed_initial_data() -> None:
                     item[key] = _shift_date(item[key], offset)
             save_inspection(item)
 
-    knowledge_json = _read_mock_json("knowledge.json")
+    knowledge_json = _read_seed_json("knowledge.json")
     if knowledge_json is not None and not any(get_all_knowledge().values()):
         for category, items in knowledge_json.items():
             for item in items:
@@ -279,35 +279,17 @@ def count_data() -> int:
         conn.close()
 
 
-def get_all_overrides() -> Dict[str, str]:
-    """Return {alarm_id: status} mapping for all manual status overrides."""
-    conn = _get_conn()
-    try:
-        rows = conn.execute("SELECT alarm_id, status FROM alert_overrides").fetchall()
-        return {row["alarm_id"]: row["status"] for row in rows}
-    finally:
-        conn.close()
-
-
-def get_alert_override(alarm_id: str) -> Optional[str]:
-    conn = _get_conn()
-    try:
-        row = conn.execute(
-            "SELECT status FROM alert_overrides WHERE alarm_id = ?", (alarm_id,)
-        ).fetchone()
-        return row["status"] if row else None
-    finally:
-        conn.close()
-
-
 def set_alert_override(alarm_id: str, status: str) -> None:
-    """Upsert a status override for the given alarm_id."""
+    """Upsert a status override, preserving existing agent/human columns."""
     conn = _get_conn()
     try:
-        conn.execute(
-            "INSERT OR REPLACE INTO alert_overrides (alarm_id, status, updated_at) VALUES (?, ?, ?)",
-            (alarm_id, status, datetime.now().isoformat()),
-        )
+        conn.execute("""
+            INSERT INTO alert_overrides (alarm_id, status, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(alarm_id) DO UPDATE SET
+                status = excluded.status,
+                updated_at = excluded.updated_at
+        """, (alarm_id, status, datetime.now().isoformat()))
         conn.commit()
     finally:
         conn.close()
@@ -378,23 +360,6 @@ def get_knowledge_item(knowledge_id: str) -> Optional[Dict[str, Any]]:
         item["bucket"] = row["category"]
         item["reference_count"] = row["reference_count"] or 0
         return item
-    finally:
-        conn.close()
-
-
-def get_knowledge_by_category(category: str) -> List[Dict[str, Any]]:
-    conn = _get_conn()
-    try:
-        rows = conn.execute(
-            "SELECT data, reference_count FROM knowledge_items WHERE category = ? ORDER BY created_at, id",
-            (category,),
-        ).fetchall()
-        result = []
-        for row in rows:
-            item = json.loads(row["data"])
-            item["reference_count"] = row["reference_count"] or 0
-            result.append(item)
-        return result
     finally:
         conn.close()
 
@@ -722,11 +687,11 @@ def get_agent_stats() -> Dict[str, Any]:
         ).fetchone()["n"]
         
         approved = conn.execute(
-            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND notes IS NOT NULL AND status = '已确认'"
+            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND status = '已确认'"
         ).fetchone()["n"]
-        
+
         overridden = conn.execute(
-            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND agent_action != status"
+            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND status = '已驳回'"
         ).fetchone()["n"]
         
         dismissed = conn.execute(
@@ -798,18 +763,6 @@ def delete_conversation(conv_id: str) -> None:
     try:
         conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conv_id,))
         conn.execute("DELETE FROM conversations WHERE id = ?", (conv_id,))
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def update_conversation_title(conv_id: str, title: str) -> None:
-    conn = _get_conn()
-    try:
-        conn.execute(
-            "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?",
-            (title, datetime.now().isoformat(), conv_id),
-        )
         conn.commit()
     finally:
         conn.close()

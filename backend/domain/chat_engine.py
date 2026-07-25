@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from openai import AsyncOpenAI
 
 from domain.roles import ROLES_BY_KEY
-from domain.tool_executor import TOOLS_DEFINITION
+from domain.tool_executor import TOOLS_DEFINITION, safe_parse_args
 
 import db
 
@@ -126,13 +126,14 @@ class ChatEngine:
                     )
 
                     for tc in assistant_msg.tool_calls:
+                        parsed_args = safe_parse_args(tc.function.arguments)
                         tool_result = await self._execute_tool(
-                            tc.function.name, tc.function.arguments
+                            tc.function.name, parsed_args
                         )
                         collected_tool_calls.append(
                             {
                                 "name": tc.function.name,
-                                "args": json.loads(tc.function.arguments),
+                                "args": parsed_args,
                                 "result": tool_result,
                             }
                         )
@@ -167,11 +168,10 @@ class ChatEngine:
             "tool_calls": collected_tool_calls,
         }
 
-    async def _execute_tool(self, name: str, arguments: str) -> Dict[str, Any]:
+    async def _execute_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         if not self._tool_executor:
             return {"status": "unavailable", "message": "工具执行器未配置"}
         try:
-            args = json.loads(arguments)
             return await self._tool_executor(name, args)
         except Exception as e:
             logger.error("Tool execution error [%s]: %s", name, str(e))

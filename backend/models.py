@@ -32,11 +32,6 @@ class DetectionData(BaseModel):
     timestamp: int
 
 
-class AIAnalyzeRequest(BaseModel):
-    eventData: DetectionData
-    userMessage: str = "请帮我评估当前的告警详情，并预测后续可能发生的影响，给出排障建议。"
-
-
 class InspectionResult(BaseModel):
     issues_found: int
     description: str
@@ -78,33 +73,9 @@ class KnowledgeCollection(BaseModel):
     cases: List[KnowledgeItem]
 
 
-AgentAction = Literal["confirm", "ignore", "escalate"]
 ReviewAction = Literal["approve", "override", "dismiss"]
-
-
-class AgentDecision(BaseModel):
-    id: str
-    alarm_id: str
-    source: Literal["rule", "ai"]
-    action: AgentAction
-    confidence: float
-    reasoning: str
-    human_action: Optional[ReviewAction] = None
-    human_notes: Optional[str] = None
-    created_at: str
 
 
 class AlertReviewRequest(BaseModel):
     action: ReviewAction
     notes: Optional[str] = None
-
-
-class AgentStats(BaseModel):
-    today_total: int
-    pending_review: int
-    approved: int
-    overridden: int
-    dismissed: int
-    rule_count: int
-    ai_count: int
-    avg_confidence: float

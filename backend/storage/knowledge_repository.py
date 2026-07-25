@@ -20,10 +20,6 @@ class KnowledgeRepository:
         """
         db.save_knowledge_item(data, bucket=bucket)
 
-    def get_by_category(self, category: str) -> List[Dict[str, Any]]:
-        """Return knowledge items for a specific category."""
-        return db.get_knowledge_by_category(category)
-
     def get_all(self) -> Dict[str, List[Dict[str, Any]]]:
         """Return all knowledge items grouped by category."""
         return db.get_all_knowledge()

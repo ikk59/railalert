@@ -17,8 +17,6 @@ export default defineConfig({
     port: 3000,
     proxy: {
       '/api':    { target: BACKEND_URL, changeOrigin: true },
-      '/latest': { target: BACKEND_URL, changeOrigin: true },
-      '/history':{ target: BACKEND_URL, changeOrigin: true },
       '/health': { target: BACKEND_URL, changeOrigin: true },
     },
   },

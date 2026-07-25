@@ -10,12 +10,12 @@ export interface RailwayEvent {
   foreign_body_position?: string;
   algorithm_version: string;
   alarm_id: string;
-  alarm_level: "紧急告警" | "重要告警" | "一般告警" | string;
-  alarm_status: "未确认" | "已确认" | string;
+  alarm_level: "紧急告警" | "重要告警" | "一般告警";
+  alarm_status: "未确认" | "已确认";
   env_temperature: string;
   env_humidity: string;
   light_intensity: string;
-  device_status: "online" | "offline" | string;
+  device_status: "online" | "offline";
   server_time: string;
   timestamp: number;
   confidence: number;
@@ -91,13 +91,6 @@ export const LEVEL_LABEL: Record<string, string> = {
   一般告警: "一般",
 };
 
-// 导航菜单项
-export interface NavItem {
-  path: string;
-  label: string;
-  code: string;
-}
-
 // 巡检任务
 export interface Inspection {
   id: string;
@@ -148,8 +141,8 @@ export interface SchedulingData {
   generated_at: string;
 }
 
-// 知识库条目（各 category 字段不同，使用索引签名容纳扩展字段）
-export interface KnowledgeItem {
+// 知识库基础字段（各 category 扩展字段见下方判别联合）
+interface KnowledgeItemBase {
   id: string;
   title: string;
   category: string;
@@ -157,8 +150,42 @@ export interface KnowledgeItem {
   description: string;
   status: string;
   reference_count?: number;
-  [key: string]: string | string[] | number | null | undefined;
+  source_file?: string;
 }
+
+export interface DeviceItem extends KnowledgeItemBase {
+  location: string;
+  model: string;
+  manufacturer: string;
+  install_date: string;
+  last_maintenance: string | null;
+}
+
+export interface RepairItem extends KnowledgeItemBase {
+  location: string;
+  repair_date: string;
+  executor: string;
+  type: string;
+  duration: string;
+}
+
+export interface RegulationItem extends KnowledgeItemBase {
+  doc_type: string;
+  version: string;
+  publish_date: string;
+  author: string;
+}
+
+export interface CaseItem extends KnowledgeItemBase {
+  location: string;
+  event_date: string;
+  alarm_level: string;
+  foreign_body: string;
+  size: string;
+  confidence: number;
+}
+
+export type KnowledgeItem = DeviceItem | RepairItem | RegulationItem | CaseItem;
 
 export interface KnowledgeNeighbor {
   id: string;

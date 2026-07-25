@@ -1,9 +1,9 @@
-# 代码实际状态快照（v3.9.0）
+# 代码实际状态快照（v4.0.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-25
-> 适用版本：v3.9.0
+> 适用版本：v4.0.0（重构除债完成，依据桌面《rail_ai-重构改进计划.md》）
 
 ---
 
@@ -13,14 +13,18 @@
 
 | 文件 | 职责 |
 |------|------|
-| `main.py` | FastAPI 入口、路由、SSE、AI 分析、Agent 分析、Chat、Vision、中间件 |
-| `db.py` | SQLite 持久化（8张表） |
+| `main.py` | FastAPI 入口、中间件、MQTT/Demo 数据管线、Agent 分析流水线、lifespan（~280 行） |
+| `routers/` | HTTP 路由层（events / inspections / analytics / knowledge / alerts / chat 六个业务域） |
+| `openai_client.py` | 共享 AsyncOpenAI 单例 + 模型名常量（TEXT_MODEL=qwen-turbo / VL_MODEL=qwen-vl-plus） |
+| `rate_limit.py` | slowapi 限流器单例（供 main 与 routers 共享） |
+| `db.py` | SQLite 持久化（8张表 + 迁移 + 种子） |
+| `data/seed/` | 种子数据（inspections.json / knowledge.json，随 backend 入库，不再耦合前端目录） |
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（ai.py / agent.py / chat_engine.py / roles.py / vision.py / tool_executor.py / detection.py / metrics.py / data_cleanup.py / inspection_scheduling.py） |
+| `domain/` | 业务逻辑层（agent.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py） |
 | `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py / doc_parser.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
-| `storage/` | 数据仓库层（repository.py / decision_repository.py 等） |
+| `storage/` | 数据仓库层（detections 与 agent_decisions 走 repository；其余表经 db.py 直访） |
 
 ### 1.2 依赖（requirements.txt）
 
@@ -46,9 +50,9 @@ python-docx>=1.0.0
 | MQTT Broker | `10.183.234.253:1883`（默认） | 环境变量 `MQTT_BROKER` / `MQTT_PORT` |
 | MQTT Topic | `railway/foreign_body/detect`（默认） | 环境变量 `MQTT_TOPIC` |
 | DASHSCOPE_API_KEY | — | 环境变量（.env） |
-| AI 模型 | `qwen-turbo`（文本）/ `qwen-vl-plus`（视觉） | 硬编码 |
+| AI 模型 | `qwen-turbo`（文本）/ `qwen-vl-plus`（视觉） | `openai_client.py` 常量 |
 | `ALLOWED_ORIGINS` | `http://localhost:3000`（默认） | 环境变量 |
-| AI 限流 | `5/minute`（每 IP） | 硬编码 |
+| API 限流 | chat 发消息 `30/minute`、chat 导出 `10/minute`（每 IP） | routers/chat.py |
 
 ### 1.4 数据库表结构
 
@@ -153,6 +157,7 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | `DEMO_MODE` | `true` / `false`（默认 false） | 启用后自动生成模拟检测事件（4秒/条），无需 MQTT Broker |
 | 数据格式 | 与 `DetectionData` 完全一致 | 20 字段，走同一处理管线（Pydantic 校验 + SSE 推送） |
 | 设备数量 | 10 台（DEV-001~010，各异设备类型：球机/热成像/激光/雷达等） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
+| 置信度区间 | 紧急 (0.78,0.99) / 重要 (0.40,0.92) / 一般 (0.05,0.97) | v4.0.0 起与规则阈值对齐，规则引擎真实分流 ~20% |
 | AI 分析 | 所有告警统一走 Agent 引擎（规则优先 → AI 兜底），不再硬编码占位符 | v3.4.0 起 Demo/非Demo 同一管线 |
 | 历史数据 | SQLite 持续增长 | v3.5.0 起有定时清理（每 6h）+ 手动清理端点，见 §1.9 |
 
@@ -294,6 +299,36 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 > 阶段 5 Phase 2（任务时间线视图）尚未实现，见 [PLAN.md](./PLAN.md) 阶段 5。
 
+### 1.12 重构除债（v4.0.0-rc，进行中）
+
+依据全量代码体检（实证 8 Bug + ~1500 行死代码）执行的重构，已完成部分：
+
+**Bug 修复**：
+- `/api/knowledge/stats` NameError（datetime 未导入，端点必 500）→ 已修
+- `PUT /api/alerts/{id}/status` 用 INSERT OR REPLACE 抹掉 Agent 研判列 → 改 ON CONFLICT DO UPDATE 保留
+- `/api/agent/stats` 统计口径恒错（approved 要求 notes 非空；overridden 比较两个不同枚举域）→ 改为按 status 口径
+- `chat_engine` 工具参数 JSON 解析无兜底 → 共享 `tool_executor.safe_parse_args`（agent.py 同步复用）
+- Demo 置信度区间与规则阈值对齐（原区间下规则引擎数学不可达，100% 走 AI）→ 规则真实分流 ~20%，LLM 调用量大降
+- 前端：审批乐观更新 override 状态错（已确认→已驳回）、知识库→告警 `?alarm_id=` 深链接通、KPI trend 语义错误卡片删除
+
+**结构变更**：
+- `main.py` 1138 行 → ~280 行；30 个端点拆入 `routers/` 六个模块
+- `/api/analytics` 聚合下沉 `domain/metrics.compute_dashboard_analytics`，**删除 random 凑趋势点逻辑**（如实返回）
+- AsyncOpenAI 客户端 ×3 → `openai_client.py` 单例；模型名常量化
+- 种子数据从前端 mocks 迁入 `backend/data/seed/`，解除后端对前端目录耦合
+- storage 层 docstring 如实化，删死方法
+
+**删除（死代码）**：
+- 端点：`/api/ai-analyze`、`/api/vision/analyze`、`/latest`、`/history`、`/api/knowledge/graph`
+- 文件：`domain/ai.py`、`domain/vision.py`、`domain/detection.py`、`tests/test_ai.py`、前端 `src/mocks/` 整目录、`hooks/useAI.ts`、recharts 旧版图表组件 ×3、`KpiCardWithTrend`
+- 前端 mock 体系整体（`VITE_USE_MOCK` 环境变量、18 个分支、`MOCK_MODE_NO_BACKEND` 哨兵协议、`generateFlowingData`）
+- metrics 计数器 `ai_calls_total` / `ai_errors_total`（随 ai-analyze 删除）
+- db.py 死函数 ×4、models.py 死模型 ×4
+
+**新增限流**：chat 发消息 30/min、chat 导出 10/min（原 chat 完全不限流）
+
+**前端结构**：新增 `features/alerts/`（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases / constants）、`components/ui/Field.tsx`、`components/ui/EnvTrendChart.tsx`、`utils/format.ts`；AlertsPage 720→310 行；环境趋势图 recharts→echarts（recharts 已无引用，依赖待卸载）
+
 ---
 
 ## 二、前端
@@ -304,11 +339,12 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 |------|------|
 | `App.tsx` | 路由配置（5条） |
 | `pages/` | 5个页面组件 |
-| `components/` | UI 组件（Layout / SideNav / TopBar） |
-| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAI / useAnalytics / useChat） |
-| `services/api.ts` | HTTP + SSE 客户端（含 USE_MOCK 开关） |
+| `features/alerts/` | 告警域组件（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases / constants） |
+| `components/` | UI 组件（Layout / SideNav / TopBar / ui 小组件） |
+| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat） |
+| `services/api.ts` | HTTP + SSE 客户端（直连真实后端，无 mock 分支） |
 | `types/railway.ts` | TypeScript 类型定义 |
-| `mocks/static/` | Mock 数据（events / inspections / knowledge / analytics / agent-stats） |
+| `utils/format.ts` | 共享时间格式化 |
 
 ### 2.2 依赖（package.json）
 
@@ -319,9 +355,9 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | Language | typescript | 6.0.2 |
 | Router | react-router-dom | 7.18.0 |
 | Styling | tailwindcss | 4.3.1 |
-| Charts | recharts | 3.8.1 |
-| Charts | echarts / echarts-for-react | 6.1.0 / 3.0.6 |
-| Animation | motion | 12.40.0 |
+| Charts | recharts | 3.8.1（已无引用，待卸载） |
+| Charts | echarts / echarts-for-react | 6.1.0 / 3.0.6（全站图表统一） |
+| Animation | motion | 12.40.0（已无引用，待卸载） |
 | Icons | lucide-react | 1.21.0 |
 | Markdown | react-markdown | 10.1.0 |
 
@@ -339,8 +375,9 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 
 | 变量 | 用途 | 默认值 |
 |------|------|--------|
-| `VITE_USE_MOCK` | 数据源开关 | `false`（Demo Mode 走真实 API） |
 | `BACKEND_URL` | Vite proxy 目标 | `http://localhost:8000` |
+
+> v4.0.0 起 `VITE_USE_MOCK` 与 mock 体系已整体删除；纯前端演示统一用后端 `DEMO_MODE=true`。
 
 ### 2.5 视觉风格
 
@@ -364,15 +401,11 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | GET | `/health` | 健康检查（含 `mqtt_connected` 状态） |
 | GET | `/api/events/recent` | 最近 50 条事件 |
 | GET | `/api/stream` | SSE 实时数据流 |
-| POST | `/api/ai-analyze` | AI 分析 |
-| GET | `/latest` | 最新一条事件 |
-| GET | `/history` | 全部历史 |
 | GET | `/api/inspections` | 全部巡检任务 |
 | GET | `/api/inspections/scheduling` | Agent 智能调度建议（区段告警热度 + 巡检覆盖 → KPI + 建议）（v3.9.0） |
 | GET | `/api/knowledge` | 知识库数据（含 `reference_count` 字段） |
 | GET | `/api/knowledge/search` | 语义搜索（向量优先 → 关键词降级）（v3.6.0） |
 | GET | `/api/knowledge/stats` | 知识库统计（总条目/引用/覆盖率/今日引用）（v3.6.0） |
-| GET | `/api/knowledge/graph` | 知识图谱数据（nodes + edges）（v3.6.0） |
 | GET | `/api/knowledge/{id}/neighbors` | 指定条目的关联邻居（v3.7.0） |
 | GET | `/api/knowledge/{id}/citations` | 引用此条目的 Agent/Chat 决策记录（v3.7.0） |
 | POST | `/api/knowledge` | 创建知识条目（ID 按分类前缀自动生成 + 向量索引）（v3.8.0） |
@@ -392,9 +425,8 @@ CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 | POST | `/api/chat/conversations` | 新建对话（v3.2.0） |
 | DELETE | `/api/chat/conversations/{id}` | 删除对话（v3.2.0） |
 | GET | `/api/chat/conversations/{id}/messages` | 获取对话消息（v3.2.0） |
-| POST | `/api/chat/conversations/{id}/messages` | 发送消息（含 Tool Calling）（v3.2.0） |
-| POST | `/api/chat/export` | 对话汇总导出报告（v3.2.0） |
-| POST | `/api/vision/analyze` | 图片视觉分析（qwen-vl-plus）（v3.2.0） |
+| POST | `/api/chat/conversations/{id}/messages` | 发送消息（含 Tool Calling，限流 30/min）（v3.2.0） |
+| POST | `/api/chat/export` | 对话汇总导出报告（限流 10/min）（v3.2.0） |
 
 ---
 

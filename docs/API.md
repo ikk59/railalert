@@ -119,44 +119,6 @@ eventSource.onmessage = (event) => {
 
 ---
 
-### GET `/latest`
-
-获取最新一条检测数据。
-
-**响应示例**：
-```json
-{
-  "device_id": "rail_cam_01",
-  "alarm_id": "rail_cam_01_1713340800",
-  "alarm_level": "紧急告警",
-  "confidence": 0.92,
-  "timestamp": 1713340800
-}
-```
-
-**说明**：
-- 若无数据返回 `null`（v2.5.0 起标准化，REST 风格）
-
----
-
-### GET `/history`
-
-获取所有历史数据。
-
-**响应示例**：
-```json
-[
-  { "alarm_id": "rail_cam_01_1713340800", ... },
-  { "alarm_id": "rail_cam_01_1713340900", ... }
-]
-```
-
-**说明**：
-- 返回 SQLite 数据库中的全部记录
-- 数据量可能很大，生产环境慎用
-
----
-
 ### GET `/api/inspections`
 
 获取全部巡检任务列表（v2.6.5 实现）。
@@ -190,8 +152,7 @@ eventSource.onmessage = (event) => {
 
 **说明**：
 - 数据来自 SQLite `inspections` 表
-- 后端启动时若表为空，自动从 `frontend/src/mocks/static/inspections.json` 导入种子数据
-- 前端通过 `VITE_USE_MOCK=false` 切换为真实 API
+- 后端启动时若表为空，自动从 `backend/data/seed/inspections.json` 导入种子数据（v4.0.0 起种子随后端自包含）
 
 ---
 
@@ -266,7 +227,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 **说明**：
 - 数据来自 SQLite `knowledge_items` 表，按 `category` 列分组返回
-- 后端启动时若表为空，自动从 `frontend/src/mocks/static/knowledge.json` 导入种子数据
+- 后端启动时若表为空，自动从 `backend/data/seed/knowledge.json` 导入种子数据
 - 每个条目的业务分类标签保留在 `category` 字段中（如"轨道设备"），存储桶 key 为 JSON 顶层 key（如 `devices`）
 - v3.6.0 起每个条目附带 `reference_count` 字段（Agent/Chat 引用计数）
 
@@ -324,26 +285,6 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 | `covered_categories` | 有引用的分类数 |
 | `total_categories` | 总分类数 |
 | `today_agent_refs` | 今日 Agent 决策中调用 search_knowledge 的次数 |
-
----
-
-### GET `/api/knowledge/graph`（v3.6.0）
-
-知识图谱数据：节点 + 关联边。
-
-**关联权重计算**：同分类 +0.3，共享标签 +0.2/个，同位置 +0.3，同异物类型 +0.3。weight ≥ 0.3 才生成边。
-
-**响应示例**：
-```json
-{
-  "nodes": [
-    {"id": "DEV-001", "title": "K100+200 上行线 P60 钢轨", "category": "devices", "refs": 3, "tags": ["钢轨", "P60"], "location": "K100+200 上行线", "foreign_body": ""}
-  ],
-  "edges": [
-    {"source": "DEV-001", "target": "RPR-002", "weight": 0.5}
-  ]
-}
-```
 
 ---
 
@@ -765,53 +706,6 @@ POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=3
 
 ---
 
-### POST `/api/ai-analyze`
-
-AI 分析对话接口，调用阿里云百炼 Qwen-Turbo 模型。
-
-**请求体**：
-```json
-{
-  "eventData": {
-    "device_id": "rail_cam_01",
-    "alarm_id": "rail_cam_01_1713340800",
-    "alarm_level": "紧急告警",
-    "confidence": 0.92,
-    "foreign_body_type": "石块",
-    "foreign_body_size": "30cm×20cm×10cm",
-    "foreign_body_position": "轨道中心区域"
-  },
-  "userMessage": "请评估当前告警详情，并预测后续可能发生的影响，给出排障建议。"
-}
-```
-
-| 字段 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| `eventData` | object | 是 | 传感器事件数据（JSON 对象） |
-| `userMessage` | string | 否 | 用户指令，默认值为"请帮我评估当前的告警详情..." |
-
-**成功响应**（200）：
-```json
-{
-  "result": "1. 风险分析：检测到石块位于轨道中心区域...\n2. 建议措施：立即通知调度中心..."
-}
-```
-
-**错误响应**（500，v2.5.0 起不再泄露堆栈）：
-```json
-{
-  "error": "AI分析服务暂时不可用，请稍后重试"
-}
-```
-
-**实现细节**：
-- 使用 `openai.AsyncOpenAI` 调用阿里云百炼 API
-- 模型：`qwen-turbo`
-- `base_url`: `https://dashscope.aliyuncs.com/compatible-mode/v1`
-- API Key 从环境变量 `DASHSCOPE_API_KEY` 读取
-
----
-
 ### AI 智能对话（v3.2.0）
 
 #### GET `/api/chat/roles`
@@ -855,7 +749,7 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Turbo 模型。
 
 #### POST `/api/chat/conversations/{id}/messages`
 
-发送消息（支持 Tool Calling + 图片）。
+发送消息（支持 Tool Calling + 图片）。**限流：30/minute（每 IP）**。
 
 **请求体**：
 ```json
@@ -875,7 +769,7 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Turbo 模型。
 
 #### POST `/api/chat/export`
 
-对话汇总导出。AI 读取所选对话，生成结构化分析报告。
+对话汇总导出。AI 读取所选对话，生成结构化分析报告。**限流：10/minute（每 IP）**。
 
 **请求体**：
 ```json
@@ -889,23 +783,8 @@ AI 分析对话接口，调用阿里云百炼 Qwen-Turbo 模型。
 
 ---
 
-### 图片视觉分析（v3.2.0）
-
-#### POST `/api/vision/analyze`
-
-使用 DashScope `qwen-vl-plus` 分析铁路轨道图片。限流 10/min。
-
-**请求体**：
-```json
-{"image_base64": "base64 编码的图片"}
-```
-
-**响应**：
-```json
-{"status": "ok", "content": "分析结果...", "model": "qwen-vl-plus"}
-```
-
----
+> 图片视觉分析：v4.0.0 起独立端点 `/api/vision/analyze` 已删除（前端无调用方），
+> 图片统一走 chat 消息通道 `POST /api/chat/conversations/{id}/messages`（`image_base64` 字段，VL 模型自动切换）。
 
 ## 规划中的接口
 
@@ -934,45 +813,24 @@ GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待�
 ~~DELETE /api/cameras/{id}~~
 ```
 
-### 已取消的原规划接口
+### 已取消/已删除的接口
 
 > 以下接口在 2026-07-16 方案重构中已取消：
-> - ~~`POST /api/inspections`~~ / ~~`PUT /api/inspections/{id}`~~ / ~~`DELETE /api/inspections/{id}`~~ — 巡检 CRUD 已取消，改为摄像头监控
+> - ~~`POST /api/inspections`~~ / ~~`PUT /api/inspections/{id}`~~ / ~~`DELETE /api/inspections/{id}`~~ — 巡检 CRUD 已取消
 > - ~~`GET /api/knowledge/devices`~~ 等分类独立端点 — 改为统一的 `/api/knowledge/search` 向量搜索
 > - ~~`POST /api/ai-analyze/enhanced`~~ / ~~`GET /api/ai/suggestions`~~ — 已由 `/api/chat/conversations/{id}/messages` 统一替代
+>
+> 以下接口在 v4.0.0 重构中已删除（前端无调用方的死代码）：
+> - ~~`POST /api/ai-analyze`~~ — 功能被 Agent 引擎完全覆盖
+> - ~~`POST /api/vision/analyze`~~ — 图片走 chat 消息通道
+> - ~~`GET /latest`~~ / ~~`GET /history`~~ — 由 `/api/events/recent` 统一替代
+> - ~~`GET /api/knowledge/graph`~~ — 由 `/api/knowledge/{id}/neighbors` 微图谱替代
 
-### Mock 数据结构（前端先行）
+### 演示数据说明（v4.0.0 起）
 
-| 模块 | 关键字段（TypeScript 类型） |
-|------|---------------------------|
-| Conversation | `id, role, title, created_at, updated_at` |
-| ChatMessage | `id, conversation_id, role, content, image_url?, cited_knowledge?, tool_calls?` |
-| ChatRole | `key, name, description, icon` |
-| Document | `id, filename, size_bytes, chunk_count, status, created_at` |
-| KnowledgeSearchResult | `text, score, source_id, source_type, category` |
-| Camera | `id, name, location, type, status, stream_url` |
-
-> 字段名需与未来后端接口保持一致，避免后续对接时改字段。
-
-### 静态数据文件（前端演示用）
-
-> 数据分离策略：前端通过静态 JSON 文件提供初始演示数据，后端接口就绪后切换到动态 API。详见 [ARCHITECTURE.md](./ARCHITECTURE.md#数据分离策略)。
-
-**文件位置**：`frontend/src/mocks/static/`
-
-| 文件 | 用途 | 数据量级 |
-|------|------|----------|
-| `events.json` | 演示用事件数据 | 实际存在 |
-| `inspections.json` | 巡检任务演示数据 | 实际存在 |
-| `knowledge.json` | 知识库演示数据 | 实际存在 |
-
-**切换策略**：
-1. **开发阶段**：使用静态数据快速搭建 UI（`VITE_USE_MOCK` 可切换）
-2. **后端就绪后**：设 `VITE_USE_MOCK=false`，`services/api.ts` 切换到真实 API
-3. **字段对齐**：静态数据字段与 API 响应保持一致
-
-> ✅ `VITE_USE_MOCK` 已统一通过环境变量控制（`src/services/api.ts:4`，v2.6.5 完成）。
-> Demo Mode 下默认 `VITE_USE_MOCK=false`，走真实 API。
+> 前端 mock 体系（`src/mocks/` + `VITE_USE_MOCK`）已整体删除。
+> 无硬件演示统一使用后端 `DEMO_MODE=true`（模拟数据流走完整 Agent 管线），
+> 种子数据（巡检/知识库）位于 `backend/data/seed/`，随后端自包含部署。
 
 ---
 
@@ -980,11 +838,9 @@ GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待�
 
 > 📖 RailwayEvent 完整字段表（20 字段）+ 完整 JSON 示例，详见 [CURRENT_STATE.md §三、API 实际暴露](./CURRENT_STATE.md#三-api-实际暴露)。
 >
-> 后端 Pydantic 模型 `DetectionData`（19 字段，定义于 `backend/models.py:6-25`）由 `AIAnalyzeRequest` 引用做入参强校验；MQTT 上行仍走 raw dict。
+> 后端 Pydantic 模型 `DetectionData`（20 字段，定义于 `backend/models.py`）在 MQTT 入口做强校验。
 >
 > v2.7.0 新增 `AlertStatusUpdate` 模型（`backend/models.py`），用于 `PUT /api/alerts/{alarm_id}/status` 入参校验。
->
-> v3.1.0 新增 `AgentDecision` 模型（`backend/models.py`），用于 Agent 决策数据结构。
 >
 > v3.1.0 新增 `AlertReviewRequest` 模型（`backend/models.py`），用于 `POST /api/alerts/{alarm_id}/review` 入参校验。
 

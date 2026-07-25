@@ -1,5 +1,12 @@
 import { NavLink } from "react-router-dom";
 import { Activity, AlertTriangle, ClipboardList, Bot, BookOpen } from "lucide-react";
+import { useSSE } from "@/hooks/useSSE";
+
+const STATUS_LABEL: Record<string, string> = {
+  connected: "CONNECTED",
+  connecting: "CONNECTING",
+  disconnected: "DISCONNECTED",
+};
 
 const items = [
   { path: "/dashboard", label: "实时监控", code: "DASH", icon: Activity },
@@ -10,6 +17,7 @@ const items = [
 ];
 
 export default function SideNav() {
+  const { status } = useSSE();
   return (
     <nav className="w-[200px] shrink-0 border-r border-[#2e4470] bg-[#152238]/95 flex flex-col">
       <div className="flex flex-col gap-1 p-2">
@@ -57,8 +65,17 @@ export default function SideNav() {
       <div className="mt-auto p-3 border-t border-[#2e4470]">
         <div className="font-mono text-[10px] text-[#64748b] tracking-wider leading-relaxed">
           <div>SECTOR · K100+200</div>
-          <div>NODES · 1248 / 1304</div>
-          <div className="text-[#10b981] mt-1">● ALL SYSTEMS NOMINAL</div>
+          <div
+            className={
+              status === "connected"
+                ? "text-[#10b981]"
+                : status === "connecting"
+                  ? "text-[#f59e0b]"
+                  : "text-[#ef4444]"
+            }
+          >
+            ● {STATUS_LABEL[status]}
+          </div>
         </div>
       </div>
     </nav>

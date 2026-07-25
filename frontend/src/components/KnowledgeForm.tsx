@@ -58,8 +58,9 @@ interface Props {
 function buildInitialValues(category: CategoryKey, initial?: KnowledgeItem | null): Record<string, string> {
   const init: Record<string, string> = {};
   const fields = [...COMMON_FIELDS, ...CATEGORY_FIELDS[category]];
+  const initRecord = initial as Record<string, unknown> | undefined | null;
   for (const f of fields) {
-    const raw = initial?.[f.key];
+    const raw = initRecord?.[f.key];
     if (f.key === "tags") {
       init[f.key] = Array.isArray(raw) ? raw.join(", ") : (raw as string) ?? "";
     } else {

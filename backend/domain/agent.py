@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 
 from openai import AsyncOpenAI
 
-from domain.tool_executor import TOOLS_DEFINITION, execute_tool
+from domain.tool_executor import TOOLS_DEFINITION, execute_tool, safe_parse_args
 
 logger = logging.getLogger(__name__)
 
@@ -87,22 +87,22 @@ class AgentEngine:
         confidence = data.get("confidence", 0)
         alarm_level = data.get("alarm_level", "")
 
-        if confidence < 0.2:
+        if confidence < 0.3:
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="rule",
                 action="ignore",
                 confidence=0.9,
-                reasoning=f"置信度 {confidence:.2f} < 0.2，误报可能性极高",
+                reasoning=f"置信度 {confidence:.2f} < 0.3，误报可能性极高",
             )
 
-        if alarm_level == "一般告警" and confidence > 0.95:
+        if alarm_level == "一般告警" and confidence > 0.9:
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="rule",
                 action="confirm",
                 confidence=0.85,
-                reasoning=f"一般告警，置信度 {confidence:.2f} > 0.95，可自动确认",
+                reasoning=f"一般告警，置信度 {confidence:.2f} > 0.9，可自动确认",
             )
 
         return None
@@ -159,7 +159,7 @@ class AgentEngine:
                     })
 
                     for tc in assistant_msg.tool_calls:
-                        parsed_args = self._safe_parse_args(tc.function.arguments)
+                        parsed_args = safe_parse_args(tc.function.arguments)
                         tool_result = await self._execute_tool(
                             tc.function.name, parsed_args
                         )
@@ -248,16 +248,6 @@ class AgentEngine:
                 reasoning=f"AI 分析异常：{str(e)[:100]}，需人工审核",
                 tool_calls=collected_tool_calls,
             )
-
-    def _safe_parse_args(self, arguments: str) -> Dict[str, Any]:
-        """Safely parse tool call arguments, always returning a dict."""
-        try:
-            parsed = json.loads(arguments)
-            if isinstance(parsed, dict):
-                return parsed
-            return {}
-        except (json.JSONDecodeError, TypeError):
-            return {}
 
     def _extract_json(self, text: str) -> Dict[str, Any]:
         """Best-effort extraction of a JSON object from AI text output."""
