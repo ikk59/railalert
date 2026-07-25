@@ -39,10 +39,10 @@
 | [代码实际状态](./docs/CURRENT_STATE.md) | v3.5.0 事实基准，优先阅读 |
 | [系统架构](./docs/ARCHITECTURE.md) | 整体架构、模块拆解、技术栈 |
 | [API 文档](./docs/API.md) | 后端 HTTP 接口参考 |
-| [数据流](./docs/DATA-FLOW.md) | MQTT → 后端 → SSE → 前端完整链路 |
+| [数据流](./docs/archive/past/DATA-FLOW.md) | MQTT → 后端 → SSE → 前端完整链路（已归档） |
 | [部署指南](./docs/DEPLOYMENT.md) | 环境搭建、启动流程、生产部署 |
-| [开发指南](./docs/DEVELOPMENT.md) | 项目结构、代码规范、踩过的坑 |
-| [知识点](./docs/LEARN.md) | MQTT / SSE / FastAPI / AI 概念通俗解释 |
+| [开发指南](./docs/archive/past/DEVELOPMENT.md) | 项目结构、代码规范、踩过的坑（已归档） |
+| [知识点](./docs/archive/past/LEARN.md) | MQTT / SSE / FastAPI / AI 概念通俗解释（已归档） |
 | [数据分析需求](./docs/archive/future/DATA-ANALYSIS-REQUIREMENTS.md) | 远期规划稿（v1.0，⏸ 未实施，已归档） |
 
 ## 项目结构（v4.0.0-rc 实际）
@@ -144,7 +144,7 @@ pip install -r requirements-dev.txt   # 一次性安装 pytest
 python -m pytest tests/ -v           # 跑 66 个 case，约 1 分钟
 ```
 
-测试套件覆盖 `db.py` / `/health` / 中间件（含限流）/ API（events / inspections / knowledge / alerts / analytics / scheduling）/ Agent 引擎（mock OpenAI）/ RAG 组件，无需 MQTT Broker 或真实 API Key。详细见 [docs/DEVELOPMENT.md §三、代码规范](./docs/DEVELOPMENT.md)。
+测试套件覆盖 `db.py` / `/health` / 中间件（含限流）/ API（events / inspections / knowledge / alerts / analytics / scheduling）/ Agent 引擎（mock OpenAI）/ RAG 组件，无需 MQTT Broker 或真实 API Key。详细见 [docs/archive/past/DEVELOPMENT.md §三、代码规范](./docs/archive/past/DEVELOPMENT.md)。
 
 > MQTT Broker 地址通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 配置（默认 `10.183.234.253:1883`）。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据。
 
@@ -274,7 +274,7 @@ AI 调用使用 OpenAI SDK 兼容模式（共享 `backend/openai_client.py` 单�
 
 ## 已知问题与注意事项
 
-> 详细技术债与解决方案见 [docs/DEVELOPMENT.md §五、踩过的坑](./docs/DEVELOPMENT.md)。
+> 详细技术债与解决方案见 [docs/archive/past/DEVELOPMENT.md §五、踩过的坑](./docs/archive/past/DEVELOPMENT.md)。
 
 - **✅ 数据持久化（已修复 2026-06-24 v2.5.2）**：`db.py` 改用 SQLite（`data.db`），重启后历史数据保留
 - **✅ MQTT Broker 地址可配置（已修复 v3.3.0）**：`MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` env

@@ -310,8 +310,6 @@ frontend/
 
 ## 已知限制
 
-> 详细技术债与解决方案见 [DEVELOPMENT.md §五、踩过的坑](./DEVELOPMENT.md)。
-
 1. **~~数据持久化~~**：✅ 已修复（v2.5.2，`db.py` 改用 SQLite，重启数据不丢）
 2. **~~MQTT 配置硬编码~~**：✅ 已修复（v3.3.0，改为环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC`）
 3. **~~Pydantic 模型部分使用~~**：✅ 已修复（v3.3.0，MQTT 入口接入 `DetectionData.model_validate()` 校验）
