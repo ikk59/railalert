@@ -122,6 +122,7 @@ async def create_knowledge_item(payload: Dict):
         raise HTTPException(status_code=422, detail="item.title 必填")
 
     item["id"] = f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}"
+    item.setdefault("category", category)
     item.setdefault("description", "")
     item.setdefault("tags", [])
     item.setdefault("status", "正常")
@@ -146,6 +147,9 @@ async def update_knowledge_item(knowledge_id: str, payload: Dict):
         raise HTTPException(status_code=422, detail="item.title 必填")
 
     item["id"] = knowledge_id
+    item.setdefault("category", existing.get("category") or category)
+    item.setdefault("tags", [])
+    item.setdefault("status", "正常")
     db.save_knowledge_item(item, bucket=category)
     await _reindex_knowledge_item(item)
     logger.info("知识条目已更新 id=%s category=%s", knowledge_id, category)
@@ -190,6 +194,7 @@ async def upload_knowledge_document(
     item = {
         "id": f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}",
         "title": doc_title,
+        "category": category,
         "description": text,
         "tags": [],
         "status": "正常",

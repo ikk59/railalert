@@ -91,8 +91,13 @@ async def run_demo_mode(
     回调签名与 paho-mqtt 的 on_message 一致：(client, userdata, msg)，
     其中 msg.payload 为 JSON bytes。
     """
-    alarm_id_counter = [0]
-    logger.info("Demo Mode 启动：每 %.1f 秒生成一条模拟事件", interval_seconds)
+    import db
+
+    alarm_id_counter = [db.get_max_alarm_id_number()]
+    logger.info(
+        "Demo Mode 启动：每 %.1f 秒生成一条模拟事件，alarm_id 从 %d 续编",
+        interval_seconds, alarm_id_counter[0],
+    )
 
     try:
         while True:

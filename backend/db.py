@@ -279,6 +279,27 @@ def count_data() -> int:
         conn.close()
 
 
+def get_max_alarm_id_number() -> int:
+    """Return the highest numeric suffix of any ``ALM-NNNNNN`` alarm_id in the table."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute("SELECT data FROM detections").fetchall()
+        max_num = 0
+        for row in rows:
+            try:
+                item = json.loads(row["data"])
+                aid = item.get("alarm_id", "")
+                if isinstance(aid, str) and aid.startswith("ALM-"):
+                    num = int(aid.split("-", 1)[1])
+                    if num > max_num:
+                        max_num = num
+            except (json.JSONDecodeError, ValueError, IndexError):
+                continue
+        return max_num
+    finally:
+        conn.close()
+
+
 def set_alert_override(alarm_id: str, status: str) -> None:
     """Upsert a status override, preserving existing agent/human columns."""
     conn = _get_conn()

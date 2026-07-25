@@ -59,10 +59,10 @@ class Inspection(BaseModel):
 class KnowledgeItem(BaseModel):
     id: str
     title: str
-    category: str
-    tags: List[str]
-    description: str
-    status: str
+    category: str = ""
+    tags: List[str] = []
+    description: str = ""
+    status: str = ""
     model_config = ConfigDict(extra="allow")
 
 
