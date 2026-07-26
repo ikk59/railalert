@@ -275,7 +275,7 @@ export default function KnowledgePage() {
         <div className="text-[11px] font-mono text-[#64748b] py-4">[ 加载知识库... ]</div>
       )}
       {error && !isLoading && (
-        <div className="text-[11px] font-mono text-[#ef4444] py-4">[ 加载失败: {error} ]</div>
+        <div className="text-[11px] font-mono text-[#dc2626] py-4">[ 加载失败: {error} ]</div>
       )}
 
       {stats && (
@@ -309,15 +309,15 @@ export default function KnowledgePage() {
                     }}
                     className={`w-full flex items-center justify-between px-2 py-2 text-sm transition-colors ${
                       isActive
-                        ? "bg-[#06b6d4]/10 border-l-2 border-l-[#06b6d4] text-[#e5e7eb]"
-                        : "hover:bg-white/[0.03] border-l-2 border-l-transparent text-[#9ca3af]"
+                        ? "bg-[#0066ff]/10 border-l-2 border-l-[#0066ff] text-[#0f172a]"
+                        : "hover:bg-[#f1f5f9] border-l-2 border-l-transparent text-[#475569]"
                     }`}
                   >
                     <span className="flex items-center gap-2">
-                      <Icon size={14} className={isActive ? "text-[#06b6d4]" : "text-[#64748b]"} />
+                      <Icon size={14} className={isActive ? "text-[#0066ff]" : "text-[#64748b]"} />
                       <span>{c.title}</span>
                     </span>
-                    <span className="font-mono text-[10px] text-[#64748b]">{c.count}</span>
+                    <span className="font-mono text-[11px] text-[#64748b]">{c.count}</span>
                   </button>
                 </li>
               );
@@ -331,7 +331,7 @@ export default function KnowledgePage() {
           right={
             <div className="flex items-center gap-2">
               <input
-                className="bg-[#1a2f50] border border-[#2e4470] px-2 py-1 font-mono text-[10px] text-[#e5e7eb] placeholder:text-[#64748b] focus:border-[#06b6d4] outline-none transition-colors w-36"
+                className="bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[11px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#0066ff] outline-none transition-colors w-36"
                 placeholder={isSearching ? "搜索中…" : "语义搜索…"}
                 value={searchQuery}
                 onChange={(e) => {
@@ -344,13 +344,13 @@ export default function KnowledgePage() {
               />
               <button
                 onClick={() => setFormModal({ mode: "create" })}
-                className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] transition-colors"
+                className="px-2 py-1 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] transition-colors"
               >
                 + 新增
               </button>
               <button
                 onClick={() => { setUploadModal(true); setUploadError(null); }}
-                className="px-2 py-1 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#10b981] hover:text-[#10b981] transition-colors flex items-center gap-1"
+                className="px-2 py-1 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#059669] hover:text-[#059669] transition-colors flex items-center gap-1"
               >
                 <Upload size={10} />
                 上传文档
@@ -364,7 +364,7 @@ export default function KnowledgePage() {
               <div className="flex items-center gap-2 mb-3">
                 <button
                   onClick={() => setSelectedId(null)}
-                  className="text-[10px] font-mono text-[#06b6d4] hover:underline"
+                  className="text-[11px] font-mono text-[#0066ff] hover:underline"
                 >
                   ← 返回列表
                 </button>
@@ -372,25 +372,25 @@ export default function KnowledgePage() {
                 <button
                   onClick={handlePrev}
                   disabled={currentIndex <= 0}
-                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  className="p-1 border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                   style={{ borderRadius: 2 }}
                 >
                   <ChevronLeft size={12} />
                 </button>
-                <span className="font-mono text-[10px] text-[#64748b] min-w-[48px] text-center">
+                <span className="font-mono text-[11px] text-[#64748b] min-w-[48px] text-center">
                   {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ""}
                 </span>
                 <button
                   onClick={handleNext}
                   disabled={currentIndex < 0 || currentIndex >= items.length - 1}
-                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#06b6d4] hover:text-[#06b6d4] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  className="p-1 border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                   style={{ borderRadius: 2 }}
                 >
                   <ChevronRight size={12} />
                 </button>
                 <button
                   onClick={() => setFormModal({ mode: "edit", item: selected })}
-                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#f59e0b] hover:text-[#f59e0b] transition-colors"
+                  className="p-1 border border-[#e2e8f0] text-[#475569] hover:border-[#d97706] hover:text-[#d97706] transition-colors"
                   style={{ borderRadius: 2 }}
                   title="编辑"
                 >
@@ -398,7 +398,7 @@ export default function KnowledgePage() {
                 </button>
                 <button
                   onClick={() => setDeleteTarget(selected)}
-                  className="p-1 border border-[#2e4470] text-[#9ca3af] hover:border-[#ef4444] hover:text-[#ef4444] transition-colors"
+                  className="p-1 border border-[#e2e8f0] text-[#475569] hover:border-[#dc2626] hover:text-[#dc2626] transition-colors"
                   style={{ borderRadius: 2 }}
                   title="删除"
                 >
@@ -471,7 +471,7 @@ export default function KnowledgePage() {
             <button
               onClick={() => setDeleteTarget(null)}
               disabled={submitting}
-              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#64748b] transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               取消
@@ -479,7 +479,7 @@ export default function KnowledgePage() {
             <button
               onClick={handleDeleteConfirm}
               disabled={submitting}
-              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#ef4444] text-[#ef4444] hover:bg-[#ef4444]/10 transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#dc2626] text-[#dc2626] hover:bg-[#dc2626]/10 transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               {submitting ? "删除中…" : "确认删除"}
@@ -487,10 +487,10 @@ export default function KnowledgePage() {
           </>
         }
       >
-        <div className="font-mono text-[11px] text-[#9ca3af] leading-relaxed">
+        <div className="font-mono text-[11px] text-[#475569] leading-relaxed">
           确定要删除知识条目
-          <span className="text-[#06b6d4]"> {deleteTarget?.id} </span>
-          <span className="text-[#e5e7eb]">「{deleteTarget?.title}」</span>
+          <span className="text-[#0066ff]"> {deleteTarget?.id} </span>
+          <span className="text-[#0f172a]">「{deleteTarget?.title}」</span>
           吗？此操作将同时清除其向量索引和引用记录，不可恢复。
         </div>
       </Modal>
@@ -505,7 +505,7 @@ export default function KnowledgePage() {
             <button
               onClick={() => { setUploadModal(false); setUploadFile(null); setUploadTitle(""); setUploadError(null); }}
               disabled={submitting}
-              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#2e4470] text-[#9ca3af] hover:border-[#64748b] transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               取消
@@ -513,7 +513,7 @@ export default function KnowledgePage() {
             <button
               onClick={handleUploadSubmit}
               disabled={!uploadFile || submitting}
-              className="px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider border border-[#10b981] text-[#10b981] hover:bg-[#10b981]/10 transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#059669] text-[#059669] hover:bg-[#059669]/10 transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               {submitting ? "上传中…" : "上传"}
@@ -523,7 +523,7 @@ export default function KnowledgePage() {
       >
         <div className="flex flex-col gap-3">
           <div
-            className="border border-dashed border-[#2e4470] hover:border-[#10b981] transition-colors p-6 text-center cursor-pointer"
+            className="border border-dashed border-[#e2e8f0] hover:border-[#059669] transition-colors p-6 text-center cursor-pointer"
             style={{ borderRadius: 4 }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -535,12 +535,12 @@ export default function KnowledgePage() {
           >
             <Upload size={20} className="mx-auto mb-2 text-[#64748b]" />
             {uploadFile ? (
-              <div className="font-mono text-[11px] text-[#10b981]">{uploadFile.name}（{(uploadFile.size / 1024).toFixed(1)} KB）</div>
+              <div className="font-mono text-[11px] text-[#059669]">{uploadFile.name}（{(uploadFile.size / 1024).toFixed(1)} KB）</div>
             ) : (
               <div className="font-mono text-[11px] text-[#64748b]">
                 拖拽文件到此处，或点击选择文件
                 <br />
-                <span className="text-[10px]">支持 TXT / Markdown / DOCX，最大 5 MB</span>
+                <span className="text-[11px]">支持 TXT / Markdown / DOCX，最大 5 MB</span>
               </div>
             )}
             <input
@@ -556,20 +556,20 @@ export default function KnowledgePage() {
             />
           </div>
           <div>
-            <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">标题（可选，默认取文件名）</label>
+            <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">标题（可选，默认取文件名）</label>
             <input
               type="text"
-              className="w-full bg-[#1a2f50] border border-[#2e4470] px-2 py-1.5 font-mono text-[11px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none transition-colors"
+              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors"
               style={{ borderRadius: 2 }}
               value={uploadTitle}
               onChange={(e) => setUploadTitle(e.target.value)}
               placeholder={uploadFile ? uploadFile.name.replace(/\.[^.]+$/, "") : ""}
             />
           </div>
-          <div className="font-mono text-[10px] text-[#64748b] leading-relaxed">
+          <div className="font-mono text-[11px] text-[#64748b] leading-relaxed">
             文档全文将被解析并存入「描述」字段，自动切块后进入向量索引，可被语义搜索和 Agent 引用。
           </div>
-          {uploadError && <div className="font-mono text-[10px] text-[#ef4444]">{uploadError}</div>}
+          {uploadError && <div className="font-mono text-[11px] text-[#dc2626]">{uploadError}</div>}
         </div>
       </Modal>
     </div>

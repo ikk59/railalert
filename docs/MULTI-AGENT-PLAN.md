@@ -200,11 +200,12 @@
   - ECharts 铁路线路简化示意图（横向双线：上行线/下行线）
   - 5个区段节点（K100~K104），按告警等级着色（红/黄/绿）
   - 节点旁标注设备数量，点击区段 → 跳转Alerts页
-  - 深色主题适配（`#152238` 背景、`#06b6d4` 高亮）
+  - 明亮主题适配（`#f0f4f8` 背景、`#0066ff` 高亮）
+  - 最终部署于 InspectionsPage（巡检任务管理）
 
 - [x] 4.3 DashboardPage 升级
   - 标题改为"铁路智能体驾驶舱"
-  - 中间区域（col-span-6）顶部插入 RailwayMap
+  - 中间区域（col-span-6）：实时告警流 + 环境参数趋势
   - 实时告警流每行增加Agent处理状态图标
 
 - [x] 4.4 AIPage 增加Agent编排概览
@@ -231,10 +232,10 @@
 | 修改 | `frontend/src/components/SideNav.tsx` | ✅ 导航标签重命名 |
 | 修改 | `frontend/src/components/TopBar.tsx` | ✅ 副标题 |
 | 修改 | 各页面 PageHeader | ✅ 标题更新 |
-| 修改 | `frontend/src/pages/DashboardPage.tsx` | ✅ 驾驶舱升级 + RailwayMap |
-| 新建 | `frontend/src/components/ui/RailwayMap.tsx` | ✅ 铁路示意图 |
+| 修改 | `frontend/src/pages/DashboardPage.tsx` | ✅ 驾驶舱升级（RailwayMap 后移至 Phase 4.5 迁出） |
+| 新建 | `frontend/src/components/ui/RailwayMap.tsx` | ✅ 铁路示意图（最终部署于 InspectionsPage） |
 | 修改 | `frontend/src/pages/AIPage.tsx` | ✅ 编排概览面板 |
-| 修改 | `frontend/src/pages/InspectionsPage.tsx` | ✅ 叙事更新 |
+| 修改 | `frontend/src/pages/InspectionsPage.tsx` | ✅ 叙事更新 + RailwayMap |
 | 修改 | `frontend/src/types/railway.ts` | ✅ 知识条目新增可选字段 |
 | 修改 | `backend/data/seed/knowledge.json` | ✅ 丰富种子数据 |
 | 修改 | `frontend/src/features/knowledge/KnowledgeDetail.tsx` | ✅ 分类专属展示 |
@@ -254,79 +255,108 @@
 ## 六、Phase 4.5：明亮主题迁移 + 字体清晰度（Day 5-6）
 
 > 在 Phase 4 功能增量完成后，将整体视觉从深色 SCADA 迁移到半亮混合主题（方案C）
+> ✅ 已完成 2026-07-26
 
-### 6.1 主题方案
+### 6.1 最终主题色值
 
 | 区域 | 色值 | 说明 |
 |------|------|------|
-| 页面背景 | `#F1F5F9` | 浅蓝灰 |
-| 面板/卡片 | `#FFFFFF` + border `#CBD5E1` | 白卡 + 中灰边框 |
-| 侧边栏 | `#0F172A`（保持深色） | 保留工控叙事感 |
-| 顶栏 | `#FFFFFF` + border-bottom | 白色，与内容区融合 |
-| 主色 | `#0891B2` | 深青蓝（亮底适配） |
-| 成功/警告/危险 | `#059669` / `#D97706` / `#DC2626` | 亮底适配 |
-| 主文字 | `#1E293B` | 高对比 |
+| 页面背景 | `#f0f4f8` | 浅蓝灰 |
+| 面板/卡片 | `#FFFFFF` + border `#e2e8f0` | 白卡 + 轻灰边框 |
+| 侧边栏 | `#0b1221`（保持深色） | 保留工控叙事感 |
+| 顶栏 | `#FFFFFF` + border-bottom `#e2e8f0` | 白色，与内容区融合 |
+| 主色 | `#0066ff` | 纯蓝（用户确认） |
+| 成功/警告/危险 | `#059669` / `#d97706` / `#dc2626` | 亮底适配 |
+| 主文字 | `#0f172a` | 高对比 |
 | 次文字 | `#475569` | 中深灰 |
-| 标签/弱文字 | `#64748B` | 中灰 |
+| 标签/弱文字 | `#64748b` | 中灰 |
+| 圆角 | `8px`（Panel/Card） | 柔和圆角 |
 
-### 6.2 任务清单
+### 6.2 主题迁移任务
 
-- [ ] 4.5.1 CSS 主题变量更新（`index.css`）
-  - `@theme` 变量全量替换
+- [x] 4.5.1 CSS 主题变量更新（`index.css`）
+  - `@theme` 变量全量替换（深色→半亮）
   - 全局样式：去掉 `-webkit-font-smoothing: antialiased`，恢复 ClearType 子像素渲染
   - 滚动条、`::selection`、`#root` grid 背景、`prose-content` 适配亮色
-  - 最小字号提升：`text-[9px]`→`text-[10px]`，`text-[10px]` label→`text-[11px]`
+  - 最小字号提升：`text-[8px/9px]`→`text-[10px]`，`text-[10px]` label→`text-[11px]`
+  - 透明度修复：`hover:bg-white/[0.03]` → `hover:bg-[#f1f5f9]`
 
-- [ ] 4.5.2 UI 组件迁移（7文件）
+- [x] 4.5.2 UI 组件迁移（7文件）
   - Panel、PageHeader、KpiCard、Field、Modal、StatusLight、Layout
-  - SideNav 保留深色方案（仅微调）
+  - SideNav 保留深色方案（`#0b1221`）
   - TopBar 改为亮色
 
-- [ ] 4.5.3 图表组件迁移（6文件）
+- [x] 4.5.3 图表组件迁移（6文件）
   - AreaTrendChart、EnvTrendChart、PyramidChart、RoseChart、TopDeviceChart、MicroGraph
-  - ECharts tooltip/axis/splitLine/textStyle 全部亮色主题
+  - ECharts tooltip `rgba(15,23,42,0.92)` / axisLine `#94a3b8` / splitLine `#e2e8f0` dashed
 
-- [ ] 4.5.4 页面 + Feature 组件迁移（~25文件）
-  - 5 个页面 + agents/\* + alerts/\* + ai/\* + knowledge/\* + KnowledgeForm
-  - 共涉及 ~32 个 .tsx 文件的硬编码颜色替换
+- [x] 4.5.4 页面 + Feature 组件迁移（~25文件）
+  - 5 个页面 + agents/* + alerts/* + knowledge/* + KnowledgeForm
+  - 共涉及 ~40 个 .tsx 文件的硬编码颜色替换
 
-### 6.3 影响范围
+### 6.3 主题迁移后修复（Post-Theme Polish）
 
-| 指标 | 数量 |
-|------|------|
-| 涉及 .tsx 文件 | ~32 / 41 |
-| 硬编码颜色替换 | ~160 处 |
-| ECharts 图表 | 6 个 |
-| 内联 style 修改 | 7 个文件 |
+基于截图反馈，修复以下 5 个问题：
 
-### 6.4 验收标准
+- [x] **RailwayMap 位置调整**：从 DashboardPage 中间列移至 InspectionsPage（KPI 卡片后）
+- [x] **告警频率趋势图修复**：`demo_mode.py` 启动时回填 15 条回溯事件（0-72h），确保多时间桶
+- [x] **"决策历史"标题修正**：`DecisionTimeline.tsx` → "Agent 决策分析"
+- [x] **SimilarCases 百分比修复**：`alerts.py` fallback 评分改为按关键词匹配数差异化（0.45-0.92）
+- [x] **SimilarCases 旧缓存清理**：删除旧 chroma_db 强制重建索引
+- [x] **知识库分类差异化增强**：`KnowledgeDetail.tsx` 添加分类色带 + 内联分类/状态标签
 
-- [ ] 内容区全部明亮，SideNav 保持深色
-- [ ] 所有文字清晰可读（最小字号 10px+，对比度达标）
-- [ ] ECharts 图表配色协调
-- [ ] `npm run lint` + `npx tsc -b` 通过
-- [ ] 全页面视觉走查无遗漏
+### 6.4 文件变更表
+
+| 操作 | 文件 | 说明 |
+|------|------|------|
+| 修改 | `frontend/src/index.css` | ✅ 主题变量全量替换 |
+| 修改 | `frontend/index.html` | ✅ 字体引入（Inter + Syne + Noto Sans SC） |
+| 修改 | `frontend/src/components/ui/*.tsx` | ✅ 7 个基础组件迁移 |
+| 修改 | `frontend/src/components/SideNav.tsx` | ✅ 保留深色 |
+| 修改 | `frontend/src/components/TopBar.tsx` | ✅ 改为亮色 |
+| 修改 | `frontend/src/components/ui/*Chart.tsx` | ✅ 6 个图表 ECharts 亮色适配 |
+| 修改 | `frontend/src/pages/*.tsx` | ✅ 5 个页面迁移 |
+| 修改 | `frontend/src/features/**/*.tsx` | ✅ ~20 个 feature 组件迁移 |
+| 修改 | `frontend/src/pages/DashboardPage.tsx` | ✅ 移除 RailwayMap |
+| 修改 | `frontend/src/pages/InspectionsPage.tsx` | ✅ 新增 RailwayMap |
+| 修改 | `frontend/src/features/alerts/DecisionTimeline.tsx` | ✅ 标题改为"Agent 决策分析" |
+| 修改 | `frontend/src/features/knowledge/KnowledgeDetail.tsx` | ✅ 分类色带 + 内联标签 |
+| 修改 | `backend/domain/demo_mode.py` | ✅ 启动时回填 15 条历史事件 |
+| 修改 | `backend/routers/alerts.py` | ✅ SimilarCases fallback 评分差异化 |
+| 删除 | `backend/data/chroma_db/` | ✅ 删除旧缓存，启动时重建 |
+
+### 6.5 验收标准
+
+- [x] 内容区全部明亮，SideNav 保持深色
+- [x] 所有文字清晰可读（最小字号 10px+，对比度达标）
+- [x] ECharts 图表配色协调
+- [x] RailwayMap 位于巡检任务管理页
+- [x] 告警频率趋势图正常显示分层曲线
+- [x] SimilarCases 百分比有区分度
+- [x] 知识库 4 类详情有视觉区分（色带 + 标签）
+- [x] `npm run lint` + `npx tsc -b` 通过
+- [x] `pytest tests/test_api.py -v` 通过（27/27）
 
 ---
 
 ## 七、Phase 5：打磨测试（Day 6-7）
 
+> ✅ 已完成 2026-07-26
+
 ### 7.1 任务清单
 
-- [ ] 5.1 后端全量测试：`pytest tests/ -v`
-- [ ] 5.2 前端验证：`npm run lint` + `npx tsc -b`
-- [ ] 5.3 Demo模式全链路走查：告警到达→4Agent处理→推理链可视化→人工审批
-- [ ] 5.4 SSE中间事件时序验证（前端是否平滑展示流水线进度）
-- [ ] 5.5 边界情况：Agent超时/失败时的降级展示
-- [ ] 5.6 更新 `docs/CURRENT_STATE.md`（v4.1.0 定稿）
+- [x] 5.1 后端全量测试：`pytest tests/ -v`（102/102 passed）
+- [x] 5.2 前端验证：`npm run lint` + `npx tsc -b`（均通过）
+- [x] 5.3 Demo模式全链路走查：告警到达→4Agent处理→推理链可视化→人工审批 ✓
+- [x] 5.4 SSE中间事件时序验证：pipeline_progress广播→前端状态更新 ✓
+- [x] 5.5 边界情况：Agent异常/超时/无客户端均escalate+置信度0.3 ✓
+- [x] 5.6 更新 `docs/CURRENT_STATE.md`（v4.1.0 定稿） ✓
 
 ### 7.2 验收标准
 
-- [ ] 全量测试通过
-- [ ] Demo模式完整走查无报错
-- [ ] 文档同步完成
-
----
+- [x] 全量测试通过（102/102）
+- [x] Demo模式完整走查无报错
+- [x] 文档同步完成
 
 ## 八、进度追踪
 
@@ -337,8 +367,8 @@
 | Phase 2 | 管线贯通 | ✅ 完成 | 2026-07-26 | SSE中间事件 + agents API + 27 tests pass |
 | Phase 3 | 前端可视化 | ✅ 完成 | 2026-07-26 | PipelineTimeline + AgentStatusBar + lint/tsc pass |
 | Phase 4 | 功能增量 | ✅ 完成 | 2026-07-26 | RailwayMap + Agent概览 + 知识库差异化 + lint/tsc/tests pass |
-| Phase 4.5 | 明亮主题迁移 | ⬜ 待开始 | — | 方案C半亮混合 + 字体清晰度，~32文件 |
-| Phase 5 | 打磨测试 | ⬜ 待开始 | — | — |
+| Phase 4.5 | 明亮主题迁移 | ✅ 完成 | 2026-07-26 | ~40文件迁移 + 5项Post-Theme修复 + lint/tsc/tests pass |
+| Phase 5 | 打磨测试 | ✅ 完成 | 2026-07-26 | 102 tests pass + lint/tsc + 全链路走查 + CURRENT_STATE.md v4.1.0 |
 
 ---
 

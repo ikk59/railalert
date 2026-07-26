@@ -8,13 +8,12 @@ interface Props {
 }
 
 const LEVEL_COLORS: Record<string, string> = {
-  紧急告警: "#EF4444",
-  重要告警: "#F97316",
-  一般告警: "#FBBF24",
+  紧急告警: "#dc2626",
+  重要告警: "#d97706",
+  一般告警: "#64748b",
 };
 
 export default function PyramidChart({ data, className = "" }: Props) {
-  // 按等级排序：紧急 -> 重要 -> 一般（从上到下）
   const sortedData = [...data].sort((a, b) => {
     const order: Record<string, number> = { 紧急告警: 0, 重要告警: 1, 一般告警: 2 };
     return (order[a.level] ?? 3) - (order[b.level] ?? 3);
@@ -25,9 +24,9 @@ export default function PyramidChart({ data, className = "" }: Props) {
   const option = {
     tooltip: {
       trigger: "item",
-      backgroundColor: "#1A2F50",
-      borderColor: "#2E4470",
-      textStyle: { color: "#E5E7EB", fontSize: 11 },
+      backgroundColor: "rgba(15, 23, 42, 0.92)",
+      borderColor: "#334155",
+      textStyle: { color: "#f8fafc", fontSize: 11 },
       formatter: (params: { name: string; value: number }) => {
         const item = data.find((d) => d.level === params.name);
         return `${params.name}<br/>数量: ${params.value}<br/>占比: ${item?.percentage ?? 0}%`;
@@ -53,7 +52,7 @@ export default function PyramidChart({ data, className = "" }: Props) {
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {
-        color: "#9CA3AF",
+        color: "#475569",
         fontSize: 11,
         formatter: (value: string) => value.replace("告警", ""),
       },
@@ -64,7 +63,7 @@ export default function PyramidChart({ data, className = "" }: Props) {
         data: sortedData.map((d) => ({
           value: d.count,
           itemStyle: {
-            color: LEVEL_COLORS[d.level] || "#64748B",
+            color: LEVEL_COLORS[d.level] || "#94a3b8",
             borderRadius: [0, 4, 4, 0],
           },
         })),
@@ -72,8 +71,8 @@ export default function PyramidChart({ data, className = "" }: Props) {
         label: {
           show: true,
           position: "right",
-          color: "#9CA3AF",
-          fontSize: 10,
+          color: "#475569",
+          fontSize: 11,
           formatter: (params: { value: number }) => {
             const item = data.find((d) => d.count === params.value);
             return `${params.value} (${item?.percentage ?? 0}%)`;

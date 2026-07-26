@@ -8,7 +8,6 @@ import RoseChart from "@/components/ui/RoseChart";
 import PyramidChart from "@/components/ui/PyramidChart";
 import TopDeviceChart from "@/components/ui/TopDeviceChart";
 import EnvTrendChart from "@/components/ui/EnvTrendChart";
-import RailwayMap from "@/components/ui/RailwayMap";
 import AgentStatusBar from "@/features/agents/AgentStatusBar";
 import { AGENTS_BY_ID } from "@/features/agents/constants";
 import { LEVEL_COLORS } from "@/types/railway";
@@ -99,21 +98,19 @@ export default function DashboardPage() {
           {analytics && <RoseChart data={analytics.distribution} />}
         </div>
 
-        {/* 中间：线路态势 + 实时告警流 + 环境参数 */}
+        {/* 中间：实时告警流 + 环境参数 */}
         <div className="col-span-6 flex flex-col gap-3">
-          <RailwayMap events={events} />
-
           <Panel
             title="实时告警流"
             code="ALERT FEED"
             className="h-48"
             right={
-              <span className={connStatus === "connected" ? "text-[#10b981]" : "text-[#64748b]"}>
+              <span className={connStatus === "connected" ? "text-[#059669]" : "text-[#64748b]"}>
                 {connStatus === "connected" ? "● LIVE" : "○ OFFLINE"}
               </span>
             }
           >
-            <ul className="flex flex-col divide-y divide-[#2e4470] overflow-y-auto h-full">
+            <ul className="flex flex-col divide-y divide-[#e2e8f0] overflow-y-auto h-full">
               {alertFeed.map((a, i) => {
                 const c = LEVEL_COLORS[a.alarm_level] || { dot: "#64748B" };
                 return (
@@ -123,12 +120,12 @@ export default function DashboardPage() {
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: c.dot }} />
-                      <span className="font-mono text-[11px] text-[#9ca3af] truncate">{a.install_position}</span>
+                      <span className="font-mono text-[11px] text-[#475569] truncate">{a.install_position}</span>
                       <span className="font-mono text-[11px] text-[#64748b] truncate">{a.foreign_body_type}</span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
                       <AgentDots event={a} />
-                      <span className="font-mono text-[10px] tabular-nums text-[#64748b]">
+                      <span className="font-mono text-[11px] tabular-nums text-[#64748b]">
                         {formatTime(a.timestamp)}
                       </span>
                     </span>
@@ -155,8 +152,8 @@ export default function DashboardPage() {
               {devices.map((d) => (
                 <li key={d.device_id} className="flex items-center justify-between">
                   <span className="flex items-center gap-2 min-w-0">
-                    <span className="font-mono text-[11px] text-[#9ca3af] truncate">{d.device_name}</span>
-                    <span className="font-mono text-[10px] text-[#64748b]">{d.device_id}</span>
+                    <span className="font-mono text-[11px] text-[#475569] truncate">{d.device_name}</span>
+                    <span className="font-mono text-[11px] text-[#64748b]">{d.device_id}</span>
                   </span>
                   <StatusLight tone={d.device_status === "online" ? "emerald" : "red"} size={7} />
                 </li>
@@ -190,7 +187,7 @@ function AgentDots({ event }: { event: RailwayEvent }) {
             key={id}
             className="w-1.5 h-1.5 rounded-full"
             style={{
-              background: processed ? agent?.color ?? "#64748b" : "#2e4470",
+              background: processed ? agent?.color ?? "#64748b" : "#e2e8f0",
               opacity: processed ? 1 : 0.4,
             }}
             title={agent?.name ?? id}

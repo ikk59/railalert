@@ -4,7 +4,7 @@ import SideNav from "@/components/SideNav";
 
 export default function Layout() {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#152238] text-[#e5e7eb]">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#f0f4f8] text-[#0f172a]">
       <div className="flex flex-col flex-1">
         <TopBar />
         <div className="flex flex-1 overflow-hidden">

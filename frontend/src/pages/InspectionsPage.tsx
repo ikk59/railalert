@@ -4,12 +4,14 @@ import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import KpiCard from "@/components/ui/KpiCard";
 import StatusLight from "@/components/ui/StatusLight";
+import RailwayMap from "@/components/ui/RailwayMap";
 import { getInspections, getInspectionScheduling } from "@/services/api";
 import type { Inspection, SchedulingData, SchedulingUrgency } from "@/types/railway";
+import { useEvents } from "@/hooks/useEvents";
 
 const PRIORITY_COLORS: Record<string, string> = {
-  "高": "#ef4444",
-  "中": "#f59e0b",
+  "高": "#dc2626",
+  "中": "#d97706",
   "低": "#64748b",
 };
 
@@ -20,8 +22,8 @@ const STATUS_GROUPS = [
 ];
 
 const URGENCY_META: Record<SchedulingUrgency, { label: string; color: string }> = {
-  high: { label: "优先", color: "#ef4444" },
-  medium: { label: "关注", color: "#f59e0b" },
+  high: { label: "优先", color: "#dc2626" },
+  medium: { label: "关注", color: "#d97706" },
   low: { label: "常规", color: "#64748b" },
 };
 
@@ -32,6 +34,7 @@ export default function InspectionsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState<SchedulingData | null>(null);
   const [focusSection, setFocusSection] = useState<string | null>(null);
+  const { events } = useEvents();
 
   useEffect(() => {
     let cancelled = false;
@@ -105,7 +108,7 @@ export default function InspectionsPage() {
       )}
 
       {error && !isLoading && (
-        <div className="text-[11px] font-mono text-[#ef4444] py-4">[ 加载失败: {error} ]</div>
+        <div className="text-[11px] font-mono text-[#dc2626] py-4">[ 加载失败: {error} ]</div>
       )}
 
       <div className="grid grid-cols-4 gap-3 mb-3">
@@ -139,6 +142,8 @@ export default function InspectionsPage() {
         />
       </div>
 
+      <RailwayMap events={events} className="mb-3" />
+
       {scheduling && scheduling.recommendations.length > 0 && (
         <Panel
           title="决策Agent · 巡检调度建议"
@@ -156,35 +161,35 @@ export default function InspectionsPage() {
                   onClick={() => handleRecommendationClick(rec.rail_section, rec.related_task_id)}
                   className={`flex-1 min-w-[220px] border p-2.5 cursor-pointer transition-colors ${
                     active
-                      ? "bg-[#06b6d4]/10"
-                      : "bg-[#1a2f50]/60 hover:border-[#4a6590]"
+                      ? "bg-[#0066ff]/10"
+                      : "bg-[#f1f5f9] hover:border-[#cbd5e1]"
                   }`}
-                  style={{ borderRadius: 4, borderColor: active ? "#06b6d4" : "#2e4470" }}
+                  style={{ borderRadius: 4, borderColor: active ? "#0066ff" : "#e2e8f0" }}
                 >
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-1.5">
-                      <span className="font-mono text-[11px] tracking-wider text-[#06b6d4]">
+                      <span className="font-mono text-[11px] tracking-wider text-[#0066ff]">
                         {rec.rail_section}
                       </span>
-                      <span className="flex items-center gap-0.5 font-mono text-[9px] px-1 py-px" style={{ color: "#10b981", background: "#10b9811a", border: "1px solid #10b98140", borderRadius: 2 }}>
+                      <span className="flex items-center gap-0.5 font-mono text-[11px] px-1 py-px" style={{ color: "#059669", background: "#0596691a", border: "1px solid #05966940", borderRadius: 2 }}>
                         <TrafficCone size={8} /> 决策Agent
                       </span>
                     </span>
                     <span
-                      className="font-mono text-[10px] px-1.5 py-0.5 rounded-sm"
+                      className="font-mono text-[11px] px-1.5 py-0.5 rounded-sm"
                       style={{ color: meta.color, background: `${meta.color}1a`, border: `1px solid ${meta.color}55` }}
                     >
                       {meta.label}
                     </span>
                   </div>
-                  <div className="mt-1.5 text-[11px] text-[#9ca3af] leading-relaxed">{rec.reason}</div>
+                  <div className="mt-1.5 text-[11px] text-[#475569] leading-relaxed">{rec.reason}</div>
                   <div className="mt-2 flex items-center justify-between">
-                    <div className="flex items-center gap-2 font-mono text-[10px]">
-                      <LevelDot count={rec.level_breakdown["紧急告警"]} color="#ef4444" />
-                      <LevelDot count={rec.level_breakdown["重要告警"]} color="#f97316" />
-                      <LevelDot count={rec.level_breakdown["一般告警"]} color="#fbbf24" />
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      <LevelDot count={rec.level_breakdown["紧急告警"]} color="#dc2626" />
+                      <LevelDot count={rec.level_breakdown["重要告警"]} color="#ea580c" />
+                      <LevelDot count={rec.level_breakdown["一般告警"]} color="#eab308" />
                     </div>
-                    <span className="text-[10px] font-mono" style={{ color: meta.color }}>
+                    <span className="text-[11px] font-mono" style={{ color: meta.color }}>
                       {rec.suggested_action}
                     </span>
                   </div>
@@ -211,8 +216,8 @@ export default function InspectionsPage() {
                         onClick={() => setSelectedId(isSelected ? null : it.id)}
                         className={`border p-2.5 cursor-pointer transition-colors ${
                           isSelected
-                            ? "border-[#06b6d4] bg-[#06b6d4]/10"
-                            : "border-[#2e4470] bg-[#1a2f50]/60 hover:border-[#4a6590]"
+                            ? "border-[#0066ff] bg-[#0066ff]/10"
+                            : "border-[#e2e8f0] bg-[#f1f5f9] hover:border-[#cbd5e1]"
                         }`}
                         style={{ borderRadius: 4, opacity: dimmed ? 0.35 : 1 }}
                       >
@@ -222,27 +227,27 @@ export default function InspectionsPage() {
                               className="w-1.5 h-1.5 rounded-full"
                               style={{ background: PRIORITY_COLORS[it.priority] }}
                             />
-                            <span className="font-mono text-[10px] tracking-wider text-[#06b6d4]">{it.id}</span>
+                            <span className="font-mono text-[11px] tracking-wider text-[#0066ff]">{it.id}</span>
                           </div>
                           <StatusLight
                             tone={col.tone}
                             size={6}
                           />
                         </div>
-                        <div className="mt-1.5 text-sm text-[#e5e7eb]">{it.title}</div>
-                        <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-[#64748b]">
+                        <div className="mt-1.5 text-sm text-[#0f172a]">{it.title}</div>
+                        <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-[#64748b]">
                           <span>{it.planned_start.slice(5)}</span>
-                          <span className="text-[#9ca3af]">{it.assignee_type === "无人机" ? "🛸 " : "👤 "}{it.assignee_name}</span>
+                          <span className="text-[#475569]">{it.assignee_type === "无人机" ? "🛸 " : "👤 "}{it.assignee_name}</span>
                         </div>
                         {it.status === "执行中" && (
                           <div className="mt-2">
-                            <div className="flex items-center justify-between text-[10px] font-mono text-[#64748b] mb-1">
+                            <div className="flex items-center justify-between text-[11px] font-mono text-[#64748b] mb-1">
                               <span>进度</span>
                               <span>{it.progress}%</span>
                             </div>
-                            <div className="h-1 bg-[#152238] rounded overflow-hidden">
+                            <div className="h-1 bg-[#e2e8f0] rounded overflow-hidden">
                               <div
-                                className="h-full bg-[#06b6d4] transition-all"
+                                className="h-full bg-[#0066ff] transition-all"
                                 style={{ width: `${it.progress}%` }}
                               />
                             </div>
@@ -272,7 +277,7 @@ export default function InspectionsPage() {
 
 function LevelDot({ count, color }: { count: number; color: string }) {
   return (
-    <span className="flex items-center gap-1 text-[#9ca3af]">
+    <span className="flex items-center gap-1 text-[#475569]">
       <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
       {count}
     </span>
@@ -287,11 +292,11 @@ function TaskDetailContent({ task }: { task: Inspection }) {
           className="w-2 h-2 rounded-full"
           style={{ background: PRIORITY_COLORS[task.priority] }}
         />
-        <span className="font-mono text-sm font-semibold text-[#e5e7eb]">{task.title}</span>
+        <span className="font-mono text-sm font-semibold text-[#0f172a]">{task.title}</span>
       </div>
 
       <div>
-        <div className="text-[#06b6d4] font-mono text-[10px] uppercase tracking-wider mb-2">基本信息</div>
+        <div className="text-[#0066ff] font-mono text-[11px] uppercase tracking-wider mb-2">基本信息</div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           <Field label="任务 ID" value={task.id} />
           <Field label="线路区段" value={task.rail_section} />
@@ -303,7 +308,7 @@ function TaskDetailContent({ task }: { task: Inspection }) {
       </div>
 
       <div>
-        <div className="text-[#06b6d4] font-mono text-[10px] uppercase tracking-wider mb-2">时间计划</div>
+        <div className="text-[#0066ff] font-mono text-[11px] uppercase tracking-wider mb-2">时间计划</div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-2">
           <Field label="计划开始" value={task.planned_start} />
           <Field label="计划结束" value={task.planned_end} />
@@ -314,33 +319,33 @@ function TaskDetailContent({ task }: { task: Inspection }) {
 
       {task.status === "执行中" && (
         <div>
-          <div className="text-[#06b6d4] font-mono text-[10px] uppercase tracking-wider mb-2">执行进度</div>
+          <div className="text-[#0066ff] font-mono text-[11px] uppercase tracking-wider mb-2">执行进度</div>
           <div className="flex items-center gap-2">
-            <div className="flex-1 h-2 bg-[#152238] rounded overflow-hidden">
+            <div className="flex-1 h-2 bg-[#e2e8f0] rounded overflow-hidden">
               <div
-                className="h-full bg-[#06b6d4] transition-all"
+                className="h-full bg-[#0066ff] transition-all"
                 style={{ width: `${task.progress}%` }}
               />
             </div>
-            <span className="font-mono text-[11px] text-[#06b6d4]">{task.progress}%</span>
+            <span className="font-mono text-[11px] text-[#0066ff]">{task.progress}%</span>
           </div>
         </div>
       )}
 
       {task.result && (
         <div>
-          <div className="text-[#06b6d4] font-mono text-[10px] uppercase tracking-wider mb-2">执行结果</div>
+          <div className="text-[#0066ff] font-mono text-[11px] uppercase tracking-wider mb-2">执行结果</div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2 mb-2">
             <Field label="发现问题数" value={task.result.issues_found.toString()} />
             <Field label="拍摄照片数" value={task.result.images_count.toString()} />
           </div>
-          <div className="bg-[#1a2f50] border border-[#2e4470] p-2 font-mono text-[11px] text-[#9ca3af] leading-relaxed" style={{ borderRadius: 4 }}>
+          <div className="bg-[#f8fafc] border border-[#e2e8f0] p-2 font-mono text-[11px] text-[#475569] leading-relaxed" style={{ borderRadius: 4 }}>
             {task.result.description}
           </div>
         </div>
       )}
 
-      <div className="text-[10px] font-mono text-[#64748b]">
+      <div className="text-[11px] font-mono text-[#64748b]">
         创建于 {task.created_at}
       </div>
     </div>
@@ -350,8 +355,8 @@ function TaskDetailContent({ task }: { task: Inspection }) {
 function Field({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
     <div>
-      <div className="text-[#64748b] text-[10px] uppercase tracking-wider mb-0.5">{label}</div>
-      <div className="font-mono text-[11px]" style={{ color: tone ?? "#e5e7eb" }}>{value}</div>
+      <div className="text-[#64748b] text-[11px] uppercase tracking-wider mb-0.5">{label}</div>
+      <div className="font-mono text-[11px]" style={{ color: tone ?? "#0f172a" }}>{value}</div>
     </div>
   );
 }

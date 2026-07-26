@@ -128,34 +128,34 @@ export default function AlertsPage() {
             onClick={() => setLevelFilter(f.key)}
             className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors ${
               levelFilter === f.key
-                ? "bg-[#06b6d4]/15 border-[#06b6d4] text-[#06b6d4]"
-                : "border-[#2e4470] text-[#9ca3af] hover:border-[#4a6590] hover:text-[#e5e7eb]"
+                ? "bg-[#0066ff]/15 border-[#0066ff] text-[#0066ff]"
+                : "border-[#e2e8f0] text-[#475569] hover:border-[#cbd5e1] hover:text-[#0f172a]"
             }`}
           >
             {f.label}
           </button>
         ))}
-        <span className="w-px h-5 bg-[#2e4470] mx-1" />
+        <span className="w-px h-5 bg-[#e2e8f0] mx-1" />
         {REVIEW_FILTERS.map((f) => (
           <button
             key={f.key}
             onClick={() => setReviewFilter(f.key)}
             className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors flex items-center gap-1 ${
               reviewFilter === f.key
-                ? "bg-[#06b6d4]/15 border-[#06b6d4] text-[#06b6d4]"
-                : "border-[#2e4470] text-[#9ca3af] hover:border-[#4a6590] hover:text-[#e5e7eb]"
+                ? "bg-[#0066ff]/15 border-[#0066ff] text-[#0066ff]"
+                : "border-[#e2e8f0] text-[#475569] hover:border-[#cbd5e1] hover:text-[#0f172a]"
             }`}
           >
             {f.icon}
             {f.label}
             {f.key === "pending_review" && pendingCount > 0 && (
-              <span className="ml-1 px-1 py-0 text-[9px] bg-[#06b6d4]/20 text-[#06b6d4] rounded">
+              <span className="ml-1 px-1 py-0 text-[11px] bg-[#0066ff]/20 text-[#0066ff] rounded">
                 {pendingCount}
               </span>
             )}
           </button>
         ))}
-        <span className="ml-auto font-mono text-[10px] text-[#64748b]">
+        <span className="ml-auto font-mono text-[11px] text-[#64748b]">
           {filtered.length} / {events.length}
         </span>
       </div>
@@ -170,7 +170,7 @@ export default function AlertsPage() {
           <div className="overflow-y-auto" style={{ maxHeight: "calc(100vh - 320px)" }}>
             <table className="w-full font-mono text-xs">
               <thead>
-                <tr className="text-left text-[10px] uppercase tracking-wider text-[#64748b] border-b border-[#2e4470] sticky top-0 bg-[#1c2d4a]">
+                <tr className="text-left text-[11px] uppercase tracking-wider text-[#64748b] border-b border-[#e2e8f0] sticky top-0 bg-[#ffffff]">
                   <th className="py-2 font-normal">时间</th>
                   <th className="py-2 font-normal">位置</th>
                   <th className="py-2 font-normal">等级</th>
@@ -179,7 +179,7 @@ export default function AlertsPage() {
                   <th className="py-2 font-normal">审批状态</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2e4470]/60">
+              <tbody className="divide-y divide-[#e2e8f0]/60">
                 {filtered.map((e) => {
                   const c = LEVEL_COLORS[e.alarm_level] || { dot: "#64748B", text: "#64748B" };
                   const isSelected = selectedId === e.alarm_id;
@@ -191,14 +191,14 @@ export default function AlertsPage() {
                       onClick={() => setSelectedId(e.alarm_id)}
                       className={`cursor-pointer transition-colors ${
                         isSelected
-                          ? "bg-[#06b6d4]/10"
+                          ? "bg-[#0066ff]/10"
                           : e.review_status === "pending_review"
-                          ? "hover:bg-[#06b6d4]/[0.03] border-l-2 border-l-[#06b6d4]/40"
-                          : "hover:bg-white/[0.02]"
+                          ? "hover:bg-[#0066ff]/[0.03] border-l-2 border-l-[#0066ff]/40"
+                          : "hover:bg-[#f1f5f9]"
                       }`}
                     >
-                      <td className="py-2 text-[#9ca3af] tabular-nums">{formatTime(e.timestamp)}</td>
-                      <td className="py-2 text-[#e5e7eb]">{e.install_position}</td>
+                      <td className="py-2 text-[#475569] tabular-nums">{formatTime(e.timestamp)}</td>
+                      <td className="py-2 text-[#0f172a]">{e.install_position}</td>
                       <td className="py-2">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="w-1.5 h-1.5 rounded-full" style={{ background: c.dot }} />
@@ -209,24 +209,24 @@ export default function AlertsPage() {
                         {agentInfo ? (
                           <span className="inline-flex items-center gap-1" style={{ color: agentInfo.color }}>
                             {agentInfo.icon}
-                            <span className="text-[10px]">{agentInfo.label}</span>
+                            <span className="text-[11px]">{agentInfo.label}</span>
                           </span>
                         ) : (
-                          <span className="text-[#64748b] text-[10px]">—</span>
+                          <span className="text-[#64748b] text-[11px]">—</span>
                         )}
                       </td>
                       <td className="py-2">
                         <div className="flex items-center gap-1.5">
-                          <div className="w-12 h-1 bg-[#152238] rounded overflow-hidden">
+                          <div className="w-12 h-1 bg-[#e2e8f0] rounded overflow-hidden">
                             <div
                               className="h-full rounded"
                               style={{
                                 width: `${(e.agent_confidence ?? e.confidence) * 100}%`,
-                                backgroundColor: (e.agent_confidence ?? e.confidence) > 0.7 ? "#10b981" : (e.agent_confidence ?? e.confidence) > 0.4 ? "#f59e0b" : "#ef4444",
+                                backgroundColor: (e.agent_confidence ?? e.confidence) > 0.7 ? "#059669" : (e.agent_confidence ?? e.confidence) > 0.4 ? "#d97706" : "#dc2626",
                               }}
                             />
                           </div>
-                          <span className="text-[10px] tabular-nums text-[#9ca3af]">
+                          <span className="text-[11px] tabular-nums text-[#475569]">
                             {((e.agent_confidence ?? e.confidence) * 100).toFixed(0)}%
                           </span>
                         </div>
@@ -234,13 +234,13 @@ export default function AlertsPage() {
                       <td className="py-2">
                         {reviewInfo ? (
                           <span
-                            className="text-[10px] px-1.5 py-0.5 border"
+                            className="text-[11px] px-1.5 py-0.5 border"
                             style={{ borderColor: `${reviewInfo.color}40`, color: reviewInfo.color }}
                           >
                             {reviewInfo.label}
                           </span>
                         ) : (
-                          <span className="text-[#64748b] text-[10px]">—</span>
+                          <span className="text-[#64748b] text-[11px]">—</span>
                         )}
                       </td>
                     </tr>

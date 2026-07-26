@@ -40,42 +40,49 @@
 
 ## 后端架构
 
-### 目录结构（v3.9.0 实际）
+### 目录结构（v4.1.0 实际）
 
 ```
 backend/
-├── main.py              # FastAPI 入口、路由定义、SSE生成器、AI分析、Agent分析、Chat、Vision、中间件
-├── mqtt_client.py       # MQTTSubscriber 类，Broker IP 环境变量可配置（v3.3.0）
-├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 8 表：detections / inspections / knowledge_items / alert_overrides / agent_decisions / conversations / messages（v3.2.0）
-├── models.py            # Pydantic 模型（DetectionData / AIAnalyzeRequest / Inspection / KnowledgeItem / KnowledgeCollection / AlertStatusUpdate / AgentDecision / AlertReviewRequest）
+├── main.py              # FastAPI 入口、中间件、MQTT/Demo 数据管线、Agent 分析流水线、lifespan（~312 行）
+├── mqtt_client.py       # MQTTSubscriber 类，Broker IP 环境变量可配置
+├── db.py                # SQLite 持久化存储（sqlite3，data.db）— 8 表
+├── models.py            # Pydantic 模型（DetectionData / Inspection / KnowledgeItem 等）
+├── openai_client.py     # 共享 AsyncOpenAI 单例 + 模型名常量
+├── rate_limit.py        # slowapi 限流器单例
+├── routers/             # HTTP 路由层（7 个业务域）
+│   ├── events.py        # 根信息 / 最近事件 / SSE 流 / 健康检查
+│   ├── inspections.py   # 巡检任务 + 智能调度
+│   ├── analytics.py     # Dashboard 聚合
+│   ├── knowledge.py     # 知识库 CRUD + 搜索 + 上传
+│   ├── alerts.py        # 告警 + Agent 决策 + 相似案例 + 数据清理
+│   ├── chat.py          # AI 对话
+│   └── agents.py        # Agent 注册表（v4.1.0）
 ├── domain/              # 领域层
-│   ├── __init__.py      # 导出 detection_service / ai_analyzer + 类
-│   ├── detection.py     # DetectionService(process_incoming/summarize_recent) + 单例
-│   ├── ai.py            # AIAnalyzer(__init__/analyze) + _SYSTEM_PROMPT + 单例(None)
-│   ├── agent.py         # AgentEngine(rules_analyze/ai_analyze/analyze) + 单例（v3.1.0）
-│   ├── chat_engine.py   # ChatEngine(多轮对话 + VL + Tool Calling) + 单例（v3.2.0）
-│   ├── roles.py         # ROLE_DEFINITIONS: 3 角色系统提示词（v3.2.0）
-│   ├── vision.py        # DashScope VL（qwen-vl-plus）图片分析封装（v3.2.0）
-│   ├── tool_executor.py # Tool Calling 工具分发器（v3.2.0）
+│   ├── agent.py         # AgentEngine(rules_analyze/ai_analyze/analyze) + 单例
+│   ├── orchestrator.py  # 4-Agent 编排器：感知→知识→风险→决策（v4.1.0）
+│   ├── chat_engine.py   # ChatEngine(多轮对话 + VL + Tool Calling) + 单例
+│   ├── roles.py         # ROLE_DEFINITIONS: 3 角色系统提示词
+│   ├── tool_executor.py # Tool Calling 工具分发器
 │   ├── metrics.py       # Metrics(dict) + 单例 metrics + compute_analytics
-│   ├── data_cleanup.py  # 数据保留清理（v3.5.0）
-│   ├── inspection_scheduling.py # 巡检智能调度规则引擎（v3.9.0）
-│   └── knowledge/       # RAG 基础设施：chunker / embedding / vector_store / doc_parser（v3.3.0）
-├── ingestion/           # v2.6.2 填充
-│   ├── __init__.py
-│   └── sse_handler.py   # SseBroker + 单例 sse_broker
-├── storage/             # v2.6.1 填充
-│   ├── __init__.py      # 导出 detection_repo / inspection_repo / knowledge_repo / decision_repo
-│   ├── repository.py    # DetectionRepository(save/get_all/get_latest/count/set_alert_status/set_agent_suggestion)
-│   ├── inspection_repository.py  # InspectionRepository
-│   ├── knowledge_repository.py   # KnowledgeRepository
-│   └── decision_repository.py    # DecisionRepository（v3.1.0）
+│   ├── demo_mode.py     # Demo 模式模拟数据生成器（v4.1.0 含历史回填）
+│   ├── data_cleanup.py  # 数据保留清理
+│   ├── inspection_scheduling.py # 巡检智能调度规则引擎
+│   └── knowledge/       # RAG 基础设施：chunker / embedding / vector_store / doc_parser
+├── ingestion/           # SSE 推送层
+│   └── sse_handler.py   # SseBroker + 单例 sse_broker（跨线程安全广播）
+├── storage/             # 数据仓库层
+│   ├── repository.py    # DetectionRepository（read-time merge）
+│   ├── inspection_repository.py
+│   ├── knowledge_repository.py
+│   └── decision_repository.py # DecisionRepository
+├── data/seed/           # 种子数据（inspections.json / knowledge.json）
 ├── .env                 # 环境变量（DASHSCOPE_API_KEY）
 └── requirements.txt     # Python 依赖
 ```
 
-> ⚠️ `ai_service.py` 已删除（v2.3 死代码清理完成）。
-> ⚠️ `db.py` 物理位置保留（v2.6.1 决策：保留向后兼容，由 `storage/repository.py` 包装；切 MySQL 时只动 repository）。
+> ⚠️ `domain/detection.py`、`domain/ai.py`、`domain/vision.py` 已在 v4.0.0 删除（死代码清理）。
+> ⚠️ `db.py` 物理位置保留（向后兼容，由 `storage/repository.py` 包装）。
 
 ### 后端核心模块
 
@@ -135,13 +142,12 @@ backend/
 
 ### AI 分析
 
-- **路由入口**：`main.py:204-223`（`ai_analyze` 端点）— 仅做参数解析 + 限流 + 异常兜底
-- **业务实现**：`backend/domain/ai.py`（`AIAnalyzer.analyze`）— Prompt 构建 + Qwen 调用
-- **客户端构造**：`main.py:97-100`（lifespan 内 `openai_client = AsyncOpenAI(...)`）— v2.6.4 起从顶层常量迁入，避免模块级副作用
-- **速率限制**：`@limiter.limit("5/minute")`（slowapi 0.1.10，每 IP）
+- **客户端构造**：`openai_client.py`（`get_openai_client()` → `AsyncOpenAI(...)`）— lifespan 内初始化
+- **速率限制**：chat 发消息 `30/minute`、chat 导出 `10/minute`（slowapi 0.1.10，每 IP）
 - 使用 OpenAI SDK 兼容模式调用阿里云百炼 Qwen-Turbo
 - `base_url`: `https://dashscope.aliyuncs.com/compatible-mode/v1`
 - API Key 从 `.env` 读取（`DASHSCOPE_API_KEY`）
+- AI 分析逻辑已整合到 `domain/agent.py` + `domain/orchestrator.py`（v4.1.0）
 
 ### 告警状态变更（v2.7.0）
 
@@ -162,24 +168,19 @@ User:   这是传入的最新传感器事件数据段：
         人员指令：{userMessage}
 ```
 
-### Agent 分析（v3.1.0）
+### Agent 分析（v3.1.0 → v4.1.0 多Agent协同）
 
-- **路由入口**：`on_mqtt_message()` 中异步调用 `agent_engine.analyze(data)`
-- **业务实现**：`backend/domain/agent.py`（`AgentEngine.analyze`）— 规则分流 + AI 结构化分析
-- **决策分层**：
-  - 规则引擎（30-40%，免费、毫秒级）：confidence < 0.2 → 建议忽略；同设备 5 分钟重复 → 建议合并；一般告警 + confidence > 0.95 → 建议确认
-  - AI 分析（60-70%，付费、秒级）：综合上下文分析，返回结构化 JSON 建议
-- **结构化输出**：
-  ```json
-  {
-    "suggested_action": "confirm" | "ignore" | "escalate",
-    "confidence": 0.85,
-    "reasoning": "分析理由",
-    "risk_level": "high" | "medium" | "low"
-  }
-  ```
+- **路由入口**：`on_mqtt_message()` 中异步调用 `agent_engine.analyze(data, on_progress)`
+- **规则短路**：`AgentEngine.rules_analyze()` — confidence < 0.3 → ignore；一般告警 + confidence > 0.9 → confirm
+- **多Agent编排器**：`backend/domain/orchestrator.py`（`AgentOrchestrator.run`）— 4 个 SpecialistAgent 按序执行
+  - ① 感知Agent（perception）：数据校验、置信度评分、环境异常检测（规则，~0ms）
+  - ② 知识Agent（knowledge）：RAG 检索规范/案例/设备档案（工具调用，~300ms）
+  - ③ 风险Agent（risk）：多维度风险评估（LLM，~1-2s）
+  - ④ 决策Agent（decision）：处置方案 + 巡检调度建议（LLM，~1-2s）
+- **SSE 中间广播**：每个 Agent 完成后广播 `agent_pipeline_progress` 事件，前端实时展示流水线进度
+- **子决策持久化**：`agent_decisions` 表新增 `agent_id` + `sub_decisions` JSON（4 个子决策）
+- **降级链**：AI 异常/超时 → escalate（置信度 0.3）；编排器决策失败 → escalate
 - **审计轨迹**：每次决策写入 `agent_decisions` 表，人工审批后更新 `human_action` 字段
-- **SSE 广播**：Agent 建议通过 SSE 实时推送到前端，前端展示 Agent 分析卡片
 - **人工审批**：`POST /api/alerts/{alarm_id}/review` 接收 approve / override / dismiss + 备注
 
 ### AI 智能对话（v3.2.0）
@@ -197,7 +198,7 @@ User:   这是传入的最新传感器事件数据段：
 
 ## 前端架构
 
-### 目录结构（v3.5.0 实际）
+### 目录结构（v4.1.0 实际）
 
 ```
 frontend/
@@ -207,30 +208,34 @@ frontend/
 ├── src/
 │   ├── main.tsx           # React 入口（BrowserRouter 包裹 App）
 │   ├── App.tsx            # React Router 配置（5 条路由）
-│   ├── index.css          # 全局样式（海军蓝工控风）
+│   ├── index.css          # 全局样式（半亮混合主题 v4.1.0）
 │   ├── components/
 │   │   ├── Layout.tsx     # 整体布局（TopBar + SideNav + Outlet）
-│   │   ├── SideNav.tsx
-│   │   └── TopBar.tsx
+│   │   ├── SideNav.tsx    # 左侧导航栏（深色 #0b1221）
+│   │   ├── TopBar.tsx     # 顶部栏（白色）
+│   │   └── ui/            # Panel / PageHeader / KpiCard / Field / Modal / StatusLight / RailwayMap / *Chart
 │   ├── pages/             # 5 个页面
-│   │   ├── DashboardPage.tsx
-│   │   ├── AlertsPage.tsx
-│   │   ├── InspectionsPage.tsx
-│   │   ├── AIPage.tsx
-│   │   └── KnowledgePage.tsx
-│   ├── hooks/             # useEvents / useSSE / useClock / useAI / useAnalytics / useAgent / useChat（v3.2.0）
+│   │   ├── DashboardPage.tsx      # 铁路智能体驾驶舱
+│   │   ├── AlertsPage.tsx         # 智能事件中心
+│   │   ├── InspectionsPage.tsx    # 巡检任务管理（含 RailwayMap）
+│   │   ├── AIPage.tsx             # 智能体协同中心
+│   │   └── KnowledgePage.tsx      # 铁路知识大脑
+│   ├── features/          # 域组件
+│   │   ├── alerts/        # AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases
+│   │   ├── agents/        # AgentPipelineTimeline / AgentStatusBar / constants（v4.1.0）
+│   │   ├── ai/            # MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay
+│   │   └── knowledge/     # KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / constants
+│   ├── hooks/             # useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList
 │   ├── services/
-│   │   └── api.ts         # HTTP + SSE 客户端（VITE_USE_MOCK env；chat/vision API 不走 mock；v3.2.0 加 Chat API）
+│   │   └── api.ts         # HTTP + SSE 客户端（直连后端，无 mock 分支；v4.0.0 起）
 │   ├── types/
-│   │   └── railway.ts     # RailwayEvent / ConnStatus / LEVEL_COLORS / AgentDecision（v3.1.0）
-│   ├── mocks/
-│   │   └── static/        # events.json / inspections.json / knowledge.json
-│   └── assets/
+│   │   └── railway.ts     # RailwayEvent / SubDecision / PipelineProgressEvent / AgentStats 等
+│   └── utils/
+│       └── format.ts      # 共享时间格式化
 ```
 
+> ⚠️ `src/mocks/` 已在 v4.0.0 整体删除；纯前端演示统一用后端 `DEMO_MODE=true`。
 > ⚠️ `src/stores/` 不存在（状态逻辑放在 `hooks/` 内的自定义 hooks 中）。
-> ⚠️ `src/router.tsx` 不存在（路由配置在 `App.tsx` 中）。
-> ⚠️ `server.ts` 不存在（Express+Vite 混合架构已在 v2.3 前后切换为纯 Vite + proxy 模式）。
 
 ### 开发服务器（v2.4 实际）
 
@@ -247,40 +252,39 @@ frontend/
 | 方法 | 说明 |
 |------|------|
 | `getRecentEvents()` | GET `/api/events/recent` 拉取最近 50 条历史数据 |
-| `getLatestMessage()` | GET `/latest` 获取最新事件 |
-| `getHistory()` | GET `/history` 获取全部历史 |
-| `aiAnalyze(eventData, userMessage?)` | POST `/api/ai-analyze` 调 AI 分析 |
-| `getInspections()` | GET `/api/inspections` 拉取巡检任务（v2.6.5） |
-| `getInspectionScheduling()` | GET `/api/inspections/scheduling` 拉取 Agent 调度建议 + KPI（v3.9.0，mock 模式抛错降级） |
-| `getKnowledge()` | GET `/api/knowledge` 拉取知识库 4 类（v2.6.5） |
-| `getAlerts(status?)` | GET `/api/alerts` 拉取告警列表含 Agent 建议（v3.1.0） |
-| `getAlertDecisions(alarmId)` | GET `/api/alerts/{alarm_id}/decisions` 拉取决策历史（v3.1.0） |
-| `reviewAlert(alarmId, action, notes?)` | POST `/api/alerts/{alarm_id}/review` 人工审批（v3.1.0） |
-| `getAgentStats()` | GET `/api/agent/stats` 拉取 Agent 统计（v3.1.0） |
-| `getChatRoles()` | GET `/api/chat/roles` 拉取角色列表（v3.2.0） |
-| `getConversations(role?)` | GET `/api/chat/conversations` 拉取对话列表（v3.2.0） |
-| `createConversation(role, title?)` | POST `/api/chat/conversations` 新建对话（v3.2.0） |
-| `deleteConversation(id)` | DELETE `/api/chat/conversations/{id}` 删除对话（v3.2.0） |
-| `getMessages(conversationId)` | GET `/api/chat/conversations/{id}/messages` 拉取消息（v3.2.0） |
-| `sendMessage(conversationId, content, imageBase64?)` | POST `/api/chat/conversations/{id}/messages` 发送消息（v3.2.0） |
-| `exportChatSummary(conversationIds)` | POST `/api/chat/export` 导出汇总报告（v3.2.0） |
+| `getInspections()` | GET `/api/inspections` 拉取巡检任务 |
+| `getInspectionScheduling()` | GET `/api/inspections/scheduling` 拉取 Agent 调度建议 + KPI |
+| `getKnowledge()` | GET `/api/knowledge` 拉取知识库 4 类 |
+| `getAlerts(status?)` | GET `/api/alerts` 拉取告警列表含 Agent 建议 |
+| `getAlertDecisions(alarmId)` | GET `/api/alerts/{alarm_id}/decisions` 拉取决策历史 |
+| `getSimilarCases(alarmId)` | GET `/api/alerts/{alarm_id}/similar-cases` 相似案例 Top-3 |
+| `reviewAlert(alarmId, action, notes?)` | POST `/api/alerts/{alarm_id}/review` 人工审批 |
+| `getAgentStats()` | GET `/api/agent/stats` 拉取 Agent 统计（含 `by_agent`） |
+| `getAgents()` | GET `/api/agents` 拉取 Agent 注册表（v4.1.0） |
+| `getChatRoles()` | GET `/api/chat/roles` 拉取角色列表 |
+| `getConversations(role?)` | GET `/api/chat/conversations` 拉取对话列表 |
+| `createConversation(role, title?)` | POST `/api/chat/conversations` 新建对话 |
+| `deleteConversation(id)` | DELETE `/api/chat/conversations/{id}` 删除对话 |
+| `getMessages(conversationId)` | GET `/api/chat/conversations/{id}/messages` 拉取消息 |
+| `sendMessage(conversationId, content, imageBase64?)` | POST `/api/chat/conversations/{id}/messages` 发送消息 |
+| `exportChatSummary(conversationIds)` | POST `/api/chat/export` 导出汇总报告 |
 
-- 顶部 `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（默认 true）：mock 模式直接返回 `mocks/static/*.json`，不走真实 API；设 `false` 时 5 个页面均走真实后端（Inspections/Knowledge v2.6.5 起接入）
-- SSE 连接由 `hooks/useSSE.ts` 单独维护（不经过 `api.ts`），使用 `EventSource('/api/stream')`
+- v4.0.0 起 `VITE_USE_MOCK` 与 mock 体系已整体删除；所有数据走后端 API
+- SSE 连接由 `hooks/useSSE.ts` 单独维护，使用 `EventSource('/api/stream')`
 - EventSource 出错后 3s 自动重连
 
 ### UI 组件
 
 | 组件 | 文件 | 功能 |
 |------|------|------|
-| Layout | `components/Layout.tsx` | 全局布局：顶部栏（标题/时间/连接状态）+ 左侧导航（5 个模块） |
-| SideNav | `components/SideNav.tsx` | 左侧导航栏（5 个页面入口） |
+| Layout | `components/Layout.tsx` | 全局布局：顶部栏 + 左侧导航（5 个模块） |
+| SideNav | `components/SideNav.tsx` | 左侧导航栏（深色 #0b1221，5 个页面入口） |
 | TopBar | `components/TopBar.tsx` | 顶部栏（系统标题/实时时钟/连接状态） |
-| DashboardPage | `pages/DashboardPage.tsx` | 实时监控大屏：KPI、趋势图、AI 分析矩阵、告警流 |
-| AlertsPage | `pages/AlertsPage.tsx` | 告警管理：分级筛选、状态筛选、Agent 建议列、审批操作、详情抽屉（v3.1.0 增强） |
-| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务看板（待执行/执行中/已完成 三栏）+ Agent KPI 行 + 智能调度建议面板（v3.9.0）；v2.6.5 起接真实 API |
-| AIPage | `pages/AIPage.tsx` | AI 智能对话：左侧对话历史（角色徽章 + 时间）+ 右侧聊天区（图片上传 + 知识引用 + Tool Calling 展示）+ 导出报告弹窗（v3.2.0 重写） |
-| KnowledgePage | `pages/KnowledgePage.tsx` | 知识库：分类树 + 列表/详情视图（v2.6.5 起接真实 API） |
+| DashboardPage | `pages/DashboardPage.tsx` | 铁路智能体驾驶舱：KPI + Agent状态条 + 告警流 + 趋势图 |
+| AlertsPage | `pages/AlertsPage.tsx` | 智能事件中心：分级筛选 + Agent分析 + 审批 + Pipeline时间线 |
+| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检任务管理：RailwayMap + KPI + 调度建议 + 三栏任务看板 |
+| AIPage | `pages/AIPage.tsx` | 智能体协同中心：Agent编排概览 + 对话 + 工具调用展示 |
+| KnowledgePage | `pages/KnowledgePage.tsx` | 铁路知识大脑：分类树 + 列表/详情 + 分类差异化展示 |
 
 ---
 
@@ -295,14 +299,14 @@ frontend/
 | 前端框架 | React 19 + Vite 8 |
 | 语言 | TypeScript 6 |
 | 样式 | TailwindCSS 4（CSS-first） |
-| 图表 | Recharts + ECharts |
+| 图表 | ECharts（echarts-for-react） |
 | 动画 | Motion（原 Framer Motion） |
 | 图标 | Lucide React |
 | Markdown | react-markdown |
 | 开发服务器 | Vite（无 Express 中间件） |
 | 路由 | react-router-dom 7 |
 | 状态共享 | 自定义 hooks（无 Redux/Zustand） |
-| 字体 | JetBrains Mono + Oxanium + Noto Sans SC |
+| 字体 | Inter (body) + Syne (titles) + Noto Sans SC (中文) |
 
 > 实际版本号见 [CURRENT_STATE.md § 二、前端](./CURRENT_STATE.md#二-前端)。
 
@@ -310,77 +314,41 @@ frontend/
 
 ## 已知限制
 
-1. **~~数据持久化~~**：✅ 已修复（v2.5.2，`db.py` 改用 SQLite，重启数据不丢）
-2. **~~MQTT 配置硬编码~~**：✅ 已修复（v3.3.0，改为环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC`）
-3. **~~Pydantic 模型部分使用~~**：✅ 已修复（v3.3.0，MQTT 入口接入 `DetectionData.model_validate()` 校验）
-4. **~~SSE 跨线程隐患~~**：✅ 已修复（v2.6.2，`SseBroker.broadcast` 用 `loop.call_soon_threadsafe` 调度）
-5. **~~AI 接口无速率限制~~**：✅ 已修复（v2.5.0，`slowapi` 5/min）
-6. **~~CORS 全开~~**：✅ 已修复（v2.5.0，`ALLOWED_ORIGINS` env）
-7. **~~空目录填充~~**：✅ 已完成（v2.6.1-2.6.3，`domain/` `ingestion/` `storage/` 均已填充）
-8. **~~测试缺失~~**：✅ 已修复 2026-06-24 v2.5.3（pytest 单元测试 58 cases 全绿，v3.5.0；仍缺集成测试、E2E）
-9. **~~`USE_MOCK` 硬编码~~**：✅ 已修复（`VITE_USE_MOCK` env，`api.ts` + `useSSE.ts` 均读取）
+1. **~~数据持久化~~**：✅ 已修复（v2.5.2，SQLite）
+2. **~~MQTT 配置硬编码~~**：✅ 已修复（v3.3.0，环境变量）
+3. **~~Pydantic 模型部分使用~~**：✅ 已修复（v3.3.0，MQTT 入口校验）
+4. **~~SSE 跨线程隐患~~**：✅ 已修复（v2.6.2，`call_soon_threadsafe`）
+5. **~~AI 接口无速率限制~~**：✅ 已修复（v2.5.0，slowapi）
+6. **~~CORS 全开~~**：✅ 已修复（v2.5.0，`ALLOWED_ORIGINS`）
+7. **~~空目录填充~~**：✅ 已完成（v2.6.1-2.6.3）
+8. **~~测试缺失~~**：✅ 已修复（102 tests 全绿）
+9. **~~`USE_MOCK` 硬编码~~**：✅ 已修复（v4.0.0，mock 体系整体删除）
+10. **~~单Agent全包~~**：✅ 已修复（v4.1.0，4-Agent 协同编排器）
 
 ---
 
-## 数据分离策略
+## 数据策略（v4.0.0 起）
 
 ### 设计理念
 
-项目采用**动静分离**的数据管理策略：
-- **静态数据**：用于初始演示、离线展示，加载快、可预测
-- **动态数据**：用于真实场景的实时数据传递，与后端 API 同步
-- **实时数据**：通过 SSE 持续推送的运行时数据
-
-### 数据分类
-
-| 数据类型 | 存储位置 | 用途 | 加载时机 |
-|----------|----------|------|----------|
-| **静态数据** | `frontend/src/mocks/static/` | 初始演示、离线展示 | 页面首次渲染 |
-| **运行时数据** | `services/api.ts` + `hooks/useSSE.ts` | API 调用、SSE 推送 | 用户交互、实时推送 |
-
-### 目录结构（v2.7.2 实际）
-
-```
-frontend/src/mocks/
-└── static/                  # 静态演示数据
-    ├── events.json          # 演示用事件
-    ├── inspections.json     # 巡检任务 demo
-    └── knowledge.json       # 知识库 demo
-```
-
-> ✅ `mocks/dynamic/` 已取消（v2.7.1 任务砍）；类型生成改走 `openapi-typescript`（v2.7.0 规划，未启动）。
-> ⚠️ 旧文档提及的 `devices.json` 和 `alerts-history.json` 未创建。
+v4.0.0 起，前端 mock 体系（`VITE_USE_MOCK` + `src/mocks/`）已整体删除。所有数据统一走后端 API：
+- **实时数据**：SSE 推送（`/api/stream`），前端 `useSSE` + `useEvents` 消费
+- **REST 数据**：`services/api.ts` 调用后端端点
+- **Demo 模式**：后端 `DEMO_MODE=true` 自动生成模拟事件，前端无需感知
 
 ### 数据流
 
 ```
-静态数据 (mocks/static/)
-    ↓ 初始渲染
-页面组件 (pages/)
-    ↓ 用户交互
-动态数据 API (services/api.ts)
-    ↓ 实时更新
-状态层 (hooks/useEvents)
+后端 Demo Mode / MQTT 硬件
+    ↓ 检测事件
+Agent 分析流水线（4-Agent 编排器）
+    ↓ 决策结果
+SQLite 持久化 + SSE 广播
+    ↓ HTTP API + SSE (经 Vite 代理)
+前端 React 页面
     ↓ 响应式更新
-页面组件 (pages/)
+UI 组件
 ```
-
-### 使用规范
-
-| 场景 | 数据来源 | 示例 |
-|------|----------|------|
-| 页面首次打开 | 静态数据 | `import inspections from '@/mocks/static/inspections.json'` |
-| 后端接口未实现 | 静态数据 | 用 JSON 文件替代 API 响应 |
-| 后端接口已实现 | 动态数据 | 通过 `services/api.ts` 调用（需 `USE_MOCK = false`） |
-| 实时数据更新 | 运行时数据 | SSE 连接 + `hooks/useSSE.ts` |
-
-### 后续切换策略
-
-1. **开发阶段**：使用静态数据快速搭建 UI（`USE_MOCK = true`）
-2. **后端就绪后**：将 `services/api.ts` 从 `mocks/static/` 切换到真实 API（`USE_MOCK = false`）
-3. **字段对齐**：静态数据字段与未来 API 响应保持一致，避免后续改动
-
-> ⚠️ `USE_MOCK` 由 `VITE_USE_MOCK` env 控制（`services/api.ts:4` + `hooks/useSSE.ts:6`，默认 true）。设 `false` 切真实后端。
 
 ### 后端数据访问（v2.6.4 完成）
 

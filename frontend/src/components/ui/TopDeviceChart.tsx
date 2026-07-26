@@ -12,7 +12,6 @@ interface Props {
 }
 
 export default function TopDeviceChart({ data, className = "" }: Props) {
-  // 按数量降序排列，取前10
   const sortedData = [...data]
     .sort((a, b) => b.count - a.count)
     .slice(0, 10);
@@ -20,9 +19,9 @@ export default function TopDeviceChart({ data, className = "" }: Props) {
   const option = {
     tooltip: {
       trigger: "axis",
-      backgroundColor: "#1A2F50",
-      borderColor: "#2E4470",
-      textStyle: { color: "#E5E7EB", fontSize: 11 },
+      backgroundColor: "rgba(15, 23, 42, 0.92)",
+      borderColor: "#334155",
+      textStyle: { color: "#f8fafc", fontSize: 11 },
       axisPointer: { type: "shadow" },
     },
     grid: {
@@ -34,15 +33,15 @@ export default function TopDeviceChart({ data, className = "" }: Props) {
     },
     xAxis: {
       type: "value",
-      axisLine: { lineStyle: { color: "#2E4470" } },
-      axisLabel: { color: "#64748B", fontSize: 10 },
-      splitLine: { lineStyle: { color: "#2E4470", type: "dashed" } },
+      axisLine: { show: false },
+      axisLabel: { color: "#64748b", fontSize: 10 },
+      splitLine: { lineStyle: { color: "#e2e8f0", type: "dashed" } },
     },
     yAxis: {
       type: "category",
       data: sortedData.map((d) => d.name).reverse(),
-      axisLine: { lineStyle: { color: "#2E4470" } },
-      axisLabel: { color: "#9CA3AF", fontSize: 10 },
+      axisLine: { lineStyle: { color: "#94a3b8" } },
+      axisLabel: { color: "#475569", fontSize: 10 },
       axisTick: { show: false },
     },
     series: [
@@ -55,8 +54,8 @@ export default function TopDeviceChart({ data, className = "" }: Props) {
             type: "linear",
             x: 0, y: 0, x2: 1, y2: 0,
             colorStops: [
-              { offset: 0, color: "#06B6D4" },
-              { offset: 1, color: "#0891B2" },
+              { offset: 0, color: "#0066ff" },
+              { offset: 1, color: "#0052cc" },
             ],
           },
           borderRadius: [0, 4, 4, 0],
@@ -64,8 +63,8 @@ export default function TopDeviceChart({ data, className = "" }: Props) {
         label: {
           show: true,
           position: "right",
-          color: "#9CA3AF",
-          fontSize: 10,
+          color: "#475569",
+          fontSize: 11,
         },
       },
     ],

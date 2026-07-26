@@ -99,6 +99,19 @@ async def run_demo_mode(
         interval_seconds, alarm_id_counter[0],
     )
 
+    now = time.time()
+    for i in range(15):
+        hist_event = generate_event(alarm_id_counter)
+        backdate_hours = random.uniform(1, 72)
+        hist_event["timestamp"] = int(now - backdate_hours * 3600)
+        hist_event["server_time"] = time.strftime(
+            "%Y-%m-%d %H:%M:%S",
+            time.localtime(hist_event["timestamp"]),
+        )
+        hist_payload = json.dumps(hist_event).encode("utf-8")
+        on_message_callback(None, None, _MockMessage(hist_payload))
+    logger.info("Demo Mode 历史回填完成：15 条回溯事件（0-72h）")
+
     try:
         while True:
             event = generate_event(alarm_id_counter)

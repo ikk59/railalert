@@ -18,9 +18,9 @@ const SECTIONS = [
 ];
 
 const LEVEL_DOT: Record<string, string> = {
-  紧急告警: "#ef4444",
-  重要告警: "#f97316",
-  一般告警: "#fbbf24",
+  紧急告警: "#dc2626",
+  重要告警: "#d97706",
+  一般告警: "#0066ff",
 };
 
 function getSectionAlerts(section: string, events: RailwayEvent[]) {
@@ -41,7 +41,7 @@ export default function RailwayMap({ events, className = "" }: Props) {
     return SECTIONS.map((s) => {
       const alerts = getSectionAlerts(s.id, events);
       const level = getWorstLevel(alerts);
-      const color = LEVEL_DOT[level] || "#10b981";
+      const color = LEVEL_DOT[level] || "#059669";
       const deviceCount = new Set(events.filter((e) => e.install_position.includes(s.id)).map((e) => e.device_id)).size || 1;
       return { ...s, alerts, level, color, deviceCount };
     });
@@ -54,9 +54,9 @@ export default function RailwayMap({ events, className = "" }: Props) {
     return {
       tooltip: {
         trigger: "item",
-        backgroundColor: "#1A2F50",
-        borderColor: "#2E4470",
-        textStyle: { color: "#E5E7EB", fontSize: 11 },
+        backgroundColor: "rgba(15, 23, 42, 0.92)",
+        borderColor: "#334155",
+        textStyle: { color: "#f8fafc", fontSize: 11 },
         formatter: (params: { dataIndex: number; seriesIndex: number }) => {
           const s = sectionData[params.dataIndex];
           const track = params.seriesIndex === 0 ? "上行线" : "下行线";
@@ -90,7 +90,7 @@ export default function RailwayMap({ events, className = "" }: Props) {
           data: upData,
           itemStyle: {
             color: (params: { dataIndex: number }) => sectionData[params.dataIndex].color,
-            borderColor: "#06b6d4",
+            borderColor: "#0066ff",
             borderWidth: 2,
           },
           label: {
@@ -101,7 +101,7 @@ export default function RailwayMap({ events, className = "" }: Props) {
               const s = sectionData[params.dataIndex];
               return `${s.label}\n上行线`;
             },
-            color: "#9ca3af",
+            color: "#475569",
             fontSize: 10,
             lineHeight: 14,
           },
@@ -114,7 +114,7 @@ export default function RailwayMap({ events, className = "" }: Props) {
           data: downData,
           itemStyle: {
             color: (params: { dataIndex: number }) => sectionData[params.dataIndex].color,
-            borderColor: "#06b6d4",
+            borderColor: "#0066ff",
             borderWidth: 2,
           },
           label: {
@@ -125,7 +125,7 @@ export default function RailwayMap({ events, className = "" }: Props) {
               const s = sectionData[params.dataIndex];
               return `下行线\n${s.label}`;
             },
-            color: "#9ca3af",
+            color: "#475569",
             fontSize: 10,
             lineHeight: 14,
           },
@@ -136,7 +136,7 @@ export default function RailwayMap({ events, className = "" }: Props) {
           type: "line",
           symbol: "none",
           data: upData,
-          lineStyle: { color: "#2e4470", width: 3 },
+          lineStyle: { color: "#e2e8f0", width: 3 },
           z: 1,
         },
         {
@@ -144,7 +144,7 @@ export default function RailwayMap({ events, className = "" }: Props) {
           type: "line",
           symbol: "none",
           data: downData,
-          lineStyle: { color: "#2e4470", width: 3 },
+          lineStyle: { color: "#e2e8f0", width: 3 },
           z: 1,
         },
       ],

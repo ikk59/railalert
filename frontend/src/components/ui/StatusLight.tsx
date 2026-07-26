@@ -1,13 +1,13 @@
 type Tone = "cyan" | "emerald" | "amber" | "red" | "orange" | "yellow" | "neutral";
 
 const map: Record<Tone, string> = {
-  cyan: "#06b6d4",
-  emerald: "#10b981",
-  amber: "#f59e0b",
-  red: "#ef4444",
-  orange: "#f97316",
-  yellow: "#fbbf24",
-  neutral: "#4a6590",
+  cyan: "#0066ff",
+  emerald: "#059669",
+  amber: "#d97706",
+  red: "#dc2626",
+  orange: "#ea580c",
+  yellow: "#eab308",
+  neutral: "#94a3b8",
 };
 
 interface Props {

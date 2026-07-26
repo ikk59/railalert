@@ -11,13 +11,13 @@ export default function AreaTrendChart({ data, className = "" }: Props) {
   const option = {
     tooltip: {
       trigger: "axis",
-      backgroundColor: "#1A2F50",
-      borderColor: "#2E4470",
-      textStyle: { color: "#E5E7EB", fontSize: 11 },
+      backgroundColor: "rgba(15, 23, 42, 0.92)",
+      borderColor: "#334155",
+      textStyle: { color: "#f8fafc", fontSize: 11 },
     },
     legend: {
       data: ["紧急告警", "重要告警", "一般告警"],
-      textStyle: { color: "#9CA3AF", fontSize: 10 },
+      textStyle: { color: "#475569", fontSize: 11 },
       top: 0,
       right: 0,
     },
@@ -32,14 +32,15 @@ export default function AreaTrendChart({ data, className = "" }: Props) {
       type: "category",
       boundaryGap: false,
       data: data.map((d) => d.time),
-      axisLine: { lineStyle: { color: "#2E4470" } },
-      axisLabel: { color: "#64748B", fontSize: 10 },
+      axisLine: { lineStyle: { color: "#94a3b8" } },
+      axisLabel: { color: "#64748b", fontSize: 10 },
+      splitLine: { show: false },
     },
     yAxis: {
       type: "value",
-      axisLine: { lineStyle: { color: "#2E4470" } },
-      axisLabel: { color: "#64748B", fontSize: 10 },
-      splitLine: { lineStyle: { color: "#2E4470", type: "dashed" } },
+      axisLine: { show: false },
+      axisLabel: { color: "#64748b", fontSize: 10 },
+      splitLine: { lineStyle: { color: "#e2e8f0", type: "dashed" } },
     },
     series: [
       {
@@ -47,14 +48,14 @@ export default function AreaTrendChart({ data, className = "" }: Props) {
         type: "line",
         smooth: true,
         symbol: "none",
-        lineStyle: { width: 2, color: "#EF4444" },
+        lineStyle: { width: 2, color: "#dc2626" },
         areaStyle: {
           color: {
             type: "linear",
             x: 0, y: 0, x2: 0, y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(239, 68, 68, 0.4)" },
-              { offset: 1, color: "rgba(239, 68, 68, 0)" },
+              { offset: 0, color: "rgba(220, 38, 38, 0.25)" },
+              { offset: 1, color: "rgba(220, 38, 38, 0)" },
             ],
           },
         },
@@ -65,14 +66,14 @@ export default function AreaTrendChart({ data, className = "" }: Props) {
         type: "line",
         smooth: true,
         symbol: "none",
-        lineStyle: { width: 2, color: "#F97316" },
+        lineStyle: { width: 2, color: "#d97706" },
         areaStyle: {
           color: {
             type: "linear",
             x: 0, y: 0, x2: 0, y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(249, 115, 22, 0.4)" },
-              { offset: 1, color: "rgba(249, 115, 22, 0)" },
+              { offset: 0, color: "rgba(217, 119, 6, 0.25)" },
+              { offset: 1, color: "rgba(217, 119, 6, 0)" },
             ],
           },
         },
@@ -83,14 +84,14 @@ export default function AreaTrendChart({ data, className = "" }: Props) {
         type: "line",
         smooth: true,
         symbol: "none",
-        lineStyle: { width: 2, color: "#FBBF24" },
+        lineStyle: { width: 2, color: "#64748b" },
         areaStyle: {
           color: {
             type: "linear",
             x: 0, y: 0, x2: 0, y2: 1,
             colorStops: [
-              { offset: 0, color: "rgba(251, 191, 36, 0.4)" },
-              { offset: 1, color: "rgba(251, 191, 36, 0)" },
+              { offset: 0, color: "rgba(100, 116, 139, 0.2)" },
+              { offset: 1, color: "rgba(100, 116, 139, 0)" },
             ],
           },
         },

@@ -7,15 +7,15 @@ interface Props {
   className?: string;
 }
 
-const COLORS = ["#06B6D4", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#64748B"];
+const COLORS = ["#0066ff", "#059669", "#d97706", "#dc2626", "#a78bfa", "#94a3b8"];
 
 export default function RoseChart({ data, className = "" }: Props) {
   const option = {
     tooltip: {
       trigger: "item",
-      backgroundColor: "#1A2F50",
-      borderColor: "#2E4470",
-      textStyle: { color: "#E5E7EB", fontSize: 11 },
+      backgroundColor: "rgba(15, 23, 42, 0.92)",
+      borderColor: "#334155",
+      textStyle: { color: "#f8fafc", fontSize: 11 },
       formatter: (params: { name: string; value: number; percent: number }) => {
         return `${params.name}<br/>数量: ${params.value}<br/>占比: ${params.percent}%`;
       },
@@ -24,7 +24,7 @@ export default function RoseChart({ data, className = "" }: Props) {
       orient: "vertical",
       right: 10,
       top: "center",
-      textStyle: { color: "#9CA3AF", fontSize: 10 },
+      textStyle: { color: "#475569", fontSize: 11 },
     },
     series: [
       {
@@ -35,7 +35,7 @@ export default function RoseChart({ data, className = "" }: Props) {
         roseType: "area",
         itemStyle: {
           borderRadius: 4,
-          borderColor: "#1A2F50",
+          borderColor: "#ffffff",
           borderWidth: 2,
         },
         label: {

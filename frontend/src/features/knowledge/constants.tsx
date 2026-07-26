@@ -10,17 +10,17 @@ export const CATEGORIES = [
 export type CategoryKey = "devices" | "repairs" | "regulations" | "cases";
 
 export const CATEGORY_COLORS: Record<string, string> = {
-  devices: "#06B6D4",
-  repairs: "#10B981",
-  regulations: "#F59E0B",
-  cases: "#EF4444",
+  devices: "#0066ff",
+  repairs: "#059669",
+  regulations: "#d97706",
+  cases: "#dc2626",
 };
 
 export const ACTION_LABELS: Record<string, { label: string; color: string }> = {
-  confirm: { label: "建议确认", color: "#10b981" },
+  confirm: { label: "建议确认", color: "#059669" },
   ignore: { label: "建议忽略", color: "#64748b" },
-  escalate: { label: "建议升级", color: "#ef4444" },
-  approve: { label: "已同意", color: "#10b981" },
-  override: { label: "已驳回", color: "#f59e0b" },
+  escalate: { label: "建议升级", color: "#dc2626" },
+  approve: { label: "已同意", color: "#059669" },
+  override: { label: "已驳回", color: "#d97706" },
   dismiss: { label: "已忽略", color: "#64748b" },
 };

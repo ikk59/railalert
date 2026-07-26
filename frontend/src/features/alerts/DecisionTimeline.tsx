@@ -24,12 +24,12 @@ export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
   if (!decisions || decisions.length === 0) return null;
 
   return (
-    <div className="pt-2 border-t border-[#2e4470]">
-      <div className="flex items-center gap-1.5 text-[#06b6d4] font-mono text-[10px] uppercase tracking-wider mb-2">
+    <div className="pt-2 border-t border-[#e2e8f0]">
+      <div className="flex items-center gap-1.5 text-[#0066ff] font-mono text-[11px] uppercase tracking-wider mb-2">
         <History size={12} />
-        决策历史
+        Agent 决策分析
       </div>
-      <div className="space-y-2 border-l-2 border-[#2e4470] pl-3">
+      <div className="space-y-2 border-l-2 border-[#e2e8f0] pl-3">
         {decisions.map((d) => {
           const actionInfo = ACTION_LABELS[d.action];
           const humanLabel = d.human_action === "approve" ? "已同意" : d.human_action === "override" ? "已驳回" : d.human_action === "dismiss" ? "已忽略" : null;
@@ -40,10 +40,10 @@ export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
                 {actionInfo && (
                   <span className="inline-flex items-center gap-1" style={{ color: actionInfo.color }}>
                     {actionInfo.icon}
-                    <span className="text-[10px] font-semibold">{actionInfo.label}</span>
+                    <span className="text-[11px] font-semibold">{actionInfo.label}</span>
                   </span>
                 )}
-                <span className="text-[9px] text-[#64748b] font-mono">
+                <span className="text-[11px] text-[#64748b] font-mono">
                   {d.source === "orchestrator" ? "多Agent" : d.source === "ai" ? "AI" : d.source === "rule" ? "规则" : "系统"}
                 </span>
                 {d.source === "orchestrator" && d.sub_decisions && d.sub_decisions.length > 0 && (
@@ -55,11 +55,11 @@ export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
                     ))}
                   </span>
                 )}
-                <span className="text-[9px] text-[#64748b] font-mono ml-auto">
+                <span className="text-[11px] text-[#64748b] font-mono ml-auto">
                   {formatIsoMinute(d.created_at)}
                 </span>
               </div>
-              <div className="text-[10px] text-[#9ca3af] mt-0.5 leading-relaxed">{d.reasoning}</div>
+              <div className="text-[11px] text-[#475569] mt-0.5 leading-relaxed">{d.reasoning}</div>
               {knowledgeCalls.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {knowledgeCalls.flatMap((tc) => {
@@ -71,7 +71,7 @@ export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
                         <a
                           key={`${tc.name}-${idx}`}
                           href={`/knowledge?id=${encodeURIComponent(kid)}`}
-                          className="text-[9px] font-mono text-[#06b6d4] hover:underline border border-[#2e4470] px-1 py-0.5"
+                          className="text-[11px] font-mono text-[#0066ff] hover:underline border border-[#e2e8f0] px-1 py-0.5"
                           style={{ borderRadius: 2 }}
                           title={title}
                         >
@@ -84,11 +84,11 @@ export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
               )}
               {humanLabel && (
                 <div className="mt-1 flex items-center gap-1.5">
-                  <span className="text-[9px] px-1 py-0.5 border border-[#06b6d4]/40 text-[#06b6d4] font-mono">
+                  <span className="text-[11px] px-1 py-0.5 border border-[#0066ff]/40 text-[#0066ff] font-mono">
                     人工: {humanLabel}
                   </span>
                   {d.human_notes && (
-                    <span className="text-[9px] text-[#9ca3af]">{d.human_notes}</span>
+                    <span className="text-[11px] text-[#475569]">{d.human_notes}</span>
                   )}
                 </div>
               )}

@@ -30,9 +30,9 @@ export default function MicroGraph({ centerId, nodes, edges, onNodeClick }: Prop
   const option = {
     tooltip: {
       confine: true,
-      backgroundColor: "#1A2F50",
-      borderColor: "#2E4470",
-      textStyle: { color: "#E5E7EB", fontSize: 11 },
+      backgroundColor: "rgba(15, 23, 42, 0.92)",
+      borderColor: "#334155",
+      textStyle: { color: "#f8fafc", fontSize: 11 },
       formatter: (params: { dataType: string; data: Record<string, unknown> }) => {
         if (params.dataType === "node") {
           const d = params.data as { title: string; category: string; refs: number; weight: number };
@@ -53,8 +53,8 @@ export default function MicroGraph({ centerId, nodes, edges, onNodeClick }: Prop
             id: centerId,
             name: "当前",
             symbolSize: 20,
-            itemStyle: { color: "#06B6D4" },
-            label: { show: true, fontSize: 10, color: "#06B6D4", fontWeight: "bold" },
+            itemStyle: { color: "#0066ff" },
+            label: { show: true, fontSize: 10, color: "#0066ff", fontWeight: "bold" },
             title: "当前条目",
             category: "center",
             refs: 0,
@@ -65,8 +65,8 @@ export default function MicroGraph({ centerId, nodes, edges, onNodeClick }: Prop
             name: n.title.slice(0, 12),
             symbolSize: Math.max(10, 10 + n.refs * 3),
             category: n.category,
-            itemStyle: { color: CATEGORY_COLORS[n.category] ?? "#64748B" },
-            label: { show: true, fontSize: 8, color: "#9CA3AF" },
+            itemStyle: { color: CATEGORY_COLORS[n.category] ?? "#94a3b8" },
+            label: { show: true, fontSize: 8, color: "#475569" },
             title: n.title,
             refs: n.refs,
             weight: n.weight,
@@ -77,7 +77,7 @@ export default function MicroGraph({ centerId, nodes, edges, onNodeClick }: Prop
           .map((e) => ({
             source: centerId,
             target: e.target,
-            lineStyle: { width: Math.max(1, e.weight * 2), color: "#2E4470" },
+            lineStyle: { width: Math.max(1, e.weight * 2), color: "#e2e8f0" },
           })),
         emphasis: {
           focus: "adjacency",

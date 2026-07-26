@@ -72,6 +72,7 @@ npx tsc -b
 | `frontend/src/types/railway.ts` | 类型定义，影响所有页面 |
 | `frontend/src/features/alerts/*` | 告警域组件（AgentStatusBar / AlertDetail / 决策时间线 / 相似案例） |
 | `frontend/src/features/agents/*` | 多Agent可视化（Pipeline时间线 / Agent状态条） |
+| `frontend/src/features/knowledge/*` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / constants） |
 
 ---
 
@@ -102,9 +103,10 @@ git tag -a v{ver} -m "v{ver}: {刀名}"
 
 | 改了 | 跑 |
 |---|---|
-| `domain/ai.py` | `pytest tests/test_ai.py -v` |
+| `domain/agent.py` / `domain/orchestrator.py` | `pytest tests/test_agent.py -v` |
 | `main.py` 接口 | `pytest tests/test_api.py -v` |
 | `db.py` / 仓库 | `pytest tests/test_db.py -v` |
+| `domain/knowledge/*` | `pytest tests/test_knowledge.py -v` |
 | 前端组件 | `npm run lint` + `npx tsc -b` |
 | 跨多模块 | **全量** `pytest tests/ -v` |
 

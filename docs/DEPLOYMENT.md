@@ -66,7 +66,7 @@ npm run dev
 
 ---
 
-## Demo Mode（无需硬件，v3.3.0）
+## Demo Mode（无需硬件，v3.3.0，v4.1.0 增强）
 
 无 MQTT Broker / 边缘设备时，启用 Demo Mode 自动生成模拟检测事件（10 台设备，4 秒/条，走同一处理管线）：
 
@@ -81,6 +81,8 @@ conda activate rail_ai
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
+> v4.1.0 增强：启动时自动回填 15 条历史事件（0-72h），确保趋势图（AreaTrendChart）有多个时间桶正常显示。
+>
 > 连接真实硬件时设 `DEMO_MODE=false`（默认）。
 
 ## 容器化部署（一键演示，v3.3.0）
@@ -126,10 +128,9 @@ DASHSCOPE_API_KEY=sk-your-actual-api-key
 
 | 变量 | 用途 | 默认值 |
 |------|------|--------|
-| `VITE_USE_MOCK` | 数据源开关（`services/api.ts` + `hooks/useSSE.ts`） | `false`（设 `true` 走静态 mock JSON，纯前端开发用） |
 | `BACKEND_URL` | Vite proxy 目标地址（`vite.config.ts`） | `http://localhost:8000` |
 
-> 旧文档提及的 `VITE_API_BASE_URL`、`VITE_SSE_URL` 均不再使用。
+> v4.0.0 起 `VITE_USE_MOCK` 已删除；所有数据走后端 API，Demo 模式由后端 `DEMO_MODE=true` 驱动。
 
 ---
 
@@ -213,6 +214,6 @@ pip install -r requirements.txt
 
 **排查**：
 1. 确认后端已启动：访问 http://localhost:8000/health
-2. 确认 Vite proxy 正常：查看 `vite.config.ts:16-20` 中的 `localhost:8000`
+2. 确认 Vite proxy 正常：查看 `vite.config.ts` 中的 proxy 配置
 3. 检查浏览器控制台是否有 CORS 错误
-4. `USE_MOCK` 是否为 `true`（`src/services/api.ts:4`）— 设为 `true` 时所有数据走 mock，不会触发后端 API
+4. 确认后端 `DEMO_MODE=true` 以生成模拟数据（无硬件时）

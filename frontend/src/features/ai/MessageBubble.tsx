@@ -16,13 +16,13 @@ export default function MessageBubble({ message, roleName }: Props) {
       <div
         className={`max-w-[80%] px-3 py-2 text-sm leading-relaxed ${
           isUser
-            ? "bg-[#06b6d4]/10 border border-[#06b6d4]/40 text-[#e5e7eb]"
-            : "bg-[#1a2f50] border border-[#2e4470] text-[#9ca3af] prose-content"
+            ? "bg-[#0066ff]/10 border border-[#0066ff]/40 text-[#0f172a]"
+            : "bg-[#f8fafc] border border-[#e2e8f0] text-[#475569] prose-content"
         }`}
         style={{ borderRadius: 4 }}
       >
         {!isUser && (
-          <div className="font-mono text-[10px] text-[#06b6d4] mb-1">
+          <div className="font-mono text-[11px] text-[#0066ff] mb-1">
             {roleName || "AI"}
           </div>
         )}
@@ -46,7 +46,7 @@ export default function MessageBubble({ message, roleName }: Props) {
           <CitedKnowledgeDisplay items={message.cited_knowledge} />
         )}
         {message.created_at && (
-          <div className="font-mono text-[9px] text-[#64748b] mt-1">
+          <div className="font-mono text-[11px] text-[#64748b] mt-1">
             {message.created_at.slice(11, 16)}
           </div>
         )}

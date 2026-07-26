@@ -88,14 +88,26 @@ async def get_similar_cases(alarm_id: str):
 
     all_knowledge = db.get_all_knowledge()
     items = []
+    query_lower = query.lower()
+    query_terms = [t for t in query_lower.split() if t]
+    scored = []
     for entry in all_knowledge.get("cases", []):
         title = entry.get("title", "")
         desc = entry.get("description", "")
         tags = entry.get("tags", [])
-        if any(part in (title + desc + " ".join(tags)).lower() for part in query.lower().split() if part):
-            items.append({"text": title, "score": 0.5, "source": entry.get("id", ""), "category": "cases", "title": title})
-            if len(items) >= 3:
-                break
+        text_blob = (title + " " + desc + " " + " ".join(tags)).lower()
+        matched = sum(1 for t in query_terms if t in text_blob)
+        if matched > 0:
+            score = round(min(0.45 + matched * 0.1, 0.92), 2)
+            scored.append((score, {
+                "text": desc[:100],
+                "score": score,
+                "source": entry.get("id", ""),
+                "category": "cases",
+                "title": title,
+            }))
+    scored.sort(key=lambda x: -x[0])
+    items = [item for _, item in scored[:3]]
     return {"items": items}
 
 

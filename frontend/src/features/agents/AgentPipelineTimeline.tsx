@@ -70,7 +70,7 @@ export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) 
 
   return (
     <div className="mb-2">
-      <div className="text-[#06b6d4] font-mono text-[9px] uppercase tracking-wider mb-1.5">
+      <div className="text-[#0066ff] font-mono text-[11px] uppercase tracking-wider mb-1.5">
         Multi-Agent Pipeline
       </div>
       <div className="flex items-stretch gap-0">
@@ -82,31 +82,31 @@ export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) 
           return (
             <div key={agent.id} className="flex items-stretch flex-1 min-w-0">
               <div
-                className="flex-1 min-w-0 border border-[#2e4470] bg-[#152238]/60 cursor-pointer hover:bg-[#152238] transition-colors"
+                className="flex-1 min-w-0 border border-[#e2e8f0] bg-[#e2e8f0]/60 cursor-pointer hover:bg-[#e2e8f0] transition-colors"
                 style={{ borderRadius: 4, borderLeft: i > 0 ? "none" : undefined }}
                 onClick={() => sd && setExpanded(isExpanded ? null : agent.id)}
               >
                 <div className="flex items-center gap-1 px-1.5 py-1">
                   <span style={{ color: agent.color }}>{agent.icon}</span>
-                  <span className="text-[9px] font-mono truncate" style={{ color: agent.color }}>
+                  <span className="text-[11px] font-mono truncate" style={{ color: agent.color }}>
                     {agent.name.replace("Agent", "")}
                   </span>
                   <span className="ml-auto shrink-0">
                     {status === "done" && <CheckCircle size={10} style={{ color: agent.color }} />}
-                    {status === "running" && <Loader2 size={10} className="animate-spin text-[#06b6d4]" />}
+                    {status === "running" && <Loader2 size={10} className="animate-spin text-[#0066ff]" />}
                     {status === "pending" && <Circle size={10} className="text-[#64748b]" />}
-                    {status === "none" && <span className="text-[8px] text-[#64748b]">-</span>}
+                    {status === "none" && <span className="text-[11px] text-[#64748b]">-</span>}
                   </span>
                 </div>
                 {dur !== null && (
-                  <div className="px-1.5 pb-1 text-[8px] text-[#64748b] font-mono">
+                  <div className="px-1.5 pb-1 text-[11px] text-[#64748b] font-mono">
                     {dur}ms
                   </div>
                 )}
               </div>
               {i < AGENT_DEFS.length - 1 && (
                 <div className="flex items-center px-0.5">
-                  <ChevronRight size={10} className="text-[#2e4470]" />
+                  <ChevronRight size={10} className="text-[#e2e8f0]" />
                 </div>
               )}
             </div>
@@ -120,34 +120,34 @@ export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) 
         if (!sd || !agent) return null;
         return (
           <div
-            className="mt-1 border border-[#2e4470] bg-[#152238]/40 p-2"
+            className="mt-1 border border-[#e2e8f0] bg-[#e2e8f0]/40 p-2"
             style={{ borderRadius: 4, borderLeft: `2px solid ${agent.color}` }}
           >
             <div className="flex items-center gap-1 mb-1">
               <span style={{ color: agent.color }}>{agent.icon}</span>
-              <span className="text-[10px] font-semibold" style={{ color: agent.color }}>
+              <span className="text-[11px] font-semibold" style={{ color: agent.color }}>
                 {agent.name}
               </span>
               <ChevronDown size={10} className="ml-auto text-[#64748b]" />
             </div>
 
             {sd.reasoning_steps && sd.reasoning_steps.length > 0 && (
-              <div className="mb-1.5 space-y-1 border-l border-[#2e4470] pl-2">
+              <div className="mb-1.5 space-y-1 border-l border-[#e2e8f0] pl-2">
                 {sd.reasoning_steps.map((step: ReasoningStep, i: number) => (
                   <div key={i}>
-                    <div className="text-[9px] font-semibold text-[#e2e8f0]">{step.title}</div>
-                    <div className="text-[9px] text-[#9ca3af] leading-relaxed">{step.content}</div>
+                    <div className="text-[11px] font-semibold text-[#e2e8f0]">{step.title}</div>
+                    <div className="text-[11px] text-[#475569] leading-relaxed">{step.content}</div>
                   </div>
                 ))}
               </div>
             )}
 
             {sd.tool_calls && sd.tool_calls.length > 0 && (
-              <div className="space-y-0.5 pl-2 border-l border-[#2e4470]">
+              <div className="space-y-0.5 pl-2 border-l border-[#e2e8f0]">
                 {sd.tool_calls.map((tc: ToolCallRecord, i: number) => (
-                  <div key={i} className="flex items-center gap-1 text-[8px]">
+                  <div key={i} className="flex items-center gap-1 text-[11px]">
                     <Wrench size={8} className="text-[#64748b] shrink-0" />
-                    <span className="text-[#06b6d4] font-mono">{tc.name}</span>
+                    <span className="text-[#0066ff] font-mono">{tc.name}</span>
                     <span className="text-[#64748b] truncate">
                       ({JSON.stringify(tc.args).slice(0, 40)})
                     </span>
@@ -157,7 +157,7 @@ export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) 
             )}
 
             {sd.output && Object.keys(sd.output).length > 0 && (
-              <div className="mt-1.5 text-[9px] text-[#9ca3af] leading-relaxed">
+              <div className="mt-1.5 text-[11px] text-[#475569] leading-relaxed">
                 {typeof sd.output.reasoning === "string"
                   ? sd.output.reasoning
                   : typeof sd.output.summary === "string"
@@ -170,7 +170,7 @@ export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) 
       })()}
 
       {!hasAnyData && (
-        <div className="text-[9px] text-[#64748b] font-mono mt-1">等待Agent处理...</div>
+        <div className="text-[11px] text-[#64748b] font-mono mt-1">等待Agent处理...</div>
       )}
     </div>
   );

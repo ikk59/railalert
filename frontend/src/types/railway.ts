@@ -113,9 +113,9 @@ export type ConnStatus = "connected" | "connecting" | "disconnected";
 
 // 告警等级配色映射
 export const LEVEL_COLORS: Record<string, { dot: string; text: string; bar: string }> = {
-  紧急告警: { dot: "#ef4444", text: "#ef4444", bar: "#ef4444" },
-  重要告警: { dot: "#f97316", text: "#f97316", bar: "#f97316" },
-  一般告警: { dot: "#fbbf24", text: "#fbbf24", bar: "#fbbf24" },
+  紧急告警: { dot: "#dc2626", text: "#dc2626", bar: "#dc2626" },
+  重要告警: { dot: "#ea580c", text: "#ea580c", bar: "#ea580c" },
+  一般告警: { dot: "#eab308", text: "#eab308", bar: "#eab308" },
 };
 
 export const LEVEL_LABEL: Record<string, string> = {

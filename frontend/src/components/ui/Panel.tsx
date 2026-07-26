@@ -17,23 +17,23 @@ export default function Panel({
 }: Props) {
   return (
     <section
-      className={`flex flex-col bg-[#1c2d4a]/80 border border-[#2e4470] ${className}`}
-      style={{ borderRadius: 4 }}
+      className={`flex flex-col bg-white border border-[#e2e8f0] shadow-[0_1px_3px_rgba(0,0,0,0.02)] ${className}`}
+      style={{ borderRadius: 8 }}
     >
-      <header className="flex items-center justify-between px-3 py-2 border-b border-[#2e4470] bg-[#1a2f50]/70">
+      <header className="flex items-center justify-between px-3 py-2 border-b border-[#f1f5f9] bg-[#f8fafc]">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-[#06b6d4] font-mono text-xs select-none">+</span>
-          <h2 className="font-display text-xs font-semibold uppercase tracking-wider text-[#e5e7eb] truncate">
+          <span className="text-[#0066ff] font-mono text-xs select-none">+</span>
+          <h2 className="font-display text-xs font-semibold uppercase tracking-wider text-[#0f172a] truncate">
             {title}
           </h2>
           {code && (
-            <span className="font-mono text-[10px] text-[#64748b] tracking-wider truncate">
+            <span className="font-mono text-[11px] text-[#64748b] tracking-wider truncate">
               [{code}]
             </span>
           )}
         </div>
         {right && (
-          <div className="flex items-center gap-2 text-[10px] font-mono text-[#9ca3af] uppercase tracking-wider">
+          <div className="flex items-center gap-2 text-[11px] font-mono text-[#475569] uppercase tracking-wider">
             {right}
           </div>
         )}

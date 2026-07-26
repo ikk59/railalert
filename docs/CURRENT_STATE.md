@@ -1,11 +1,9 @@
-# 代码实际状态快照（v4.0.0）
+# 代码实际状态快照（v4.1.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-07-25
-> 适用版本：v4.0.0（重构除债完成）
->
-> ⚠️ **v4.1.0 进行中**：多Agent协同决策系统升级，详见 [MULTI-AGENT-PLAN.md](./MULTI-AGENT-PLAN.md)
+> 快照日期：2026-07-26
+> 适用版本：v4.1.0（多Agent协同决策系统 + 明亮主题迁移）
 
 ---
 
@@ -15,15 +13,15 @@
 
 | 文件 | 职责 |
 |------|------|
-| `main.py` | FastAPI 入口、中间件、MQTT/Demo 数据管线、Agent 分析流水线、lifespan（~280 行） |
-| `routers/` | HTTP 路由层（events / inspections / analytics / knowledge / alerts / chat 六个业务域） |
+| `main.py` | FastAPI 入口、中间件、MQTT/Demo 数据管线、Agent 分析流水线、lifespan（~312 行） |
+| `routers/` | HTTP 路由层（events / inspections / analytics / knowledge / alerts / chat / agents 七个业务域） |
 | `openai_client.py` | 共享 AsyncOpenAI 单例 + 模型名常量（TEXT_MODEL=qwen-turbo / VL_MODEL=qwen-vl-plus） |
 | `rate_limit.py` | slowapi 限流器单例（供 main 与 routers 共享） |
 | `db.py` | SQLite 持久化（8张表 + 迁移 + 种子） |
 | `data/seed/` | 种子数据（inspections.json / knowledge.json，随 backend 入库） |
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（agent.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py） |
+| `domain/` | 业务逻辑层（agent.py / orchestrator.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py） |
 | `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py / doc_parser.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（detections 与 agent_decisions 走 repository；其余表经 db.py 直访） |
@@ -62,7 +60,7 @@ python-docx>=1.0.0
 |------|----------|------|
 | `detections` | `id`, `data TEXT`（JSON）, `created_at` | 原始检测事件，不可变 |
 | `alert_overrides` | `alarm_id PK`, `status`, `decided_by`, `agent_action/confidence/reasoning/source`, `notes`, `resolved_at` | 告警状态覆盖 + Agent 建议 + 人工审批 |
-| `agent_decisions` | `id PK`, `alarm_id`, `source`, `action`, `confidence`, `reasoning`, `tool_calls JSON`, `reasoning_steps JSON`, `human_action/notes` | Agent 决策审计轨迹 |
+| `agent_decisions` | `id PK`, `alarm_id`, `source`, `action`, `confidence`, `reasoning`, `tool_calls JSON`, `reasoning_steps JSON`, `agent_id`, `sub_decisions JSON`, `human_action/notes` | Agent 决策审计轨迹（含编排器子决策） |
 | `inspections` | `id TEXT PK`, `data TEXT`（JSON）, `created_at` | 巡检任务 |
 | `knowledge_items` | `id TEXT PK`, `category`, `data TEXT`（JSON）, `reference_count`, `created_at` | 知识库条目 + 引用计数 |
 | `knowledge_references` | `id`, `knowledge_id`, `source_type`, `source_id`, `alarm_id`, `created_at` | 引用日志 |
@@ -80,6 +78,7 @@ python-docx>=1.0.0
 | 配置项 | 值 | 说明 |
 |--------|-----|------|
 | `DEMO_MODE` | `true` / `false`（默认 false） | 启用后自动生成模拟检测事件（4秒/条），无需 MQTT Broker |
+| 历史回填 | 启动时生成 15 条回溯事件（0-72h） | 确保趋势图（AreaTrendChart）有多个时间桶 |
 | 数据格式 | 与 `DetectionData` 完全一致 | 20 字段，走同一处理管线（Pydantic 校验 + SSE 推送） |
 | 设备数量 | 10 台（DEV-001~010） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
 | 置信度区间 | 紧急 (0.78,0.99) / 重要 (0.40,0.92) / 一般 (0.05,0.97) | 与规则阈值对齐，规则引擎真实分流 ~20% |
@@ -160,6 +159,31 @@ python-docx>=1.0.0
 
 `main.py` 从 1138 行拆为 ~280 行 + 6 个 router 模块；AsyncOpenAI 客户端统一单例；种子数据迁入 `backend/data/seed/`；删除死代码（`domain/ai.py`、`domain/vision.py`、`domain/detection.py`、前端 `mocks/` 整目录等）；Demo 置信度区间与规则阈值对齐；前端 mock 体系整体移除。
 
+### 1.12 多Agent协同决策（v4.1.0）
+
+| 组件 | 说明 |
+|------|------|
+| `domain/orchestrator.py` | 4-Agent 编排器：感知 → 知识 → 风险 → 决策 |
+| `AgentOrchestrator.run()` | 按序执行 4 个 SpecialistAgent，收集 SubDecision，聚合最终决策 |
+| `SpecialistAgent` | 单 Agent 执行器（感知/知识走规则+工具，风险/决策走 LLM） |
+| `AGENT_REGISTRY` | 4 个 Agent 定义（id/name/color/description/uses_llm/tool_names） |
+| `agent_decisions` 表增强 | 新增 `agent_id` + `sub_decisions`（JSON，4 个子决策） |
+| SSE 中间广播 | 每个 Agent 完成后广播 `agent_pipeline_progress` 事件 |
+| 规则短路 | 低置信度（<0.3）→ ignore；一般告警高置信度（>0.9）→ confirm |
+| 降级链 | AI 异常/超时 → escalate（置信度 0.3）；编排器决策失败 → escalate |
+
+### 1.13 明亮主题迁移 + Post-Theme 修复（v4.1.0）
+
+从深色 SCADA 迁移到半亮混合主题（~40 文件），随后修复 5 项视觉/数据问题：
+
+| 修复项 | 说明 |
+|--------|------|
+| RailwayMap 位置 | 从 DashboardPage 移至 InspectionsPage |
+| 告警频率趋势图 | `demo_mode.py` 启动回填 15 条历史事件（0-72h） |
+| "决策历史"标题 | 改为"Agent 决策分析" |
+| SimilarCases 百分比 | fallback 评分改为按关键词匹配数差异化（0.45-0.92） |
+| 知识库分类差异化 | KnowledgeDetail 添加分类色带 + 内联分类/状态标签 |
+
 ---
 
 ## 二、前端
@@ -171,10 +195,11 @@ python-docx>=1.0.0
 | `App.tsx` | 路由配置（5条） |
 | `pages/` | 5个页面组件（Dashboard / Alerts / Inspections / AI / Knowledge） |
 | `features/alerts/` | 告警域组件（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases / constants） |
+| `features/agents/` | 多Agent可视化（AgentPipelineTimeline / AgentStatusBar / constants） |
 | `features/ai/` | AI 域组件（MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog） |
 | `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline） |
 | `components/` | UI 组件（Layout / SideNav / TopBar / ui 小组件） |
-| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat） |
+| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList） |
 | `services/api.ts` | HTTP + SSE 客户端（直连后端，无 mock 分支） |
 | `types/railway.ts` | TypeScript 类型定义 |
 | `utils/format.ts` | 共享时间格式化 |
@@ -210,17 +235,21 @@ python-docx>=1.0.0
 
 > v4.0.0 起 `VITE_USE_MOCK` 与 mock 体系已整体删除；纯前端演示统一用后端 `DEMO_MODE=true`。
 
-### 2.5 视觉风格
+### 2.5 视觉风格（v4.1.0 半亮混合主题）
 
 | 项目 | 值 |
 |------|-----|
-| 主背景 | `#152238`（海军蓝） |
-| 面板 | `#243B5E` / `#1A2F50` |
-| 边框 | `#2E4470` |
-| 主色 | `#06B6D4`（Cyan） |
-| 成功/警告/危险 | `#10B981` / `#F59E0B` / `#EF4444` |
-| 字体 | JetBrains Mono + Oxanium + Noto Sans SC |
-| 圆角 | 4px |
+| 页面背景 | `#f0f4f8`（浅蓝灰） |
+| 面板/卡片 | `#FFFFFF` + border `#e2e8f0` |
+| 侧边栏 | `#0b1221`（保持深色，工控叙事感） |
+| 主色 | `#0066ff`（纯蓝） |
+| 成功/警告/危险 | `#059669` / `#d97706` / `#dc2626` |
+| 主文字 | `#0f172a` |
+| 次文字 | `#475569` |
+| 弱文字 | `#64748b` |
+| 字体 | Inter (body) + Syne (titles) + Noto Sans SC (中文) |
+| 最小字号 | 10px（`text-[10px]`） |
+| 圆角 | 8px（Panel/Card） |
 
 ---
 
@@ -249,7 +278,8 @@ python-docx>=1.0.0
 | GET | `/api/alerts/{alarm_id}/decisions` | 决策历史时间线 |
 | GET | `/api/alerts/{alarm_id}/similar-cases` | 相似历史案例 Top-3 |
 | POST | `/api/alerts/{alarm_id}/review` | 人工审批 |
-| GET | `/api/agent/stats` | Agent 统计 |
+| GET | `/api/agent/stats` | Agent 统计（含 `by_agent` 分组） |
+| GET | `/api/agents` | Agent 注册表（4个Agent元信息） |
 | POST | `/api/admin/cleanup` | 数据保留清理 |
 | GET | `/api/chat/roles` | AI 对话角色列表 |
 | GET | `/api/chat/conversations` | 对话列表 |

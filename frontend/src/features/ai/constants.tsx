@@ -8,6 +8,6 @@ export const ROLE_ICONS: Record<string, React.ComponentType<{ size?: number; cla
 
 export const ROLE_COLORS: Record<string, string> = {
   safety_expert: "#3b82f6",
-  maintenance_eng: "#f59e0b",
-  dispatch_cmd: "#10b981",
+  maintenance_eng: "#d97706",
+  dispatch_cmd: "#059669",
 };

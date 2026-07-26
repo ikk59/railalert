@@ -12,7 +12,7 @@ export const AGENT_DEFS: AgentDef[] = [
   {
     id: "perception",
     name: "感知Agent",
-    color: "#06b6d4",
+    color: "#0066ff",
     icon: <Eye size={14} />,
     description: "数据校验、置信度评分、环境异常检测",
   },
@@ -26,14 +26,14 @@ export const AGENT_DEFS: AgentDef[] = [
   {
     id: "risk",
     name: "风险Agent",
-    color: "#f59e0b",
+    color: "#d97706",
     icon: <BrainCircuit size={14} />,
     description: "多维度风险评估、趋势分析、影响范围判定",
   },
   {
     id: "decision",
     name: "决策Agent",
-    color: "#10b981",
+    color: "#059669",
     icon: <TrafficCone size={14} />,
     description: "处置方案生成、巡检调度建议",
   },
