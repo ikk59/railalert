@@ -36,6 +36,7 @@ const CATEGORY_FIELDS: Record<CategoryKey, FieldDef[]> = {
     { key: "version", label: "版本" },
     { key: "publish_date", label: "发布日期", type: "date" },
     { key: "author", label: "作者/部门" },
+    { key: "scope", label: "适用范围" },
   ],
   cases: [
     { key: "location", label: "位置" },
@@ -46,6 +47,9 @@ const CATEGORY_FIELDS: Record<CategoryKey, FieldDef[]> = {
     { key: "confidence", label: "置信度(0-1)", type: "number" },
   ],
 };
+
+interface SpecEntry { key: string; value: string }
+interface TimelineEntry { stage: string; description: string; time: string }
 
 interface Props {
   category: CategoryKey;
@@ -71,9 +75,31 @@ function buildInitialValues(category: CategoryKey, initial?: KnowledgeItem | nul
   return init;
 }
 
+function buildInitialSpecs(initial?: KnowledgeItem | null): SpecEntry[] {
+  const item = initial as { specs?: SpecEntry[] } | null | undefined;
+  return item?.specs?.map((s) => ({ ...s })) ?? [];
+}
+
+function buildInitialTimeline(initial?: KnowledgeItem | null): TimelineEntry[] {
+  const item = initial as { timeline?: TimelineEntry[] } | null | undefined;
+  return item?.timeline?.map((t) => ({ ...t })) ?? [];
+}
+
+function buildInitialCauseProcessResult(initial?: KnowledgeItem | null): { cause: string; process: string; result: string } {
+  const item = initial as { cause?: string; process?: string; result?: string } | null | undefined;
+  return {
+    cause: item?.cause ?? "",
+    process: item?.process ?? "",
+    result: item?.result ?? "",
+  };
+}
+
 export default function KnowledgeForm({ category, initial, onSubmit, onCancel, submitting }: Props) {
   const [values, setValues] = useState<Record<string, string>>(() => buildInitialValues(category, initial));
   const [error, setError] = useState<string | null>(null);
+  const [specs, setSpecs] = useState<SpecEntry[]>(() => category === "devices" ? buildInitialSpecs(initial) : []);
+  const [timeline, setTimeline] = useState<TimelineEntry[]>(() => category === "repairs" ? buildInitialTimeline(initial) : []);
+  const [cpr, setCpr] = useState(() => category === "cases" ? buildInitialCauseProcessResult(initial) : { cause: "", process: "", result: "" });
 
   const handleSubmit = () => {
     if (!values["title"]?.trim()) {
@@ -97,6 +123,19 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
         (item as Record<string, unknown>)[f.key] = v || null;
       }
     }
+
+    if (category === "devices" && specs.length > 0) {
+      (item as Record<string, unknown>).specs = specs.filter((s) => s.key.trim());
+    }
+    if (category === "repairs" && timeline.length > 0) {
+      (item as Record<string, unknown>).timeline = timeline.filter((t) => t.stage.trim());
+    }
+    if (category === "cases") {
+      if (cpr.cause.trim()) (item as Record<string, unknown>).cause = cpr.cause.trim();
+      if (cpr.process.trim()) (item as Record<string, unknown>).process = cpr.process.trim();
+      if (cpr.result.trim()) (item as Record<string, unknown>).result = cpr.result.trim();
+    }
+
     onSubmit(item);
   };
 
@@ -120,6 +159,129 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
           />
         </div>
       ))}
+
+      {category === "devices" && (
+        <div>
+          <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">
+            技术参数（可选）
+          </label>
+          <div className="flex flex-col gap-1">
+            {specs.map((s, i) => (
+              <div key={i} className="flex gap-1 items-center">
+                <input
+                  className="flex-1 bg-[#1a2f50] border border-[#2e4470] px-2 py-1 font-mono text-[10px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none"
+                  style={{ borderRadius: 2 }}
+                  placeholder="参数名"
+                  value={s.key}
+                  onChange={(e) => setSpecs((prev) => prev.map((p, j) => j === i ? { ...p, key: e.target.value } : p))}
+                />
+                <input
+                  className="flex-1 bg-[#1a2f50] border border-[#2e4470] px-2 py-1 font-mono text-[10px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none"
+                  style={{ borderRadius: 2 }}
+                  placeholder="值"
+                  value={s.value}
+                  onChange={(e) => setSpecs((prev) => prev.map((p, j) => j === i ? { ...p, value: e.target.value } : p))}
+                />
+                <button
+                  onClick={() => setSpecs((prev) => prev.filter((_, j) => j !== i))}
+                  className="text-[#64748b] hover:text-[#ef4444] text-[10px] px-1"
+                >
+                  x
+                </button>
+              </div>
+            ))}
+            <button
+              onClick={() => setSpecs((prev) => [...prev, { key: "", value: "" }])}
+              className="font-mono text-[10px] text-[#06b6d4] hover:underline text-left"
+            >
+              + 添加参数
+            </button>
+          </div>
+        </div>
+      )}
+
+      {category === "repairs" && (
+        <div>
+          <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">
+            处置时间线（可选）
+          </label>
+          <div className="flex flex-col gap-1">
+            {timeline.map((t, i) => (
+              <div key={i} className="flex gap-1 items-center">
+                <input
+                  className="w-20 bg-[#1a2f50] border border-[#2e4470] px-2 py-1 font-mono text-[10px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none"
+                  style={{ borderRadius: 2 }}
+                  placeholder="阶段"
+                  value={t.stage}
+                  onChange={(e) => setTimeline((prev) => prev.map((p, j) => j === i ? { ...p, stage: e.target.value } : p))}
+                />
+                <input
+                  className="w-16 bg-[#1a2f50] border border-[#2e4470] px-2 py-1 font-mono text-[10px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none"
+                  style={{ borderRadius: 2 }}
+                  placeholder="时间"
+                  value={t.time}
+                  onChange={(e) => setTimeline((prev) => prev.map((p, j) => j === i ? { ...p, time: e.target.value } : p))}
+                />
+                <input
+                  className="flex-1 bg-[#1a2f50] border border-[#2e4470] px-2 py-1 font-mono text-[10px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none"
+                  style={{ borderRadius: 2 }}
+                  placeholder="描述"
+                  value={t.description}
+                  onChange={(e) => setTimeline((prev) => prev.map((p, j) => j === i ? { ...p, description: e.target.value } : p))}
+                />
+                <button
+                  onClick={() => setTimeline((prev) => prev.filter((_, j) => j !== i))}
+                  className="text-[#64748b] hover:text-[#ef4444] text-[10px] px-1"
+                >
+                  x
+                </button>
+              </div>
+            ))}
+            <button
+              onClick={() => setTimeline((prev) => [...prev, { stage: "", description: "", time: "" }])}
+              className="font-mono text-[10px] text-[#06b6d4] hover:underline text-left"
+            >
+              + 添加阶段
+            </button>
+          </div>
+        </div>
+      )}
+
+      {category === "cases" && (
+        <div className="flex flex-col gap-2">
+          <div>
+            <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">起因（可选）</label>
+            <textarea
+              rows={2}
+              className="w-full bg-[#1a2f50] border border-[#2e4470] px-2 py-1.5 font-mono text-[11px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none transition-colors resize-y"
+              style={{ borderRadius: 2 }}
+              value={cpr.cause}
+              onChange={(e) => setCpr((prev) => ({ ...prev, cause: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">经过（可选）</label>
+            <textarea
+              rows={2}
+              className="w-full bg-[#1a2f50] border border-[#2e4470] px-2 py-1.5 font-mono text-[11px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none transition-colors resize-y"
+              style={{ borderRadius: 2 }}
+              value={cpr.process}
+              onChange={(e) => setCpr((prev) => ({ ...prev, process: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">结果（可选）</label>
+            <textarea
+              rows={2}
+              className="w-full bg-[#1a2f50] border border-[#2e4470] px-2 py-1.5 font-mono text-[11px] text-[#e5e7eb] focus:border-[#06b6d4] outline-none transition-colors resize-y"
+              style={{ borderRadius: 2 }}
+              value={cpr.result}
+              onChange={(e) => setCpr((prev) => ({ ...prev, result: e.target.value }))}
+            />
+          </div>
+        </div>
+      )}
+
       <div>
         <label className="block text-[#64748b] text-[10px] uppercase tracking-wider mb-1">描述</label>
         <textarea

@@ -10,6 +10,7 @@ import type {
   ReviewAction,
   AgentDecisionRecord,
   AgentStats,
+  AgentInfo,
   ChatRole,
   Conversation,
   ChatMessage,
@@ -204,6 +205,12 @@ export async function reviewAlert(
 
 export async function getAgentStats(): Promise<AgentStats> {
   const res = await fetch("/api/agent/stats");
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getAgents(): Promise<{ agents: AgentInfo[] }> {
+  const res = await fetch("/api/agents");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }

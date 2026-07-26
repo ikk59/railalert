@@ -6,7 +6,7 @@ import { LEVEL_COLORS, LEVEL_LABEL } from "@/types/railway";
 import { useEvents } from "@/hooks/useEvents";
 import { updateAlertStatus, reviewAlert, getAgentStats } from "@/services/api";
 import type { AlertStatus, ReviewAction, ReviewStatus, AgentStats } from "@/types/railway";
-import AgentStatusBar from "@/features/alerts/AgentStatusBar";
+import AgentStatusBar from "@/features/agents/AgentStatusBar";
 import AlertDetail from "@/features/alerts/AlertDetail";
 import { ACTION_LABELS, REVIEW_STATUS_LABELS } from "@/features/alerts/constants";
 import { formatTime } from "@/utils/format";
@@ -114,8 +114,8 @@ export default function AlertsPage() {
   return (
     <div>
       <PageHeader
-        code="02 · ALERTS"
-        title="告警管理"
+        code="02 · EVENTS"
+        title="智能事件中心"
         count={`${events.length} EVENTS · ${openCount} OPEN · ${pendingCount} PENDING`}
       />
 

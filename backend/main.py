@@ -41,7 +41,7 @@ from models import DetectionData
 from mqtt_client import MQTTSubscriber
 from openai_client import TEXT_MODEL, get_openai_client
 from rate_limit import limiter
-from routers import alerts, analytics, chat, events, inspections, knowledge
+from routers import agents, alerts, analytics, chat, events, inspections, knowledge
 from storage.decision_repository import decision_repo
 from storage.repository import detection_repo
 
@@ -107,7 +107,17 @@ async def _process_agent_analysis(data: Dict):
             logger.warning("Agent 引擎未初始化，跳过分析")
             return
 
-        decision = await domain_agent.agent_engine.analyze(data)
+        async def _on_progress(sub_decision):
+            sse_broker.broadcast({
+                "type": "agent_pipeline_progress",
+                "alarm_id": alarm_id,
+                "agent_id": sub_decision.agent_id,
+                "agent_name": sub_decision.agent_name,
+                "duration_ms": sub_decision.duration_ms,
+                "status": sub_decision.status,
+            })
+
+        decision = await domain_agent.agent_engine.analyze(data, on_progress=_on_progress)
 
         saved = decision_repo.save(
             alarm_id=decision.alarm_id,
@@ -117,6 +127,8 @@ async def _process_agent_analysis(data: Dict):
             reasoning=decision.reasoning,
             tool_calls=decision.tool_calls,
             reasoning_steps=decision.reasoning_steps,
+            agent_id="orchestrator" if decision.source == "orchestrator" else decision.source,
+            sub_decisions=decision.sub_decisions,
         )
 
         knowledge_ids = []
@@ -249,6 +261,7 @@ app.include_router(inspections.router)
 app.include_router(analytics.router)
 app.include_router(knowledge.router)
 app.include_router(alerts.router)
+app.include_router(agents.router)
 app.include_router(chat.router)
 
 

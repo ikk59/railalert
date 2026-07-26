@@ -96,9 +96,20 @@ SSE 实时数据流。
 3. 30 秒无新数据时发送 keepalive 心跳（`: keepalive\n\n`）
 
 **数据格式**：
+
+SSE 流包含两类消息，通过 `type` 字段区分：
+
+1. **完整检测事件**（无 `type` 字段或 `type` 不存在）：
 ```
 data: {"device_id":"rail_cam_01","alarm_id":"rail_cam_01_1713340800",...}\n\n
 ```
+
+2. **Agent 流水线中间事件**（v4.1.0 新增，`type: "agent_pipeline_progress"`）：
+```
+data: {"type":"agent_pipeline_progress","alarm_id":"rail_cam_01_1713340800","agent_id":"perception","agent_name":"感知Agent","duration_ms":5,"status":"success"}\n\n
+```
+
+每条告警在 4-Agent 流水线处理过程中，每个 Agent 完成后会广播一条中间事件，前端可据此实时展示流水线进度。
 
 **响应头**：
 ```
@@ -182,7 +193,8 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
       "days_since_inspection": 6,
       "related_task_id": null,
       "reason": "近7天 12 起告警（紧急3/重要5/一般4），最近巡检在 6 天前",
-      "suggested_action": "建议优先安排巡检"
+      "suggested_action": "建议优先安排巡检",
+      "agent_source": "decision_agent"
     }
   ],
   "generated_at": "2026-07-25 14:35:00"
@@ -201,6 +213,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 | `recommendations[].coverage` | `covered`（有在途任务）/ `stale`（>3 天未巡检）/ `ok`（3 天内）/ `none`（无记录） |
 | `recommendations[].days_since_inspection` | 距上次完成巡检天数（无记录为 `null`） |
 | `recommendations[].related_task_id` | 该区段在途巡检任务 ID（无则 `null`），前端用于联动高亮 |
+| `recommendations[].agent_source` | 叙事标记：`"decision_agent"`（v4.1.0 新增，表明此建议由决策 Agent 输出） |
 
 **评分规则**：覆盖缺口（stale/none）+5、在途任务 -3、24h 内 ≥2 起紧急 +6；总分 ≥15 为 high，≥7 为 medium，否则 low。列表按 urgency → weighted_score 降序排列。
 
@@ -630,7 +643,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/agent/stats`（v3.1.0）
+### GET `/api/agent/stats`（v3.1.0，v4.1.0 扩展）
 
 获取 Agent 统计数据。
 
@@ -644,7 +657,11 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
   "dismissed": 4,
   "rule_count": 18,
   "ai_count": 29,
-  "avg_confidence": 0.81
+  "avg_confidence": 0.81,
+  "by_agent": {
+    "orchestrator": 29,
+    "rule": 18
+  }
 }
 ```
 
@@ -658,6 +675,57 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 | `rule_count` | 规则引擎处理数 |
 | `ai_count` | AI 分析处理数 |
 | `avg_confidence` | 平均置信度 |
+| `by_agent` | 按 `agent_id` 分组的今日决策计数（v4.1.0 新增） |
+
+---
+
+### GET `/api/agents`（v4.1.0）
+
+返回多 Agent 协同系统的 Agent 注册表，包含 4 个 Agent 的元信息。
+
+**响应示例**：
+```json
+{
+  "agents": [
+    {
+      "id": "perception",
+      "name": "感知Agent",
+      "color": "#06b6d4",
+      "description": "数据校验、置信度评分、环境异常检测",
+      "uses_llm": false
+    },
+    {
+      "id": "knowledge",
+      "name": "知识Agent",
+      "color": "#a78bfa",
+      "description": "RAG检索规范、案例匹配、设备档案查询",
+      "uses_llm": false
+    },
+    {
+      "id": "risk",
+      "name": "风险Agent",
+      "color": "#f59e0b",
+      "description": "多维度风险评估、趋势分析、影响范围判定",
+      "uses_llm": true
+    },
+    {
+      "id": "decision",
+      "name": "决策Agent",
+      "color": "#10b981",
+      "description": "处置方案生成、巡检调度建议",
+      "uses_llm": true
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `id` | Agent 唯一标识：`perception` / `knowledge` / `risk` / `decision` |
+| `name` | Agent 中文名 |
+| `color` | Agent 标识色（前端可视化用） |
+| `description` | Agent 功能描述 |
+| `uses_llm` | 是否调用 LLM（感知/知识 Agent 为 `false`，风险/决策 Agent 为 `true`） |
 
 ---
 

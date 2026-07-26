@@ -56,8 +56,9 @@ npx tsc -b
 | 改了 | 影响 |
 |------|------|
 | `domain/agent.py` | Agent 决策逻辑，需跑 `test_agent.py` |
+| `domain/orchestrator.py` | 多Agent编排器（感知/知识/风险/决策），需跑 `test_agent.py` |
 | `domain/chat_engine.py` | AI 对话引擎，需跑 `test_agent.py` |
-| `domain/roles.py` | 角色系统提示词 |
+| `domain/roles.py` | 咨询专家角色提示词（Chat用） |
 | `domain/knowledge/*` | RAG 切块/Embedding/向量库，需跑 `test_knowledge.py` |
 | `domain/tool_executor.py` | Tool Calling 工具 + 共享 `safe_parse_args` |
 | `domain/data_cleanup.py` | 数据保留清理 |
@@ -70,6 +71,7 @@ npx tsc -b
 | `frontend/src/services/api.ts` | 前后端数据交互 |
 | `frontend/src/types/railway.ts` | 类型定义，影响所有页面 |
 | `frontend/src/features/alerts/*` | 告警域组件（AgentStatusBar / AlertDetail / 决策时间线 / 相似案例） |
+| `frontend/src/features/agents/*` | 多Agent可视化（Pipeline时间线 / Agent状态条） |
 
 ---
 
@@ -95,6 +97,8 @@ git tag -a v{ver} -m "v{ver}: {刀名}"
 ```
 
 ### 测试门槛
+
+> 改完跑单文件 → Phase 完跑相关 → tag 前全量
 
 | 改了 | 跑 |
 |---|---|

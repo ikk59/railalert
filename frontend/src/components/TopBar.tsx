@@ -24,7 +24,7 @@ export default function TopBar() {
             轨道智能监测系统
           </h1>
           <span className="font-mono text-[10px] tracking-wider text-[#64748b]">
-            RAILWAY · TRACK · MONITORING · SCADA · v1.0
+            MULTI-AGENT · RAILWAY · INTELLIGENT · MONITORING · v4.1
           </span>
         </div>
       </div>

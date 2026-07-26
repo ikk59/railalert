@@ -8,9 +8,11 @@ import RoseChart from "@/components/ui/RoseChart";
 import PyramidChart from "@/components/ui/PyramidChart";
 import TopDeviceChart from "@/components/ui/TopDeviceChart";
 import EnvTrendChart from "@/components/ui/EnvTrendChart";
-import AgentStatusBar from "@/features/alerts/AgentStatusBar";
+import RailwayMap from "@/components/ui/RailwayMap";
+import AgentStatusBar from "@/features/agents/AgentStatusBar";
+import { AGENTS_BY_ID } from "@/features/agents/constants";
 import { LEVEL_COLORS } from "@/types/railway";
-import type { AgentStats } from "@/types/railway";
+import type { AgentStats, RailwayEvent } from "@/types/railway";
 import { useEvents, useDeviceList } from "@/hooks/useEvents";
 import { useAnalytics } from "@/hooks/useAnalytics";
 import { getAgentStats } from "@/services/api";
@@ -41,8 +43,8 @@ export default function DashboardPage() {
   return (
     <div>
       <PageHeader
-        code="01 · DASHBOARD"
-        title="实时监控大屏"
+        code="01 · COCKPIT"
+        title="铁路智能体驾驶舱"
         count={`${kpis.nodeCount} NODES · ${kpis.avgConfidence} CONF`}
       />
 
@@ -97,12 +99,14 @@ export default function DashboardPage() {
           {analytics && <RoseChart data={analytics.distribution} />}
         </div>
 
-        {/* 中间：实时告警流 + 环境参数 */}
+        {/* 中间：线路态势 + 实时告警流 + 环境参数 */}
         <div className="col-span-6 flex flex-col gap-3">
+          <RailwayMap events={events} />
+
           <Panel
             title="实时告警流"
             code="ALERT FEED"
-            className="h-64"
+            className="h-48"
             right={
               <span className={connStatus === "connected" ? "text-[#10b981]" : "text-[#64748b]"}>
                 {connStatus === "connected" ? "● LIVE" : "○ OFFLINE"}
@@ -122,8 +126,11 @@ export default function DashboardPage() {
                       <span className="font-mono text-[11px] text-[#9ca3af] truncate">{a.install_position}</span>
                       <span className="font-mono text-[11px] text-[#64748b] truncate">{a.foreign_body_type}</span>
                     </span>
-                    <span className="font-mono text-[10px] tabular-nums text-[#64748b] shrink-0">
-                      {formatTime(a.timestamp)}
+                    <span className="flex items-center gap-2 shrink-0">
+                      <AgentDots event={a} />
+                      <span className="font-mono text-[10px] tabular-nums text-[#64748b]">
+                        {formatTime(a.timestamp)}
+                      </span>
                     </span>
                   </li>
                 );
@@ -132,7 +139,7 @@ export default function DashboardPage() {
           </Panel>
 
           {isLoading ? (
-            <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-64" right={<span>近 20 条</span>}>
+            <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-48" right={<span>近 20 条</span>}>
               <div className="h-full flex items-center justify-center text-[#64748b] text-xs">加载中...</div>
             </Panel>
           ) : (
@@ -166,5 +173,30 @@ export default function DashboardPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function AgentDots({ event }: { event: RailwayEvent }) {
+  const agentIds = ["perception", "knowledge", "risk", "decision"];
+  const subDecisions = event.sub_decisions ?? [];
+
+  return (
+    <span className="flex items-center gap-0.5" title="Agent 处理状态">
+      {agentIds.map((id) => {
+        const agent = AGENTS_BY_ID[id];
+        const processed = subDecisions.some((sd) => sd.agent_id === id) || event.agent_source === "orchestrator";
+        return (
+          <span
+            key={id}
+            className="w-1.5 h-1.5 rounded-full"
+            style={{
+              background: processed ? agent?.color ?? "#64748b" : "#2e4470",
+              opacity: processed ? 1 : 0.4,
+            }}
+            title={agent?.name ?? id}
+          />
+        );
+      })}
+    </span>
   );
 }

@@ -54,6 +54,7 @@ def main_module(tmp_db_path, monkeypatch):
         "ingestion", "ingestion.sse_handler",
         "domain", "domain.metrics",
         "domain.agent", "domain.chat_engine", "domain.tool_executor",
+        "domain.orchestrator",
         "domain.inspection_scheduling",
         "domain.knowledge", "domain.knowledge.chunker",
         "domain.knowledge.embedding", "domain.knowledge.vector_store",

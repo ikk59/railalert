@@ -9,11 +9,11 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const items = [
-  { path: "/dashboard", label: "实时监控", code: "DASH", icon: Activity },
-  { path: "/alerts", label: "告警管理", code: "ALRT", icon: AlertTriangle },
+  { path: "/dashboard", label: "智能驾驶舱", code: "DASH", icon: Activity },
+  { path: "/alerts", label: "智能事件中心", code: "ALRT", icon: AlertTriangle },
   { path: "/inspections", label: "巡检任务", code: "INSP", icon: ClipboardList },
-  { path: "/ai", label: "AI 分析", code: "AICH", icon: Bot },
-  { path: "/knowledge", label: "知识库", code: "KNWL", icon: BookOpen },
+  { path: "/ai", label: "智能体协同中心", code: "AICH", icon: Bot },
+  { path: "/knowledge", label: "铁路知识大脑", code: "KNWL", icon: BookOpen },
 ];
 
 export default function SideNav() {

@@ -1,10 +1,11 @@
 """Agent engine for automated alert analysis with tool calling and reasoning chain."""
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Coroutine, Dict, List, Optional
 
 from openai import AsyncOpenAI
 
+from domain.orchestrator import AgentOrchestrator, SubDecision
 from domain.tool_executor import TOOLS_DEFINITION, execute_tool, safe_parse_args
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,7 @@ class AgentDecision:
         reasoning: str,
         tool_calls: Optional[List[Dict[str, Any]]] = None,
         reasoning_steps: Optional[List[Dict[str, str]]] = None,
+        sub_decisions: Optional[List[Dict[str, Any]]] = None,
     ):
         self.alarm_id = alarm_id
         self.source = source
@@ -57,6 +59,7 @@ class AgentDecision:
         self.reasoning = reasoning
         self.tool_calls = tool_calls or []
         self.reasoning_steps = reasoning_steps or []
+        self.sub_decisions = sub_decisions or []
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -67,19 +70,31 @@ class AgentDecision:
             "reasoning": self.reasoning,
             "tool_calls": self.tool_calls,
             "reasoning_steps": self.reasoning_steps,
+            "sub_decisions": self.sub_decisions,
         }
 
 
 class AgentEngine:
     """Agent engine with rule-based, AI-based, and tool-calling analysis."""
 
-    def __init__(self, client: Optional[AsyncOpenAI] = None, model: str = "qwen-turbo"):
+    def __init__(
+        self,
+        client: Optional[AsyncOpenAI] = None,
+        model: str = "qwen-turbo",
+        orchestrator: Optional[AgentOrchestrator] = None,
+    ):
         self._client = client
         self._model = model
         self._tool_executor = execute_tool
+        self._orchestrator = orchestrator or (
+            AgentOrchestrator(client=client, model=model) if client else None
+        )
 
     def set_tool_executor(self, executor) -> None:
         self._tool_executor = executor
+        if self._orchestrator:
+            for agent in self._orchestrator._agents.values():
+                agent._tool_executor = executor
 
     def rules_analyze(self, data: Dict[str, Any]) -> Optional[AgentDecision]:
         """Rule-based quick analysis. Returns None if rules don't match."""
@@ -316,16 +331,35 @@ class AgentEngine:
             logger.error("Tool execution error [%s]: %s", name, str(e))
             return {"status": "error", "message": str(e)[:200]}
 
-    async def analyze(self, data: Dict[str, Any]) -> AgentDecision:
-        """Main entry point: try rules first, then AI if rules don't match."""
+    async def analyze(
+        self,
+        data: Dict[str, Any],
+        on_progress: Optional[Callable[[SubDecision], Coroutine[Any, Any, None]]] = None,
+    ) -> AgentDecision:
+        """Main entry point: try rules first, then orchestrator if rules don't match."""
         rule_result = self.rules_analyze(data)
         if rule_result:
             logger.info("Agent 规则命中 alarm_id=%s action=%s",
                        rule_result.alarm_id, rule_result.action)
             return rule_result
 
-        logger.info("Agent 规则未命中，调用 AI 分析 alarm_id=%s", data.get("alarm_id"))
-        return await self.ai_analyze(data)
+        if not self._orchestrator:
+            logger.info("Agent 编排器未配置，降级为单Agent AI 分析 alarm_id=%s", data.get("alarm_id"))
+            return await self.ai_analyze(data)
+
+        logger.info("Agent 规则未命中，调用编排器 alarm_id=%s", data.get("alarm_id"))
+        aggregated, sub_decisions = await self._orchestrator.run(data, on_progress=on_progress)
+
+        return AgentDecision(
+            alarm_id=aggregated["alarm_id"],
+            source=aggregated["source"],
+            action=aggregated["action"],
+            confidence=aggregated["confidence"],
+            reasoning=aggregated["reasoning"],
+            tool_calls=aggregated["tool_calls"],
+            reasoning_steps=aggregated["reasoning_steps"],
+            sub_decisions=aggregated["sub_decisions"],
+        )
 
 
 agent_engine: Optional[AgentEngine] = None

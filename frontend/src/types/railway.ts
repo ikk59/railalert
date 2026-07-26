@@ -22,9 +22,10 @@ export interface RailwayEvent {
   agent_action?: AgentAction;
   agent_confidence?: number;
   agent_reasoning?: string;
-  agent_source?: "rule" | "ai" | "system";
+  agent_source?: "rule" | "ai" | "system" | "orchestrator";
   agent_tool_calls?: ToolCallRecord[];
   agent_reasoning_steps?: ReasoningStep[];
+  sub_decisions?: SubDecision[];
   decided_by?: "agent" | "human";
   review_status?: ReviewStatus;
   notes?: string;
@@ -34,6 +35,35 @@ export interface RailwayEvent {
 export interface ReasoningStep {
   title: string;
   content: string;
+  agent_id?: string;
+  agent_name?: string;
+}
+
+export interface SubDecision {
+  agent_id: string;
+  agent_name: string;
+  output: Record<string, unknown>;
+  tool_calls: ToolCallRecord[];
+  reasoning_steps: ReasoningStep[];
+  timestamp: string;
+  duration_ms: number;
+  status: string;
+}
+
+export interface AgentInfo {
+  id: string;
+  name: string;
+  color: string;
+  description: string;
+  uses_llm: boolean;
+}
+
+export interface PipelineProgressEvent {
+  alarm_id: string;
+  agent_id: string;
+  agent_name: string;
+  duration_ms: number;
+  status: string;
 }
 
 // 告警状态（可手工覆盖的值）
@@ -52,12 +82,14 @@ export type ReviewAction = "approve" | "override" | "dismiss";
 export interface AgentDecisionRecord {
   id: string;
   alarm_id: string;
-  source: "rule" | "ai" | "system";
+  source: "rule" | "ai" | "system" | "orchestrator";
   action: AgentAction;
   confidence: number;
   reasoning: string;
   tool_calls?: ToolCallRecord[];
   reasoning_steps?: ReasoningStep[];
+  sub_decisions?: SubDecision[];
+  agent_id?: string;
   human_action: ReviewAction | null;
   human_notes: string | null;
   created_at: string;
@@ -73,6 +105,7 @@ export interface AgentStats {
   rule_count: number;
   ai_count: number;
   avg_confidence: number;
+  by_agent?: Record<string, number>;
 }
 
 // 连接状态
@@ -159,6 +192,8 @@ export interface DeviceItem extends KnowledgeItemBase {
   manufacturer: string;
   install_date: string;
   last_maintenance: string | null;
+  specs?: { key: string; value: string }[];
+  maintenance_log?: { date: string; action: string; result: string }[];
 }
 
 export interface RepairItem extends KnowledgeItemBase {
@@ -167,6 +202,7 @@ export interface RepairItem extends KnowledgeItemBase {
   executor: string;
   type: string;
   duration: string;
+  timeline?: { stage: string; description: string; time?: string }[];
 }
 
 export interface RegulationItem extends KnowledgeItemBase {
@@ -174,6 +210,8 @@ export interface RegulationItem extends KnowledgeItemBase {
   version: string;
   publish_date: string;
   author: string;
+  scope?: string;
+  articles?: { number: string; title: string; content: string }[];
 }
 
 export interface CaseItem extends KnowledgeItemBase {
@@ -183,6 +221,10 @@ export interface CaseItem extends KnowledgeItemBase {
   foreign_body: string;
   size: string;
   confidence: number;
+  cause?: string;
+  process?: string;
+  result?: string;
+  detection_metrics?: { metric: string; value: string }[];
 }
 
 export type KnowledgeItem = DeviceItem | RepairItem | RegulationItem | CaseItem;

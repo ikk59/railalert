@@ -3,6 +3,7 @@ import { getAlertDecisions } from "@/services/api";
 import type { AgentDecisionRecord } from "@/types/railway";
 import { formatIsoMinute } from "@/utils/format";
 import { ACTION_LABELS } from "./constants";
+import { AGENT_DEFS } from "@/features/agents/constants";
 import { History } from "lucide-react";
 
 export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
@@ -43,8 +44,17 @@ export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
                   </span>
                 )}
                 <span className="text-[9px] text-[#64748b] font-mono">
-                  {d.source === "ai" ? "AI" : d.source === "rule" ? "规则" : "系统"}
+                  {d.source === "orchestrator" ? "多Agent" : d.source === "ai" ? "AI" : d.source === "rule" ? "规则" : "系统"}
                 </span>
+                {d.source === "orchestrator" && d.sub_decisions && d.sub_decisions.length > 0 && (
+                  <span className="flex items-center gap-0.5">
+                    {AGENT_DEFS.map((a) => (
+                      <span key={a.id} title={a.name} style={{ color: a.color, lineHeight: 0 }}>
+                        {a.icon}
+                      </span>
+                    ))}
+                  </span>
+                )}
                 <span className="text-[9px] text-[#64748b] font-mono ml-auto">
                   {formatIsoMinute(d.created_at)}
                 </span>

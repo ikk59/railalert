@@ -97,6 +97,7 @@ def _ensure_table():
         """)
         _migrate_alert_overrides(conn)
         _migrate_agent_decisions(conn)
+        _migrate_agent_decisions_v2(conn)
         _migrate_knowledge_items(conn)
         _migrate_knowledge_references(conn)
         conn.commit()
@@ -137,6 +138,28 @@ def _migrate_agent_decisions(conn):
     for col_name, col_type in migrations:
         if col_name not in existing_columns:
             conn.execute(f"ALTER TABLE agent_decisions ADD COLUMN {col_name} {col_type}")
+
+
+def _migrate_agent_decisions_v2(conn):
+    """Add agent_id and sub_decisions columns for multi-agent orchestrator."""
+    cursor = conn.execute("PRAGMA table_info(agent_decisions)")
+    existing_columns = {row["name"] for row in cursor.fetchall()}
+
+    migrations = [
+        ("agent_id", "TEXT DEFAULT 'legacy'"),
+        ("sub_decisions", "TEXT DEFAULT '[]'"),
+    ]
+
+    for col_name, col_type in migrations:
+        if col_name not in existing_columns:
+            conn.execute(f"ALTER TABLE agent_decisions ADD COLUMN {col_name} {col_type}")
+
+    conn.execute(
+        "UPDATE agent_decisions SET agent_id = 'legacy' WHERE agent_id IS NULL"
+    )
+    conn.execute(
+        "UPDATE agent_decisions SET sub_decisions = '[]' WHERE sub_decisions IS NULL"
+    )
 
 
 def _migrate_knowledge_items(conn):
@@ -589,8 +612,8 @@ def save_agent_decision(decision: Dict[str, Any]) -> None:
     try:
         conn.execute("""
             INSERT INTO agent_decisions 
-            (id, alarm_id, source, action, confidence, reasoning, tool_calls, reasoning_steps, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, alarm_id, source, action, confidence, reasoning, tool_calls, reasoning_steps, agent_id, sub_decisions, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             decision["id"],
             decision["alarm_id"],
@@ -600,6 +623,8 @@ def save_agent_decision(decision: Dict[str, Any]) -> None:
             decision.get("reasoning"),
             json.dumps(decision.get("tool_calls", []), ensure_ascii=False),
             json.dumps(decision.get("reasoning_steps", []), ensure_ascii=False),
+            decision.get("agent_id", ""),
+            json.dumps(decision.get("sub_decisions", []), ensure_ascii=False),
             decision["created_at"],
         ))
         conn.commit()
@@ -626,6 +651,10 @@ def get_decisions_by_alarm(alarm_id: str) -> List[Dict[str, Any]]:
                 d["reasoning_steps"] = json.loads(d["reasoning_steps"])
             else:
                 d["reasoning_steps"] = []
+            if d.get("sub_decisions"):
+                d["sub_decisions"] = json.loads(d["sub_decisions"])
+            else:
+                d["sub_decisions"] = []
             result.append(d)
         return result
     finally:
@@ -724,6 +753,12 @@ def get_agent_stats() -> Dict[str, Any]:
             (f"{today}%",)
         ).fetchone()["avg_c"] or 0
         
+        by_agent_rows = conn.execute(
+            "SELECT agent_id, COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ? GROUP BY agent_id",
+            (f"{today}%",)
+        ).fetchall()
+        by_agent = {row["agent_id"]: row["n"] for row in by_agent_rows}
+        
         return {
             "today_total": total,
             "pending_review": pending,
@@ -733,6 +768,7 @@ def get_agent_stats() -> Dict[str, Any]:
             "rule_count": rule_count,
             "ai_count": ai_count,
             "avg_confidence": round(avg_conf, 2),
+            "by_agent": by_agent,
         }
     finally:
         conn.close()

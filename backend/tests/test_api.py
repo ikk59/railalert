@@ -299,3 +299,27 @@ def test_knowledge_stats_returns_200_with_all_fields(client):
         assert key in body, f"missing field: {key}"
     assert body["total"] > 0
     assert body["total_categories"] == 4
+
+
+# ---------- Agent Registry API ----------
+
+def test_api_agents_returns_4_agents(client):
+    res = client.get("/api/agents")
+    assert res.status_code == 200
+    body = res.json()
+    assert "agents" in body
+    agents = body["agents"]
+    assert len(agents) == 4
+    for agent in agents:
+        for key in ("id", "name", "color", "description", "uses_llm"):
+            assert key in agent, f"missing field: {key}"
+    agent_ids = [a["id"] for a in agents]
+    assert agent_ids == ["perception", "knowledge", "risk", "decision"]
+
+
+def test_api_agent_stats_includes_by_agent(client):
+    res = client.get("/api/agent/stats")
+    assert res.status_code == 200
+    body = res.json()
+    assert "by_agent" in body
+    assert isinstance(body["by_agent"], dict)

@@ -166,6 +166,7 @@ def _build_recommendation(
         "related_task_id": coverage_info["related_task_id"],
         "reason": "，".join(reason_parts),
         "suggested_action": suggested_action,
+        "agent_source": "decision_agent",
     }
 
 

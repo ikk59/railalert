@@ -1,11 +1,14 @@
 import { useState, useRef, useEffect } from "react";
-import { Shield, Plus, Trash2, Image, X, FileDown } from "lucide-react";
+import { Shield, Plus, Trash2, Image, X, FileDown, ChevronUp, ChevronDown } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import StatusLight from "@/components/ui/StatusLight";
 import { useChat } from "@/hooks/useChat";
-import { exportChatSummary } from "@/services/api";
+import { useEvents } from "@/hooks/useEvents";
+import { exportChatSummary, getAgentStats } from "@/services/api";
 import { ROLE_ICONS, ROLE_COLORS } from "@/features/ai/constants";
+import { AGENT_DEFS } from "@/features/agents/constants";
+import type { AgentStats } from "@/types/railway";
 import ExportDialog from "@/features/ai/ExportDialog";
 import MessageBubble from "@/features/ai/MessageBubble";
 import LoadingIndicator from "@/features/ai/LoadingIndicator";
@@ -36,8 +39,17 @@ export default function AIPage() {
   const [exportContent, setExportContent] = useState<string | null>(null);
   const [exportFilename, setExportFilename] = useState("");
   const [isExporting, setIsExporting] = useState(false);
+  const [overviewCollapsed, setOverviewCollapsed] = useState(false);
+  const [agentStats, setAgentStats] = useState<AgentStats | null>(null);
+  const { events } = useEvents();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    getAgentStats().then(setAgentStats).catch(() => {});
+  }, []);
+
+  const recentAlerts = events.slice(0, 3);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -118,12 +130,19 @@ export default function AIPage() {
   return (
     <div>
       <PageHeader
-        code="04 · AI ANALYSIS"
-        title="AI 智能对话"
+        code="04 · ORCHESTRATOR"
+        title="智能体协同中心"
         count={convRoleDef ? convRoleDef.name : activeRoleDef?.name || "NEW CHAT"}
       />
 
-      <div className="grid gap-3 h-[calc(100vh-180px)]" style={{ gridTemplateColumns: "260px 1fr" }}>
+      <AgentOverviewPanel
+        collapsed={overviewCollapsed}
+        onToggle={() => setOverviewCollapsed(!overviewCollapsed)}
+        agentStats={agentStats}
+        recentAlerts={recentAlerts}
+      />
+
+      <div className="grid gap-3 h-[calc(100vh-320px)]" style={{ gridTemplateColumns: "260px 1fr" }}>
         <Panel title="对话" code="CHAT" className="flex flex-col overflow-hidden">
           <div className="flex items-center justify-between mb-2">
             <span className="font-mono text-[10px] text-[#64748b] uppercase tracking-wider">对话历史</span>
@@ -327,6 +346,100 @@ export default function AIPage() {
           exportFilename={exportFilename}
           isExporting={isExporting}
         />
+      )}
+    </div>
+  );
+}
+
+function AgentOverviewPanel({
+  collapsed,
+  onToggle,
+  agentStats,
+  recentAlerts,
+}: {
+  collapsed: boolean;
+  onToggle: () => void;
+  agentStats: AgentStats | null;
+  recentAlerts: { alarm_id: string; sub_decisions?: { agent_id: string; duration_ms: number }[] }[];
+}) {
+  const byAgent = agentStats?.by_agent ?? {};
+
+  return (
+    <div className="mb-3 border border-[#2e4470] bg-[#1a2f50]/40" style={{ borderRadius: 4 }}>
+      <button
+        onClick={onToggle}
+        className="w-full flex items-center justify-between px-3 py-2 hover:bg-white/[0.02] transition-colors"
+      >
+        <span className="flex items-center gap-2 font-mono text-[11px] tracking-wider text-[#06b6d4] uppercase">
+          Agent 编排概览
+        </span>
+        <span className="flex items-center gap-1 font-mono text-[10px] text-[#64748b]">
+          {collapsed ? "展开" : "折叠"}
+          {collapsed ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
+        </span>
+      </button>
+
+      {!collapsed && (
+        <div className="px-3 pb-3">
+          <div className="grid grid-cols-4 gap-2 mb-3">
+            {AGENT_DEFS.map((agent) => (
+              <div
+                key={agent.id}
+                className="flex items-center gap-2 border border-[#2e4470] px-2.5 py-2"
+                style={{ borderRadius: 3, borderColor: `${agent.color}40` }}
+              >
+                <div
+                  className="w-6 h-6 flex items-center justify-center shrink-0"
+                  style={{ borderRadius: 3, background: `${agent.color}20`, border: `1px solid ${agent.color}40` }}
+                >
+                  {agent.icon}
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="font-mono text-[10px] text-[#e5e7eb] truncate">{agent.name}</span>
+                  <span className="font-mono text-[10px]" style={{ color: agent.color }}>
+                    今日 {byAgent[agent.id] ?? 0} 次
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {recentAlerts.length > 0 && (
+            <div>
+              <div className="font-mono text-[10px] text-[#64748b] uppercase tracking-wider mb-1.5">最近协作记录</div>
+              <div className="flex flex-col gap-1">
+                {recentAlerts.map((alert) => (
+                  <div
+                    key={alert.alarm_id}
+                    className="flex items-center justify-between border border-[#2e4470] px-2 py-1.5"
+                    style={{ borderRadius: 2 }}
+                  >
+                    <span className="font-mono text-[10px] text-[#9ca3af]">{alert.alarm_id}</span>
+                    <span className="flex items-center gap-1">
+                      {AGENT_DEFS.map((agent) => {
+                        const sd = alert.sub_decisions?.find((s) => s.agent_id === agent.id);
+                        return (
+                          <span
+                            key={agent.id}
+                            className="font-mono text-[9px] px-1 py-px"
+                            style={{
+                              color: sd ? agent.color : "#64748b",
+                              background: sd ? `${agent.color}15` : "transparent",
+                              borderRadius: 2,
+                            }}
+                            title={`${agent.name}: ${sd ? `${sd.duration_ms}ms` : "未处理"}`}
+                          >
+                            {sd ? `${sd.duration_ms}ms` : "—"}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

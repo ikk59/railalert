@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { RailwayEvent, ConnStatus } from "@/types/railway";
+import type { RailwayEvent, ConnStatus, PipelineProgressEvent } from "@/types/railway";
 
 const SSE_URL = "/api/stream";
 const RECONNECT_DELAY = 3000;
@@ -7,11 +7,13 @@ const RECONNECT_DELAY = 3000;
 interface UseSSEReturn {
   status: ConnStatus;
   events: RailwayEvent[];
+  pipelineProgress: Record<string, PipelineProgressEvent[]>;
 }
 
 export function useSSE(): UseSSEReturn {
   const [status, setStatus] = useState<ConnStatus>("disconnected");
   const [events, setEvents] = useState<RailwayEvent[]>([]);
+  const [pipelineProgress, setPipelineProgress] = useState<Record<string, PipelineProgressEvent[]>>({});
   const esRef = useRef<EventSource | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -29,15 +31,30 @@ export function useSSE(): UseSSEReturn {
 
       es.onmessage = (e) => {
         try {
-          const data: RailwayEvent = JSON.parse(e.data);
+          const data = JSON.parse(e.data);
+          if (data.type === "agent_pipeline_progress") {
+            const prog: PipelineProgressEvent = {
+              alarm_id: data.alarm_id,
+              agent_id: data.agent_id,
+              agent_name: data.agent_name,
+              duration_ms: data.duration_ms,
+              status: data.status,
+            };
+            setPipelineProgress((prev) => {
+              const list = prev[data.alarm_id] ?? [];
+              return { ...prev, [data.alarm_id]: [...list, prog] };
+            });
+            return;
+          }
+          const ev: RailwayEvent = data;
           setEvents((prev) => {
-            const idx = prev.findIndex((item) => item.alarm_id === data.alarm_id);
+            const idx = prev.findIndex((item) => item.alarm_id === ev.alarm_id);
             if (idx >= 0) {
               const updated = [...prev];
-              updated[idx] = data;
+              updated[idx] = ev;
               return updated;
             }
-            return [data, ...prev];
+            return [ev, ...prev];
           });
         } catch {
           // skip malformed
@@ -61,5 +78,5 @@ export function useSSE(): UseSSEReturn {
     };
   }, []);
 
-  return { status, events };
+  return { status, events, pipelineProgress };
 }

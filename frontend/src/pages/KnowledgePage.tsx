@@ -261,7 +261,7 @@ export default function KnowledgePage() {
     <div>
       <PageHeader
         code="05 · KNOWLEDGE"
-        title="知识库管理"
+        title="铁路知识大脑"
         count={
           isLoading
             ? "LOADING..."

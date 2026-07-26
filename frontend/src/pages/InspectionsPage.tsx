@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { TrafficCone } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import KpiCard from "@/components/ui/KpiCard";
@@ -140,8 +141,8 @@ export default function InspectionsPage() {
 
       {scheduling && scheduling.recommendations.length > 0 && (
         <Panel
-          title="Agent 智能调度建议"
-          code="AGENT · SCHEDULING"
+          title="决策Agent · 巡检调度建议"
+          code="DECISION · SCHEDULING"
           className="mb-3"
           right={<span>更新于 {scheduling.generated_at.slice(5)}</span>}
         >
@@ -161,8 +162,13 @@ export default function InspectionsPage() {
                   style={{ borderRadius: 4, borderColor: active ? "#06b6d4" : "#2e4470" }}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-[11px] tracking-wider text-[#06b6d4]">
-                      {rec.rail_section}
+                    <span className="flex items-center gap-1.5">
+                      <span className="font-mono text-[11px] tracking-wider text-[#06b6d4]">
+                        {rec.rail_section}
+                      </span>
+                      <span className="flex items-center gap-0.5 font-mono text-[9px] px-1 py-px" style={{ color: "#10b981", background: "#10b9811a", border: "1px solid #10b98140", borderRadius: 2 }}>
+                        <TrafficCone size={8} /> 决策Agent
+                      </span>
                     </span>
                     <span
                       className="font-mono text-[10px] px-1.5 py-0.5 rounded-sm"

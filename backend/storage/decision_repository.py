@@ -23,6 +23,8 @@ class DecisionRepository:
         reasoning: str,
         tool_calls: Optional[List[Dict]] = None,
         reasoning_steps: Optional[List[Dict]] = None,
+        agent_id: str = "",
+        sub_decisions: Optional[List[Dict]] = None,
     ) -> Dict[str, Any]:
         """Save a new Agent decision and return it."""
         decision_id = str(uuid.uuid4())
@@ -37,6 +39,8 @@ class DecisionRepository:
             "reasoning": reasoning,
             "tool_calls": tool_calls or [],
             "reasoning_steps": reasoning_steps or [],
+            "agent_id": agent_id,
+            "sub_decisions": sub_decisions or [],
             "created_at": created_at,
         }
         
