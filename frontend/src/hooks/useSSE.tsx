@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { RailwayEvent, ConnStatus, PipelineProgressEvent } from "@/types/railway";
 
 const SSE_URL = "/api/stream";
 const RECONNECT_DELAY = 3000;
 
-interface UseSSEReturn {
+interface SSEContextValue {
   status: ConnStatus;
   events: RailwayEvent[];
   pipelineProgress: Record<string, PipelineProgressEvent[]>;
 }
 
-export function useSSE(): UseSSEReturn {
+const SSEContext = createContext<SSEContextValue | null>(null);
+
+export function SSEProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnStatus>("disconnected");
   const [events, setEvents] = useState<RailwayEvent[]>([]);
   const [pipelineProgress, setPipelineProgress] = useState<Record<string, PipelineProgressEvent[]>>({});
@@ -25,9 +27,7 @@ export function useSSE(): UseSSEReturn {
       const es = new EventSource(SSE_URL);
       esRef.current = es;
 
-      es.onopen = () => {
-        setStatus("connected");
-      };
+      es.onopen = () => setStatus("connected");
 
       es.onmessage = (e) => {
         try {
@@ -78,5 +78,16 @@ export function useSSE(): UseSSEReturn {
     };
   }, []);
 
-  return { status, events, pipelineProgress };
+  return (
+    <SSEContext.Provider value={{ status, events, pipelineProgress }}>
+      {children}
+    </SSEContext.Provider>
+  );
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSSE(): SSEContextValue {
+  const ctx = useContext(SSEContext);
+  if (!ctx) throw new Error("useSSE must be used within SSEProvider");
+  return ctx;
 }

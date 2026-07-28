@@ -1,4 +1,5 @@
 """ChromaDB vector store for knowledge base semantic search."""
+import asyncio
 import logging
 import os
 from typing import Any, Dict, List, Optional
@@ -29,8 +30,7 @@ class KnowledgeVectorStore:
 
     async def index_knowledge_items(self, items: List[Dict[str, Any]]) -> int:
         """Index knowledge items into vector store. Returns count of newly indexed items."""
-        existing_ids = set(self._collection.get()["ids"])
-        indexed_count = 0
+        existing_ids = set((await asyncio.to_thread(self._collection.get))["ids"])
 
         all_chunks: List[Chunk] = []
         for item in items:
@@ -57,11 +57,12 @@ class KnowledgeVectorStore:
             "tags": ",".join(chunk.metadata.get("tags", [])),
         } for chunk in all_chunks]
 
-        self._collection.add(
+        await asyncio.to_thread(
+            self._collection.add,
             ids=ids,
             embeddings=embeddings,
             documents=documents,
-            metadatas=metadatas
+            metadatas=metadatas,
         )
 
         indexed_count = len(all_chunks)
@@ -81,11 +82,12 @@ class KnowledgeVectorStore:
         if category:
             where_filter = {"category": category}
 
-        results = self._collection.query(
+        results = await asyncio.to_thread(
+            self._collection.query,
             query_embeddings=query_embedding,
             n_results=top_k,
             where=where_filter,
-            include=["documents", "metadatas", "distances"]
+            include=["documents", "metadatas", "distances"],
         )
 
         items = []

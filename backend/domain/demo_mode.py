@@ -12,6 +12,8 @@ import random
 import time
 from typing import Any, Dict
 
+from domain.llm_utils import CONFIDENCE_RANGES
+
 logger = logging.getLogger(__name__)
 
 DEVICES = [
@@ -32,13 +34,6 @@ FOREIGN_BODY_SIZES = ["大型", "中型", "小型"]
 FOREIGN_BODY_POSITIONS = ["左侧", "中心", "右侧"]
 ALARM_LEVELS = ["紧急告警", "重要告警", "一般告警"]
 ALARM_LEVEL_WEIGHTS = [0.1, 0.3, 0.6]
-# 置信度区间与 AgentEngine 规则阈值（<0.3 忽略 / 一般告警 >0.9 确认）对齐，
-# 保证 Demo 模式下规则引擎真实分流 ~20% 告警，"规则优先 → AI 兜底"可演示。
-CONFIDENCE_RANGES = {
-    "紧急告警": (0.78, 0.99),
-    "重要告警": (0.40, 0.92),
-    "一般告警": (0.05, 0.97),
-}
 ALGORITHM_VERSIONS = ["v2.1.0", "v2.1.1", "v2.2.0"]
 
 

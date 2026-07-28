@@ -237,7 +237,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="铁路轨道异常检测系统",
     description="基于MQTT的铁路轨道异常检测数据流 + AI Agent 研判 + 实时可视化预警系统",
-    version="4.0.0",
+    version="4.3.2",
     lifespan=lifespan
 )
 

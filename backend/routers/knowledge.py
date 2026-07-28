@@ -1,7 +1,6 @@
 """知识库路由：查询 / 语义搜索 / 统计 / 邻居 / 引用 / CRUD / 文档上传。"""
 import logging
 import uuid
-from datetime import datetime
 from typing import Dict
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -58,16 +57,7 @@ async def search_knowledge(q: str, category: str = None, top_k: int = 10):
 def get_knowledge_stats():
     """Knowledge base aggregate statistics."""
     stats = db.get_knowledge_stats()
-    today = datetime.now().strftime("%Y-%m-%d")
-    conn = db._get_conn()
-    try:
-        today_refs = conn.execute(
-            "SELECT COUNT(*) FROM agent_decisions WHERE created_at LIKE ? AND tool_calls LIKE '%search_knowledge%'",
-            (f"{today}%",),
-        ).fetchone()[0]
-    finally:
-        conn.close()
-    stats["today_agent_refs"] = today_refs
+    stats["today_agent_refs"] = db.get_today_agent_tool_refs()
     return stats
 
 

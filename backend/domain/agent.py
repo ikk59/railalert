@@ -5,8 +5,9 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional
 
 from openai import AsyncOpenAI
 
+from domain.llm_utils import extract_json, run_tool_calling_loop
 from domain.orchestrator import AgentOrchestrator, SubDecision
-from domain.tool_executor import TOOLS_DEFINITION, execute_tool, safe_parse_args
+from domain.tool_executor import TOOLS_DEFINITION, execute_tool
 
 logger = logging.getLogger(__name__)
 
@@ -139,144 +140,86 @@ class AgentEngine:
         prompt = AGENT_PROMPT.format(
             event_json=json.dumps(data, ensure_ascii=False, indent=2)
         )
-
         messages: List[Dict[str, Any]] = [{"role": "user", "content": prompt}]
-        collected_tool_calls: List[Dict[str, Any]] = []
-        max_iterations = 3
 
         try:
             logger.info("Agent AI 分析 开始 alarm_id=%s", alarm_id)
 
-            for iteration in range(max_iterations):
-                completion = await self._client.chat.completions.create(
-                    model=self._model,
-                    messages=messages,
-                    tools=TOOLS_DEFINITION,
+            final_content, collected_tool_calls = await run_tool_calling_loop(
+                client=self._client,
+                model=self._model,
+                messages=messages,
+                tools=TOOLS_DEFINITION,
+                tool_executor=self._execute_tool,
+                max_iterations=3,
+            )
+
+            if not final_content:
+                logger.warning("Agent AI 分析 达到最大轮次 alarm_id=%s", alarm_id)
+                return AgentDecision(
+                    alarm_id=alarm_id,
+                    source="ai",
+                    action="escalate",
+                    confidence=0.3,
+                    reasoning="分析轮次已达上限，AI 未能给出明确结论，需人工审核",
+                    tool_calls=collected_tool_calls,
+                    reasoning_steps=self._build_reasoning_steps(
+                        data, collected_tool_calls, "分析轮次已达上限，需人工审核", []
+                    ),
                 )
-                choice = completion.choices[0]
-                assistant_msg = choice.message
 
-                if assistant_msg.tool_calls:
-                    messages.append({
-                        "role": "assistant",
-                        "content": assistant_msg.content or "",
-                        "tool_calls": [
-                            {
-                                "id": tc.id,
-                                "type": "function",
-                                "function": {
-                                    "name": tc.function.name,
-                                    "arguments": tc.function.arguments,
-                                },
-                            }
-                            for tc in assistant_msg.tool_calls
-                        ],
-                    })
+            result = extract_json(final_content)
+            if not result:
+                logger.warning(
+                    "Agent AI 分析 JSON 解析失败 alarm_id=%s raw=%s",
+                    alarm_id, final_content[:200],
+                )
 
-                    for tc in assistant_msg.tool_calls:
-                        parsed_args = safe_parse_args(tc.function.arguments)
-                        tool_result = await self._execute_tool(
-                            tc.function.name, parsed_args
-                        )
-                        collected_tool_calls.append({
-                            "name": tc.function.name,
-                            "args": parsed_args,
-                            "result": tool_result,
-                        })
-                        messages.append({
-                            "role": "tool",
-                            "content": json.dumps(tool_result, ensure_ascii=False),
-                            "tool_call_id": tc.id,
-                        })
+            action = result.get("suggested_action", "escalate")
+            if action not in ("confirm", "ignore", "escalate"):
+                logger.warning("Agent AI 分析 非法 action=%s alarm_id=%s", action, alarm_id)
+                action = "escalate"
 
-                    logger.info("Agent AI 分析 工具调用轮次 %d alarm_id=%s", iteration + 1, alarm_id)
-                    continue
-                else:
-                    result = self._extract_json(assistant_msg.content)
+            try:
+                confidence = float(result.get("confidence", 0.5))
+            except (TypeError, ValueError):
+                confidence = 0.5
+            confidence = max(0.0, min(1.0, confidence))
 
-                    if not result:
-                        logger.warning(
-                            "Agent AI 分析 JSON 解析失败 alarm_id=%s raw=%s",
-                            alarm_id, (assistant_msg.content or "")[:200],
-                        )
+            ai_steps = result.get("reasoning_steps", [])
+            if not isinstance(ai_steps, list):
+                ai_steps = []
 
-                    action = result.get("suggested_action", "escalate")
-                    if action not in ("confirm", "ignore", "escalate"):
-                        logger.warning(
-                            "Agent AI 分析 非法 action=%s alarm_id=%s", action, alarm_id,
-                        )
-                        action = "escalate"
+            reasoning = result.get("final_reasoning") or result.get("reasoning", "AI 分析完成")
+            reasoning_steps = self._build_reasoning_steps(
+                data, collected_tool_calls, reasoning, ai_steps
+            )
 
-                    try:
-                        confidence = float(result.get("confidence", 0.5))
-                    except (TypeError, ValueError):
-                        confidence = 0.5
-                    confidence = max(0.0, min(1.0, confidence))
-
-                    ai_steps = result.get("reasoning_steps", [])
-                    if not isinstance(ai_steps, list):
-                        ai_steps = []
-
-                    reasoning = result.get("final_reasoning") or result.get("reasoning", "AI 分析完成")
-
-                    reasoning_steps = self._build_reasoning_steps(
-                        data, collected_tool_calls, reasoning, ai_steps
-                    )
-
-                    logger.info(
-                        "Agent AI 分析 成功 alarm_id=%s action=%s confidence=%.2f tools=%d",
-                        alarm_id, action, confidence, len(collected_tool_calls)
-                    )
-
-                    return AgentDecision(
-                        alarm_id=alarm_id,
-                        source="ai",
-                        action=action,
-                        confidence=confidence,
-                        reasoning=reasoning,
-                        tool_calls=collected_tool_calls,
-                        reasoning_steps=reasoning_steps,
-                    )
-
-            logger.warning("Agent AI 分析 达到最大轮次 alarm_id=%s", alarm_id)
+            logger.info(
+                "Agent AI 分析 成功 alarm_id=%s action=%s confidence=%.2f tools=%d",
+                alarm_id, action, confidence, len(collected_tool_calls)
+            )
 
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="ai",
-                action="escalate",
-                confidence=0.3,
-                reasoning="分析轮次已达上限，AI 未能给出明确结论，需人工审核",
+                action=action,
+                confidence=confidence,
+                reasoning=reasoning,
                 tool_calls=collected_tool_calls,
-                reasoning_steps=self._build_reasoning_steps(
-                    data, collected_tool_calls, "分析轮次已达上限，需人工审核", []
-                ),
+                reasoning_steps=reasoning_steps,
             )
 
         except Exception as e:
             logger.error("Agent AI 分析 失败 alarm_id=%s error=%s", alarm_id, str(e))
-
             return AgentDecision(
                 alarm_id=alarm_id,
                 source="ai",
                 action="escalate",
                 confidence=0.3,
                 reasoning=f"AI 分析异常：{str(e)[:100]}，需人工审核",
-                tool_calls=collected_tool_calls,
+                tool_calls=[],
             )
-
-    def _extract_json(self, text: str) -> Dict[str, Any]:
-        """Best-effort extraction of a JSON object from AI text output."""
-        text = (text or "").strip()
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                obj = json.loads(text[start:end + 1])
-                if isinstance(obj, dict):
-                    return obj
-            except json.JSONDecodeError:
-                pass
-        return {}
 
     def _build_reasoning_steps(
         self,
@@ -285,12 +228,6 @@ class AgentEngine:
         reasoning: str,
         ai_steps: List[Any],
     ) -> List[Dict[str, str]]:
-        """Build a reasoning chain from the actual execution trace.
-
-        Reliable regardless of whether the model returns reasoning_steps,
-        because the execution trace (input data + tool calls) is captured
-        directly by the engine.
-        """
         steps: List[Dict[str, str]] = []
 
         confidence = data.get("confidence", 0)
@@ -324,7 +261,6 @@ class AgentEngine:
         return steps
 
     async def _execute_tool(self, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
-        """Execute a tool call with already-parsed dict args."""
         try:
             return await self._tool_executor(name, args)
         except Exception as e:

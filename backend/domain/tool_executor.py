@@ -1,4 +1,5 @@
 """Tool executor for Tool Calling - dispatches tool calls to implementations."""
+import asyncio
 import json
 import logging
 from datetime import datetime
@@ -52,15 +53,14 @@ TOOLS_DEFINITION = [
                     "period": {
                         "type": "string",
                         "enum": ["7d", "30d"],
-                        "description": "查询周期",
+                        "description": "统计周期",
                     },
                     "metric": {
                         "type": "string",
-                        "enum": ["total", "by_level", "by_type", "by_device"],
+                        "enum": ["total", "by_level", "by_type"],
                         "description": "统计维度",
                     },
                 },
-                "required": ["period"],
             },
         },
     },
@@ -68,14 +68,14 @@ TOOLS_DEFINITION = [
         "type": "function",
         "function": {
             "name": "get_device_status",
-            "description": "查询监测设备当前状态和最近告警",
+            "description": "查询设备运行状态和告警统计",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "device_id": {
                         "type": "string",
-                        "description": "设备ID，不填则返回所有设备概览",
-                    }
+                        "description": "设备ID（可选，不传返回所有设备）",
+                    },
                 },
             },
         },
@@ -84,14 +84,14 @@ TOOLS_DEFINITION = [
         "type": "function",
         "function": {
             "name": "get_device_health",
-            "description": "查询监测设备健康状态（在线率、通信时间、故障频次），不含告警处置信息",
+            "description": "查询设备健康度评估（故障率、在线率）",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "device_id": {
                         "type": "string",
-                        "description": "设备ID，不填则返回所有设备健康概览",
-                    }
+                        "description": "设备ID（可选）",
+                    },
                 },
             },
         },
@@ -100,18 +100,18 @@ TOOLS_DEFINITION = [
         "type": "function",
         "function": {
             "name": "get_inspection_tasks",
-            "description": "查询巡检任务列表，可按区段或状态筛选",
+            "description": "查询巡检任务列表和状态",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "rail_section": {
                         "type": "string",
-                        "description": "区段名称（可选）",
+                        "description": "区段筛选（可选）",
                     },
                     "status": {
                         "type": "string",
-                        "enum": ["待执行", "执行中", "已完成", "已取消"],
-                        "description": "任务状态（可选）",
+                        "enum": ["待执行", "执行中", "已完成"],
+                        "description": "状态筛选（可选）",
                     },
                 },
             },
@@ -121,7 +121,7 @@ TOOLS_DEFINITION = [
         "type": "function",
         "function": {
             "name": "get_scheduling_recommendations",
-            "description": "获取Agent智能调度建议（基于告警热度与巡检覆盖分析）",
+            "description": "获取智能巡检排班建议",
             "parameters": {
                 "type": "object",
                 "properties": {},
@@ -162,7 +162,7 @@ async def _search_knowledge(args: Dict[str, Any]) -> Dict[str, Any]:
     except ImportError:
         pass
 
-    all_knowledge = db.get_all_knowledge()
+    all_knowledge = await asyncio.to_thread(db.get_all_knowledge)
     items = []
     q_lower = query.lower()
 
@@ -196,71 +196,80 @@ async def _get_trend_data(args: Dict[str, Any]) -> Dict[str, Any]:
     try:
         from domain.metrics import compute_analytics
 
-        analytics = compute_analytics(db.get_all_data(), period=period, metric=metric)
+        all_data = await asyncio.to_thread(db.get_all_data)
+        analytics = compute_analytics(all_data, period=period, metric=metric)
         return {"status": "ok", "data": analytics}
     except Exception as e:
         return {"status": "error", "message": str(e)[:200]}
 
 
+def _aggregate_devices(all_data: List[Dict[str, Any]], device_id: str = None) -> Dict[str, Dict[str, Any]]:
+    """Shared device aggregation logic for status and health queries."""
+    devices: Dict[str, Dict[str, Any]] = {}
+    for event in all_data:
+        did = event.get("device_id", "unknown")
+        if device_id and did != device_id:
+            continue
+        if did not in devices:
+            devices[did] = {
+                "device_id": did,
+                "device_name": event.get("device_name", did),
+                "total_alerts": 0,
+                "last_alert": None,
+                "last_alarm_level": None,
+                "status": "unknown",
+                "last_seen": None,
+                "fault_count": 0,
+            }
+        d = devices[did]
+        d["total_alerts"] += 1
+        ts = event.get("timestamp")
+        time_str = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else event.get("created_at")
+        d["last_alert"] = time_str
+        d["last_seen"] = time_str
+        d["last_alarm_level"] = event.get("alarm_level")
+        d["status"] = event.get("device_status", "unknown")
+        if event.get("device_status") == "fault":
+            d["fault_count"] += 1
+    return devices
+
+
 async def _get_device_status(args: Dict[str, Any]) -> Dict[str, Any]:
     device_id = args.get("device_id")
-
     try:
-        all_data = db.get_all_data()
-        devices: Dict[str, Dict[str, Any]] = {}
-
-        for event in all_data:
-            did = event.get("device_id", "unknown")
-            if device_id and did != device_id:
-                continue
-            if did not in devices:
-                devices[did] = {
-                    "device_id": did,
-                    "device_name": event.get("device_name", did),
-                    "total_alerts": 0,
-                    "last_alert": None,
-                    "last_alarm_level": None,
-                }
-            devices[did]["total_alerts"] += 1
-            ts = event.get("timestamp")
-            devices[did]["last_alert"] = (
-                datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else event.get("created_at")
-            )
-            devices[did]["last_alarm_level"] = event.get("alarm_level")
-
-        return {"status": "ok", "devices": list(devices.values())}
+        all_data = await asyncio.to_thread(db.get_all_data)
+        devices = _aggregate_devices(all_data, device_id)
+        result = [
+            {
+                "device_id": d["device_id"],
+                "device_name": d["device_name"],
+                "total_alerts": d["total_alerts"],
+                "last_alert": d["last_alert"],
+                "last_alarm_level": d["last_alarm_level"],
+            }
+            for d in devices.values()
+        ]
+        return {"status": "ok", "devices": result}
     except Exception as e:
         return {"status": "error", "message": str(e)[:200]}
 
 
 async def _get_device_health(args: Dict[str, Any]) -> Dict[str, Any]:
     device_id = args.get("device_id")
-
     try:
-        all_data = db.get_all_data()
-        devices: Dict[str, Dict[str, Any]] = {}
-
-        for event in all_data:
-            did = event.get("device_id", "unknown")
-            if device_id and did != device_id:
-                continue
-            if did not in devices:
-                devices[did] = {
-                    "device_id": did,
-                    "device_name": event.get("device_name", did),
-                    "status": "unknown",
-                    "last_seen": None,
-                    "fault_count_7d": 0,
-                }
-            devices[did]["status"] = event.get("device_status", "unknown")
-            ts = event.get("timestamp")
-            devices[did]["last_seen"] = (
-                datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else event.get("created_at")
-            )
-            if event.get("device_status") == "fault":
-                devices[did]["fault_count_7d"] += 1
-
-        return {"status": "ok", "devices": list(devices.values())}
+        all_data = await asyncio.to_thread(db.get_all_data)
+        devices = _aggregate_devices(all_data, device_id)
+        result = [
+            {
+                "device_id": d["device_id"],
+                "device_name": d["device_name"],
+                "status": d["status"],
+                "last_seen": d["last_seen"],
+                "fault_count": d["fault_count"],
+            }
+            for d in devices.values()
+        ]
+        return {"status": "ok", "devices": result}
     except Exception as e:
         return {"status": "error", "message": str(e)[:200]}
 
@@ -272,7 +281,7 @@ async def _get_inspection_tasks(args: Dict[str, Any]) -> Dict[str, Any]:
     try:
         from storage.inspection_repository import inspection_repo
 
-        tasks = inspection_repo.get_all()
+        tasks = await asyncio.to_thread(inspection_repo.get_all)
         if rail_section:
             tasks = [t for t in tasks if t.get("rail_section") == rail_section]
         if status:
@@ -300,7 +309,10 @@ async def _get_scheduling_recommendations(args: Dict[str, Any]) -> Dict[str, Any
         from storage.inspection_repository import inspection_repo
         from storage.repository import detection_repo
 
-        result = compute_scheduling(detection_repo.get_all(), inspection_repo.get_all())
+        def _compute():
+            return compute_scheduling(detection_repo.get_all(), inspection_repo.get_all())
+
+        result = await asyncio.to_thread(_compute)
         return {"status": "ok", **result}
     except Exception as e:
         return {"status": "error", "message": str(e)[:200]}

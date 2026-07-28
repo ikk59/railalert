@@ -1,38 +1,25 @@
-import { useEffect, useState } from "react";
-import { getAlertDecisions } from "@/services/api";
-import type { SubDecision, PipelineProgressEvent, ToolCallRecord, ReasoningStep } from "@/types/railway";
+import { useState } from "react";
+import type { SubDecision, PipelineProgressEvent, ToolCallRecord, ReasoningStep, AgentDecisionRecord } from "@/types/railway";
 import { AGENT_DEFS, AGENTS_BY_ID } from "./constants";
 import { ChevronDown, ChevronRight, CheckCircle, Loader2, Circle, Wrench } from "lucide-react";
 
 interface Props {
-  alarmId: string;
+  decisions: AgentDecisionRecord[];
   liveProgress?: PipelineProgressEvent[];
 }
 
 type AgentStatus = "pending" | "running" | "done" | "none";
 
-export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) {
-  const [subDecisions, setSubDecisions] = useState<SubDecision[] | null>(null);
+export default function AgentPipelineTimeline({ decisions, liveProgress }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    getAlertDecisions(alarmId)
-      .then((records) => {
-        if (cancelled) return;
-        for (const r of records) {
-          if (r.sub_decisions && r.sub_decisions.length > 0) {
-            setSubDecisions(r.sub_decisions);
-            return;
-          }
-        }
-        setSubDecisions([]);
-      })
-      .catch(() => {
-        if (!cancelled) setSubDecisions([]);
-      });
-    return () => { cancelled = true; };
-  }, [alarmId]);
+  let subDecisions: SubDecision[] | null = null;
+  for (const r of decisions) {
+    if (r.sub_decisions && r.sub_decisions.length > 0) {
+      subDecisions = r.sub_decisions;
+      break;
+    }
+  }
 
   const progressMap = new Map<string, PipelineProgressEvent>();
   if (liveProgress) {
@@ -53,7 +40,7 @@ export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) 
       const lastIdx = AGENT_DEFS.findIndex((a) => a.id === lastDone.agent_id);
       if (agentIdx === lastIdx + 1) return "running";
     }
-    if (subDecisions === null) return "pending";
+    if (decisions.length === 0) return "pending";
     return "none";
   };
 
@@ -66,7 +53,8 @@ export default function AgentPipelineTimeline({ alarmId, liveProgress }: Props) 
   };
 
   const hasAnyData = (subDecisions && subDecisions.length > 0) || (liveProgress && liveProgress.length > 0);
-  if (subDecisions !== null && subDecisions.length === 0 && !liveProgress?.length) return null;
+  if (!hasAnyData && decisions.length > 0 && !liveProgress?.length) return null;
+  if (decisions.length === 0 && !liveProgress?.length) return null;
 
   return (
     <div className="mb-2">

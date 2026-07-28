@@ -7,31 +7,47 @@ accessed via :mod:`db` directly — see routers/* for the actual usage split.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Dict, List, Optional
 
 import db
 
 logger = logging.getLogger(__name__)
 
+_CACHE_TTL = 1.0
+
 
 class DetectionRepository:
-    """CRUD-style wrapper for the `detections` table.
+    """CRUD-style wrapper for the `detections` table with short-TTL read cache."""
 
-    Methods are intentionally thin: they delegate to :mod:`db` and add no
-    business logic. Future optimizations (caching, COUNT(*), indexes, WAL
-    mode) belong here, not in route handlers.
-    """
+    def __init__(self):
+        self._cache: Optional[List[Dict[str, Any]]] = None
+        self._cache_ts: float = 0.0
+
+    def _invalidate(self):
+        self._cache = None
+        self._cache_ts = 0.0
 
     def save(self, data: Dict[str, Any]) -> None:
-        """Persist a single detection event. Thread-safe (SQLite short connection)."""
         db.save_data(data)
+        self._invalidate()
 
     def get_all(self) -> List[Dict[str, Any]]:
-        """Return every persisted event in insertion order."""
-        return self._apply_overrides(db.get_all_data())
+        return self._get_all_cached()
+
+    def get_all_with_agent(self) -> List[Dict[str, Any]]:
+        return self._get_all_cached()
+
+    def _get_all_cached(self) -> List[Dict[str, Any]]:
+        now = time.monotonic()
+        if self._cache is not None and (now - self._cache_ts) < _CACHE_TTL:
+            return self._cache
+        result = self._apply_overrides(db.get_all_data())
+        self._cache = result
+        self._cache_ts = now
+        return result
 
     def get_latest(self) -> Optional[Dict[str, Any]]:
-        """Return the most recent event, or ``None`` when the table is empty."""
         data = db.get_latest_data()
         if data is None:
             return None
@@ -39,29 +55,24 @@ class DetectionRepository:
         return merged[0]
 
     def count(self) -> int:
-        """Number of persisted events. O(1) via ``SELECT COUNT(*)``."""
         return db.count_data()
 
     def set_alert_status(self, alarm_id: str, status: str) -> Optional[Dict[str, Any]]:
-        """Apply a status override and return the merged event, or None if alarm_id not found."""
-        if not self._alarm_exists(alarm_id):
+        if not db.alarm_exists(alarm_id):
             return None
         db.set_alert_override(alarm_id, status)
-        for event in reversed(self.get_all()):
-            if event.get("alarm_id") == alarm_id:
-                return event
-        return None
+        self._invalidate()
+        event = db.get_detection_by_alarm_id(alarm_id)
+        if event is None:
+            return None
+        merged = self._apply_overrides([event])
+        return merged[0]
 
     def set_agent_suggestion(self, alarm_id: str, action: str, confidence: float, reasoning: str, source: str) -> None:
-        """Set Agent suggestion on an alert."""
         db.set_agent_suggestion(alarm_id, action, confidence, reasoning, source)
-
-    def get_all_with_agent(self) -> List[Dict[str, Any]]:
-        """Return all events merged with alert overrides and agent suggestions."""
-        return self._apply_overrides(db.get_all_data())
+        self._invalidate()
 
     def _compute_review_status(self, override: Dict[str, Any]) -> Optional[str]:
-        """Compute review status from override fields."""
         if override.get("decided_by") == "human":
             status = override.get("status", "")
             if status == "已确认":
@@ -75,7 +86,6 @@ class DetectionRepository:
         return None
 
     def _apply_overrides(self, events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Merge manual alert overrides into the raw detection stream at read time."""
         events = self._dedup_by_alarm_id(events)
         overrides = db.get_all_overrides_with_agent()
         if not overrides:
@@ -102,13 +112,6 @@ class DetectionRepository:
         return merged
 
     def _dedup_by_alarm_id(self, events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """Collapse duplicate ``alarm_id`` rows, keeping the latest occurrence.
-
-        Demo-mode restarts (counter reset) can insert the same ``alarm_id`` more
-        than once. Order is preserved as insertion order (events come back
-        ``ORDER BY id``), so the last occurrence is the newest. Events without an
-        ``alarm_id`` are always kept.
-        """
         last_index: Dict[str, int] = {}
         for i, e in enumerate(events):
             aid = e.get("alarm_id")
@@ -116,13 +119,6 @@ class DetectionRepository:
                 last_index[aid] = i
         keep = set(last_index.values())
         return [e for i, e in enumerate(events) if not e.get("alarm_id") or i in keep]
-
-    def _alarm_exists(self, alarm_id: str) -> bool:
-        """Check whether a detection with the given alarm_id exists.
-
-        Note: O(n) scan. At scale this should be backed by an alarm_id index.
-        """
-        return any(e.get("alarm_id") == alarm_id for e in db.get_all_data())
 
 
 detection_repo = DetectionRepository()

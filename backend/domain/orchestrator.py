@@ -14,7 +14,8 @@ from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 from openai import AsyncOpenAI
 
-from domain.tool_executor import TOOLS_DEFINITION, execute_tool, safe_parse_args
+from domain.llm_utils import CONFIDENCE_RANGES, extract_json, run_tool_calling_loop
+from domain.tool_executor import TOOLS_DEFINITION, execute_tool
 
 logger = logging.getLogger(__name__)
 
@@ -139,11 +140,7 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
 
 PIPELINE_ORDER = ["perception", "knowledge", "risk", "decision"]
 
-CONFIDENCE_RANGES = {
-    "紧急告警": (0.78, 0.99),
-    "重要告警": (0.40, 0.92),
-    "一般告警": (0.05, 0.97),
-}
+
 
 
 class SpecialistAgent:
@@ -352,67 +349,29 @@ class SpecialistAgent:
         ]
 
         messages: List[Dict[str, Any]] = [{"role": "user", "content": prompt}]
-        collected_tools: List[Dict] = []
 
-        for iteration in range(self.spec.max_iterations):
-            create_kwargs: Dict[str, Any] = {
-                "model": self._model,
-                "messages": messages,
-            }
-            if available_tools:
-                create_kwargs["tools"] = available_tools
+        final_content, collected_tools = await run_tool_calling_loop(
+            client=self._client,
+            model=self._model,
+            messages=messages,
+            tools=available_tools or None,
+            tool_executor=self._tool_executor,
+            max_iterations=self.spec.max_iterations,
+        )
 
-            completion = await self._client.chat.completions.create(**create_kwargs)
-            choice = completion.choices[0]
-            assistant_msg = choice.message
+        if not final_content:
+            fallback = self._fallback_output()
+            steps = [{
+                "title": f"{self.spec.name}超时",
+                "content": "分析轮次已达上限，使用默认输出",
+                "agent_id": self.spec.id,
+                "agent_name": self.spec.name,
+            }]
+            return fallback, steps, collected_tools
 
-            if assistant_msg.tool_calls:
-                messages.append({
-                    "role": "assistant",
-                    "content": assistant_msg.content or "",
-                    "tool_calls": [
-                        {
-                            "id": tc.id,
-                            "type": "function",
-                            "function": {
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            },
-                        }
-                        for tc in assistant_msg.tool_calls
-                    ],
-                })
-
-                for tc in assistant_msg.tool_calls:
-                    parsed_args = safe_parse_args(tc.function.arguments)
-                    try:
-                        tool_result = await self._tool_executor(tc.function.name, parsed_args)
-                    except Exception as e:
-                        tool_result = {"status": "error", "message": str(e)[:200]}
-                    collected_tools.append({
-                        "name": tc.function.name,
-                        "args": parsed_args,
-                        "result": tool_result,
-                    })
-                    messages.append({
-                        "role": "tool",
-                        "content": json.dumps(tool_result, ensure_ascii=False),
-                        "tool_call_id": tc.id,
-                    })
-                continue
-            else:
-                result = self._extract_json(assistant_msg.content)
-                steps = self._build_steps(result, collected_tools)
-                return result, steps, collected_tools
-
-        fallback = self._fallback_output()
-        steps = [{
-            "title": f"{self.spec.name}超时",
-            "content": "分析轮次已达上限，使用默认输出",
-            "agent_id": self.spec.id,
-            "agent_name": self.spec.name,
-        }]
-        return fallback, steps, collected_tools
+        result = extract_json(final_content)
+        steps = self._build_steps(result, collected_tools)
+        return result, steps, collected_tools
 
     def _fallback_output(self) -> Dict[str, Any]:
         if self.spec.id == "risk":
@@ -423,19 +382,6 @@ class SpecialistAgent:
             "reasoning_steps": [],
             "final_reasoning": "决策Agent降级，需人工审核",
         }
-
-    def _extract_json(self, text: str) -> Dict[str, Any]:
-        text = (text or "").strip()
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            try:
-                obj = json.loads(text[start:end + 1])
-                if isinstance(obj, dict):
-                    return obj
-            except json.JSONDecodeError:
-                pass
-        return {}
 
     def _build_steps(
         self, result: Dict[str, Any], collected_tools: List[Dict]

@@ -3,6 +3,7 @@ import paho.mqtt.client as mqtt
 import json
 import logging
 import threading
+import time
 from typing import Callable
 
 logger = logging.getLogger(__name__)
@@ -20,6 +21,8 @@ def get_subscriber() -> "MQTTSubscriber | None":
 
 
 class MQTTSubscriber:
+    MAX_RECONNECT_DELAY = 60
+
     def __init__(self, on_message_callback: Callable):
         global _subscriber_instance
         self.client = mqtt.Client()
@@ -27,12 +30,15 @@ class MQTTSubscriber:
         self.client.on_disconnect = self.on_disconnect
         self.client.on_message = on_message_callback
         self._thread = None
+        self._stop_event = threading.Event()
+        self._reconnect_delay = 1
         self.connected = False
         _subscriber_instance = self
 
     def on_connect(self, client, userdata, flags, rc):
         if rc == 0:
             self.connected = True
+            self._reconnect_delay = 1
             logger.info("成功连接到 Broker: %s:%d", MQTT_BROKER, MQTT_PORT)
             client.subscribe(MQTT_TOPIC)
             logger.info("已订阅主题: %s", MQTT_TOPIC)
@@ -42,11 +48,17 @@ class MQTTSubscriber:
 
     def on_disconnect(self, client, userdata, rc):
         self.connected = False
-        if rc != 0:
-            logger.warning("与 Broker 意外断开 (rc=%d)，尝试重连...", rc)
-            client.reconnect()
+        if rc != 0 and not self._stop_event.is_set():
+            logger.warning("与 Broker 意外断开 (rc=%d)，%ds 后重连...", rc, self._reconnect_delay)
+            time.sleep(self._reconnect_delay)
+            self._reconnect_delay = min(self._reconnect_delay * 2, self.MAX_RECONNECT_DELAY)
+            try:
+                client.reconnect()
+            except Exception as e:
+                logger.error("重连失败: %s", e)
 
     def start(self):
+        self._stop_event.clear()
         self._thread = threading.Thread(target=self._connect_and_loop, daemon=True)
         self._thread.start()
         logger.info("订阅服务已启动（后台连接中）")
@@ -63,7 +75,10 @@ class MQTTSubscriber:
 
     def stop(self):
         global _subscriber_instance
+        self._stop_event.set()
         self.client.disconnect()
         self.connected = False
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=5)
         _subscriber_instance = None
         logger.info("订阅服务已停止")

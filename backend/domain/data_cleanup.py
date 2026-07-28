@@ -15,15 +15,9 @@ logger = logging.getLogger(__name__)
 
 
 def cleanup_old_data(retention_days: int = 7) -> Dict[str, Any]:
-    """Delete detections / overrides / decisions older than ``retention_days``.
-
-    ``alert_overrides`` are only removed when their ``alarm_id`` no longer
-    appears in any remaining detection, so a still-relevant override is never
-    orphaned prematurely.
-    """
+    """Delete detections / overrides / decisions older than ``retention_days``."""
     cutoff = (datetime.now() - timedelta(days=retention_days)).isoformat()
-    conn = db._get_conn()
-    try:
+    with db._conn() as conn:
         deleted_detections = conn.execute(
             "DELETE FROM detections WHERE created_at < ?", (cutoff,)
         ).rowcount
@@ -32,7 +26,7 @@ def cleanup_old_data(retention_days: int = 7) -> Dict[str, Any]:
             """
             DELETE FROM alert_overrides
             WHERE alarm_id NOT IN (
-                SELECT DISTINCT json_extract(data, '$.alarm_id') FROM detections
+                SELECT DISTINCT alarm_id FROM detections WHERE alarm_id IS NOT NULL
             )
             """
         ).rowcount
@@ -40,10 +34,6 @@ def cleanup_old_data(retention_days: int = 7) -> Dict[str, Any]:
         deleted_decisions = conn.execute(
             "DELETE FROM agent_decisions WHERE created_at < ?", (cutoff,)
         ).rowcount
-
-        conn.commit()
-    finally:
-        conn.close()
 
     result = {
         "deleted_detections": deleted_detections,
@@ -58,8 +48,7 @@ def cleanup_old_data(retention_days: int = 7) -> Dict[str, Any]:
 def cleanup_conversations(retention_days: int = 30) -> Dict[str, Any]:
     """Delete conversations (and their messages) older than ``retention_days``."""
     cutoff = (datetime.now() - timedelta(days=retention_days)).isoformat()
-    conn = db._get_conn()
-    try:
+    with db._conn() as conn:
         deleted_messages = conn.execute(
             "DELETE FROM messages WHERE conversation_id IN "
             "(SELECT id FROM conversations WHERE updated_at < ?)",
@@ -69,10 +58,6 @@ def cleanup_conversations(retention_days: int = 30) -> Dict[str, Any]:
         deleted_conversations = conn.execute(
             "DELETE FROM conversations WHERE updated_at < ?", (cutoff,)
         ).rowcount
-
-        conn.commit()
-    finally:
-        conn.close()
 
     result = {
         "deleted_conversations": deleted_conversations,
@@ -85,11 +70,8 @@ def cleanup_conversations(retention_days: int = 30) -> Dict[str, Any]:
 
 def vacuum_db() -> None:
     """Reclaim disk space after deletions."""
-    conn = db._get_conn()
-    try:
+    with db._conn() as conn:
         conn.execute("VACUUM")
-    finally:
-        conn.close()
 
 
 def run_full_cleanup(

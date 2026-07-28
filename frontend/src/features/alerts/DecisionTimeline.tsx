@@ -1,27 +1,11 @@
-import { useEffect, useState } from "react";
-import { getAlertDecisions } from "@/services/api";
 import type { AgentDecisionRecord } from "@/types/railway";
 import { formatIsoMinute } from "@/utils/format";
 import { ACTION_LABELS } from "./constants";
 import { AGENT_DEFS } from "@/features/agents/constants";
 import { History } from "lucide-react";
 
-export default function DecisionTimeline({ alarmId }: { alarmId: string }) {
-  const [decisions, setDecisions] = useState<AgentDecisionRecord[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getAlertDecisions(alarmId)
-      .then((data) => {
-        if (!cancelled) setDecisions(data);
-      })
-      .catch(() => {
-        if (!cancelled) setDecisions([]);
-      });
-    return () => { cancelled = true; };
-  }, [alarmId]);
-
-  if (!decisions || decisions.length === 0) return null;
+export default function DecisionTimeline({ decisions }: { decisions: AgentDecisionRecord[] }) {
+  if (decisions.length === 0) return null;
 
   return (
     <div className="pt-2 border-t border-[#e2e8f0]">

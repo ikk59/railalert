@@ -52,7 +52,7 @@ def main_module(tmp_db_path, monkeypatch):
         "db", "storage", "storage.repository", "storage.inspection_repository",
         "storage.knowledge_repository", "storage.decision_repository",
         "ingestion", "ingestion.sse_handler",
-        "domain", "domain.metrics",
+        "domain", "domain.metrics", "domain.llm_utils",
         "domain.agent", "domain.chat_engine", "domain.tool_executor",
         "domain.orchestrator",
         "domain.inspection_scheduling",

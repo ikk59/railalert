@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { LEVEL_COLORS } from "@/types/railway";
-import type { RailwayEvent, AlertStatus, ReviewAction, ReasoningStep, ToolCallRecord } from "@/types/railway";
+import type { RailwayEvent, AlertStatus, ReviewAction, ReasoningStep, ToolCallRecord, AgentDecisionRecord } from "@/types/railway";
 import Field from "@/components/ui/Field";
 import DecisionTimeline from "./DecisionTimeline";
 import SimilarCases from "./SimilarCases";
@@ -30,12 +30,12 @@ export default function AlertDetail({ event: e, isPending, error, notes, onNotes
 
   const [expandedTools, setExpandedTools] = useState<Set<number>>(new Set());
   const [decisionExpanded, setDecisionExpanded] = useState(false);
-  const [decisionCount, setDecisionCount] = useState(0);
+  const [decisions, setDecisions] = useState<AgentDecisionRecord[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     getAlertDecisions(e.alarm_id)
-      .then(data => { if (!cancelled) setDecisionCount(data.length); })
+      .then(data => { if (!cancelled) setDecisions(data); })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [e.alarm_id]);
@@ -134,7 +134,7 @@ export default function AlertDetail({ event: e, isPending, error, notes, onNotes
 
           {e.agent_source === "orchestrator" || pipelineProgress[e.alarm_id]?.length ? (
             <AgentPipelineTimeline
-              alarmId={e.alarm_id}
+              decisions={decisions}
               liveProgress={pipelineProgress[e.alarm_id]}
             />
           ) : (
@@ -324,7 +324,7 @@ export default function AlertDetail({ event: e, isPending, error, notes, onNotes
         </div>
       )}
 
-      {decisionCount > 0 && (
+      {decisions.length > 0 && (
         <div className="pt-2 border-t border-[#e2e8f0]">
           <div
             className="flex items-center gap-1.5 text-[#0066ff] font-mono text-[13px] uppercase tracking-wider mb-2 cursor-pointer select-none hover:opacity-80"
@@ -332,13 +332,13 @@ export default function AlertDetail({ event: e, isPending, error, notes, onNotes
           >
             <History size={12} />
             Agent 决策分析
-            <span className="text-[#64748b] normal-case tracking-normal">（{decisionCount} 条记录）</span>
+            <span className="text-[#64748b] normal-case tracking-normal">（{decisions.length} 条记录）</span>
             {decisionExpanded
               ? <ChevronDown size={12} className="ml-auto text-[#64748b]" />
               : <ChevronRight size={12} className="ml-auto text-[#64748b]" />
             }
           </div>
-          {decisionExpanded && <DecisionTimeline alarmId={e.alarm_id} />}
+          {decisionExpanded && <DecisionTimeline decisions={decisions} />}
         </div>
       )}
 

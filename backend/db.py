@@ -1,24 +1,46 @@
 import sqlite3
 import json
 import os
+from contextlib import contextmanager
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
 
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "data.db"))
 
-# Seed data lives inside the backend so it deploys self-contained (no frontend coupling).
 _SEED_DIR = os.path.join(os.path.dirname(__file__), "data", "seed")
 
 
-def _get_conn():
+@contextmanager
+def _conn():
+    """Connection context manager with WAL mode. Commits on success, rolls back on error."""
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _get_conn():
+    """Legacy helper for external callers (data_cleanup, routers). Prefer _conn() context manager."""
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
     return conn
 
 
+def _has_column(conn, table: str, column: str) -> bool:
+    return column in {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+
+
 def _ensure_table():
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS detections (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,16 +122,19 @@ def _ensure_table():
         _migrate_agent_decisions_v2(conn)
         _migrate_knowledge_items(conn)
         _migrate_knowledge_references(conn)
-        conn.commit()
-    finally:
-        conn.close()
+        _migrate_detections_alarm_id(conn)
+
+
+def _migrate_detections_alarm_id(conn):
+    """Add indexed alarm_id column to detections for O(1) lookups."""
+    if not _has_column(conn, "detections", "alarm_id"):
+        conn.execute("ALTER TABLE detections ADD COLUMN alarm_id TEXT")
+        conn.execute("UPDATE detections SET alarm_id = json_extract(data, '$.alarm_id')")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_detections_alarm_id ON detections(alarm_id)")
 
 
 def _migrate_alert_overrides(conn):
     """Add Agent-related columns to alert_overrides if not exist."""
-    cursor = conn.execute("PRAGMA table_info(alert_overrides)")
-    existing_columns = {row["name"] for row in cursor.fetchall()}
-    
     migrations = [
         ("decided_by", "TEXT"),
         ("agent_action", "TEXT"),
@@ -119,54 +144,35 @@ def _migrate_alert_overrides(conn):
         ("notes", "TEXT"),
         ("resolved_at", "TEXT"),
     ]
-    
     for col_name, col_type in migrations:
-        if col_name not in existing_columns:
+        if not _has_column(conn, "alert_overrides", col_name):
             conn.execute(f"ALTER TABLE alert_overrides ADD COLUMN {col_name} {col_type}")
 
 
 def _migrate_agent_decisions(conn):
     """Add tool_calls and reasoning_steps columns to agent_decisions if not exist."""
-    cursor = conn.execute("PRAGMA table_info(agent_decisions)")
-    existing_columns = {row["name"] for row in cursor.fetchall()}
-    
-    migrations = [
-        ("tool_calls", "TEXT"),
-        ("reasoning_steps", "TEXT"),
-    ]
-    
-    for col_name, col_type in migrations:
-        if col_name not in existing_columns:
+    for col_name, col_type in [("tool_calls", "TEXT"), ("reasoning_steps", "TEXT")]:
+        if not _has_column(conn, "agent_decisions", col_name):
             conn.execute(f"ALTER TABLE agent_decisions ADD COLUMN {col_name} {col_type}")
 
 
 def _migrate_agent_decisions_v2(conn):
     """Add agent_id and sub_decisions columns for multi-agent orchestrator."""
-    cursor = conn.execute("PRAGMA table_info(agent_decisions)")
-    existing_columns = {row["name"] for row in cursor.fetchall()}
-
     migrations = [
         ("agent_id", "TEXT DEFAULT 'legacy'"),
         ("sub_decisions", "TEXT DEFAULT '[]'"),
     ]
-
     for col_name, col_type in migrations:
-        if col_name not in existing_columns:
+        if not _has_column(conn, "agent_decisions", col_name):
             conn.execute(f"ALTER TABLE agent_decisions ADD COLUMN {col_name} {col_type}")
 
-    conn.execute(
-        "UPDATE agent_decisions SET agent_id = 'legacy' WHERE agent_id IS NULL"
-    )
-    conn.execute(
-        "UPDATE agent_decisions SET sub_decisions = '[]' WHERE sub_decisions IS NULL"
-    )
+    conn.execute("UPDATE agent_decisions SET agent_id = 'legacy' WHERE agent_id IS NULL")
+    conn.execute("UPDATE agent_decisions SET sub_decisions = '[]' WHERE sub_decisions IS NULL")
 
 
 def _migrate_knowledge_items(conn):
     """Add reference_count column to knowledge_items if not exist."""
-    cursor = conn.execute("PRAGMA table_info(knowledge_items)")
-    existing_columns = {row["name"] for row in cursor.fetchall()}
-    if "reference_count" not in existing_columns:
+    if not _has_column(conn, "knowledge_items", "reference_count"):
         conn.execute("ALTER TABLE knowledge_items ADD COLUMN reference_count INTEGER DEFAULT 0")
 
 
@@ -191,6 +197,10 @@ def _migrate_knowledge_references(conn):
 _ensure_table()
 
 
+# ---------------------------------------------------------------------------
+# Seed data
+# ---------------------------------------------------------------------------
+
 def _read_seed_json(filename: str) -> Any:
     path = os.path.join(_SEED_DIR, filename)
     try:
@@ -201,11 +211,6 @@ def _read_seed_json(filename: str) -> Any:
 
 
 def _shift_date(value: str, offset_days: int) -> str:
-    """Shift a date string by ``offset_days``, preserving the original format.
-
-    Supports both ``YYYY-MM-DD HH:MM`` and ``YYYY-MM-DD`` (optionally with seconds).
-    Returns the original value unchanged if it cannot be parsed.
-    """
     if not isinstance(value, str):
         return value
     for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
@@ -218,10 +223,6 @@ def _shift_date(value: str, offset_days: int) -> str:
 
 
 def _compute_inspection_offset(inspections: List[Dict[str, Any]]) -> int:
-    """Compute day offset so the earliest planned_start lands ~2 days ago.
-
-    Returns 0 if no parseable date is found.
-    """
     dates = []
     for item in inspections:
         for key in ("planned_start", "actual_start", "created_at"):
@@ -242,11 +243,6 @@ def _compute_inspection_offset(inspections: List[Dict[str, Any]]) -> int:
 
 
 def seed_initial_data() -> None:
-    """Seed inspections and knowledge tables from bundled seed JSON if empty.
-
-    Inspection date fields are shifted so the data appears recent (relative to
-    today) rather than frozen at the original JSON's hardcoded dates.
-    """
     inspections_json = _read_seed_json("inspections.json")
     if inspections_json is not None and not get_all_inspections():
         offset = _compute_inspection_offset(inspections_json)
@@ -263,70 +259,66 @@ def seed_initial_data() -> None:
                 save_knowledge_item(item, bucket=category)
 
 
+# ---------------------------------------------------------------------------
+# Detections
+# ---------------------------------------------------------------------------
+
 def save_data(data: Dict[str, Any]) -> None:
-    conn = _get_conn()
-    try:
+    alarm_id = data.get("alarm_id")
+    with _conn() as conn:
         conn.execute(
-            "INSERT INTO detections (data, created_at) VALUES (?, ?)",
-            (json.dumps(data, ensure_ascii=False), datetime.now().isoformat()),
+            "INSERT INTO detections (data, alarm_id, created_at) VALUES (?, ?, ?)",
+            (json.dumps(data, ensure_ascii=False), alarm_id, datetime.now().isoformat()),
         )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def get_all_data() -> List[Dict[str, Any]]:
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute("SELECT data FROM detections ORDER BY id").fetchall()
         return [json.loads(row["data"]) for row in rows]
-    finally:
-        conn.close()
 
 
-def get_latest_data() -> Dict[str, Any]:
-    conn = _get_conn()
-    try:
+def get_latest_data() -> Optional[Dict[str, Any]]:
+    with _conn() as conn:
         row = conn.execute("SELECT data FROM detections ORDER BY id DESC LIMIT 1").fetchone()
         return json.loads(row["data"]) if row else None
-    finally:
-        conn.close()
 
 
 def count_data() -> int:
-    conn = _get_conn()
-    try:
-        row = conn.execute("SELECT COUNT(*) AS n FROM detections").fetchone()
-        return row["n"]
-    finally:
-        conn.close()
+    with _conn() as conn:
+        return conn.execute("SELECT COUNT(*) AS n FROM detections").fetchone()["n"]
 
 
 def get_max_alarm_id_number() -> int:
-    """Return the highest numeric suffix of any ``ALM-NNNNNN`` alarm_id in the table."""
-    conn = _get_conn()
-    try:
-        rows = conn.execute("SELECT data FROM detections").fetchall()
-        max_num = 0
-        for row in rows:
-            try:
-                item = json.loads(row["data"])
-                aid = item.get("alarm_id", "")
-                if isinstance(aid, str) and aid.startswith("ALM-"):
-                    num = int(aid.split("-", 1)[1])
-                    if num > max_num:
-                        max_num = num
-            except (json.JSONDecodeError, ValueError, IndexError):
-                continue
-        return max_num
-    finally:
-        conn.close()
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT MAX(CAST(SUBSTR(alarm_id, 5) AS INTEGER)) AS m FROM detections WHERE alarm_id LIKE 'ALM-%'"
+        ).fetchone()
+        return row["m"] or 0
 
+
+def alarm_exists(alarm_id: str) -> bool:
+    """O(1) existence check via indexed alarm_id column."""
+    with _conn() as conn:
+        row = conn.execute("SELECT 1 FROM detections WHERE alarm_id = ? LIMIT 1", (alarm_id,)).fetchone()
+        return row is not None
+
+
+def get_detection_by_alarm_id(alarm_id: str) -> Optional[Dict[str, Any]]:
+    """Return the latest detection event for a given alarm_id, or None."""
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT data FROM detections WHERE alarm_id = ? ORDER BY id DESC LIMIT 1", (alarm_id,)
+        ).fetchone()
+        return json.loads(row["data"]) if row else None
+
+
+# ---------------------------------------------------------------------------
+# Alert overrides
+# ---------------------------------------------------------------------------
 
 def set_alert_override(alarm_id: str, status: str) -> None:
-    """Upsert a status override, preserving existing agent/human columns."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         conn.execute("""
             INSERT INTO alert_overrides (alarm_id, status, updated_at)
             VALUES (?, ?, ?)
@@ -334,66 +326,83 @@ def set_alert_override(alarm_id: str, status: str) -> None:
                 status = excluded.status,
                 updated_at = excluded.updated_at
         """, (alarm_id, status, datetime.now().isoformat()))
-        conn.commit()
-    finally:
-        conn.close()
 
+
+def set_agent_suggestion(alarm_id: str, action: str, confidence: float, reasoning: str, source: str) -> None:
+    with _conn() as conn:
+        conn.execute("""
+            INSERT INTO alert_overrides
+            (alarm_id, status, updated_at, decided_by, agent_action, agent_confidence, agent_reasoning, agent_source)
+            VALUES (?, '未确认', ?, 'agent', ?, ?, ?, ?)
+            ON CONFLICT(alarm_id) DO UPDATE SET
+                agent_action = excluded.agent_action,
+                agent_confidence = excluded.agent_confidence,
+                agent_reasoning = excluded.agent_reasoning,
+                agent_source = excluded.agent_source,
+                updated_at = excluded.updated_at
+        """, (alarm_id, datetime.now().isoformat(), action, confidence, reasoning, source))
+
+
+def get_alert_override_with_agent(alarm_id: str) -> Optional[Dict[str, Any]]:
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM alert_overrides WHERE alarm_id = ?", (alarm_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def get_all_overrides_with_agent() -> List[Dict[str, Any]]:
+    with _conn() as conn:
+        rows = conn.execute("SELECT * FROM alert_overrides ORDER BY updated_at DESC").fetchall()
+        return [dict(row) for row in rows]
+
+
+def update_alert_review(alarm_id: str, status: str, notes: Optional[str] = None) -> None:
+    with _conn() as conn:
+        conn.execute("""
+            UPDATE alert_overrides
+            SET status = ?, notes = ?, resolved_at = ?, decided_by = 'human'
+            WHERE alarm_id = ?
+        """, (status, notes, datetime.now().isoformat(), alarm_id))
+
+
+# ---------------------------------------------------------------------------
+# Inspections
+# ---------------------------------------------------------------------------
 
 def save_inspection(data: Dict[str, Any]) -> None:
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO inspections (id, data, created_at) VALUES (?, ?, ?)",
             (data["id"], json.dumps(data, ensure_ascii=False), datetime.now().isoformat()),
         )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def get_all_inspections() -> List[Dict[str, Any]]:
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute("SELECT data FROM inspections ORDER BY created_at, id").fetchall()
         return [json.loads(row["data"]) for row in rows]
-    finally:
-        conn.close()
 
+
+# ---------------------------------------------------------------------------
+# Knowledge items
+# ---------------------------------------------------------------------------
 
 def save_knowledge_item(data: Dict[str, Any], bucket: str = None) -> None:
-    """Persist a knowledge item.
-
-    ``bucket`` is the storage grouping key (e.g. ``devices``) and may differ
-    from the item's own ``category`` label (e.g. ``轨道设备``) which is kept
-    intact inside ``data`` for display purposes.
-    """
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO knowledge_items (id, category, data, created_at) VALUES (?, ?, ?, ?)",
             (data["id"], bucket or data.get("category", ""), json.dumps(data, ensure_ascii=False), datetime.now().isoformat()),
         )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def delete_knowledge_item(knowledge_id: str) -> bool:
-    """Delete a knowledge item and its reference logs. Returns True if a row was deleted."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         cursor = conn.execute("DELETE FROM knowledge_items WHERE id = ?", (knowledge_id,))
         conn.execute("DELETE FROM knowledge_references WHERE knowledge_id = ?", (knowledge_id,))
-        conn.commit()
         return cursor.rowcount > 0
-    finally:
-        conn.close()
 
 
 def get_knowledge_item(knowledge_id: str) -> Optional[Dict[str, Any]]:
-    """Return a single knowledge item with its storage bucket, or None."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         row = conn.execute(
             "SELECT category, data, reference_count FROM knowledge_items WHERE id = ?",
             (knowledge_id,),
@@ -404,15 +413,12 @@ def get_knowledge_item(knowledge_id: str) -> Optional[Dict[str, Any]]:
         item["bucket"] = row["category"]
         item["reference_count"] = row["reference_count"] or 0
         return item
-    finally:
-        conn.close()
 
 
 def get_all_knowledge() -> Dict[str, List[Dict[str, Any]]]:
     categories = ["devices", "repairs", "regulations", "cases"]
     result = {cat: [] for cat in categories}
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute(
             "SELECT category, data, reference_count FROM knowledge_items ORDER BY created_at, id"
         ).fetchall()
@@ -422,15 +428,11 @@ def get_all_knowledge() -> Dict[str, List[Dict[str, Any]]]:
                 item = json.loads(row["data"])
                 item["reference_count"] = row["reference_count"] or 0
                 result[cat].append(item)
-        return result
-    finally:
-        conn.close()
+    return result
 
 
 def get_all_knowledge_flat() -> List[Dict[str, Any]]:
-    """Return all knowledge items as flat list with category field."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute(
             "SELECT category, data FROM knowledge_items ORDER BY created_at, id"
         ).fetchall()
@@ -440,8 +442,6 @@ def get_all_knowledge_flat() -> List[Dict[str, Any]]:
             item["bucket"] = row["category"]
             result.append(item)
         return result
-    finally:
-        conn.close()
 
 
 def increment_knowledge_reference_counts(
@@ -450,12 +450,10 @@ def increment_knowledge_reference_counts(
     source_id: Optional[str] = None,
     alarm_id: Optional[str] = None,
 ) -> None:
-    """Increment reference_count and optionally log to knowledge_references."""
     unique_ids = list(set(ids))
     if not unique_ids:
         return
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         for kid in unique_ids:
             conn.execute(
                 "UPDATE knowledge_items SET reference_count = reference_count + 1 WHERE id = ?",
@@ -468,15 +466,10 @@ def increment_knowledge_reference_counts(
                        VALUES (?, ?, ?, ?, ?)""",
                     (kid, source_type, source_id, alarm_id, datetime.now().isoformat()),
                 )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def get_knowledge_neighbors(knowledge_id: str, top_k: int = 8) -> Dict[str, Any]:
-    """Return knowledge items directly connected to the given item."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         target_row = conn.execute(
             "SELECT category, data FROM knowledge_items WHERE id = ?", (knowledge_id,)
         ).fetchone()
@@ -529,14 +522,10 @@ def get_knowledge_neighbors(knowledge_id: str, top_k: int = 8) -> Dict[str, Any]
         edges = [e for e in edges if e["target"] in node_ids]
 
         return {"nodes": nodes, "edges": edges}
-    finally:
-        conn.close()
 
 
 def get_knowledge_related_alarm_ids(knowledge_id: str) -> List[str]:
-    """Return distinct alarm_ids that cited this knowledge via agent_decision."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute(
             """SELECT DISTINCT alarm_id FROM knowledge_references
                WHERE knowledge_id = ? AND source_type = 'agent_decision' AND alarm_id IS NOT NULL
@@ -544,14 +533,10 @@ def get_knowledge_related_alarm_ids(knowledge_id: str) -> List[str]:
             (knowledge_id,),
         ).fetchall()
         return [r["alarm_id"] for r in rows if r["alarm_id"]]
-    finally:
-        conn.close()
 
 
 def get_knowledge_ids_cited_by_alarm(alarm_id: str) -> List[str]:
-    """Return distinct knowledge_ids cited by any agent_decision of this alarm."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute(
             """SELECT DISTINCT knowledge_id FROM knowledge_references
                WHERE alarm_id = ? AND source_type = 'agent_decision'
@@ -559,16 +544,12 @@ def get_knowledge_ids_cited_by_alarm(alarm_id: str) -> List[str]:
             (alarm_id,),
         ).fetchall()
         return [r["knowledge_id"] for r in rows if r["knowledge_id"]]
-    finally:
-        conn.close()
 
 
 def get_knowledge_items_by_ids(ids: List[str]) -> List[Dict[str, Any]]:
-    """Return full knowledge items for the given ids (preserves input order)."""
     if not ids:
         return []
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         placeholders = ",".join("?" * len(ids))
         rows = conn.execute(
             f"SELECT id, category, data, reference_count FROM knowledge_items WHERE id IN ({placeholders})",
@@ -582,14 +563,10 @@ def get_knowledge_items_by_ids(ids: List[str]) -> List[Dict[str, Any]]:
             item["reference_count"] = row["reference_count"] or 0
             by_id[row["id"]] = item
         return [by_id[kid] for kid in ids if kid in by_id]
-    finally:
-        conn.close()
 
 
 def get_knowledge_citations(knowledge_id: str) -> Dict[str, Any]:
-    """Return Agent/chat decisions that cited this knowledge item."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         refs = conn.execute(
             """SELECT knowledge_id, source_type, source_id, alarm_id,
                       MAX(created_at) AS created_at
@@ -621,14 +598,10 @@ def get_knowledge_citations(knowledge_id: str) -> Dict[str, Any]:
             citations.append(citation)
 
         return {"total": total, "citations": citations[:20]}
-    finally:
-        conn.close()
 
 
 def get_knowledge_stats() -> Dict[str, Any]:
-    """Aggregate knowledge base statistics."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         total = conn.execute("SELECT COUNT(*) FROM knowledge_items").fetchone()[0]
         total_refs = conn.execute("SELECT COALESCE(SUM(reference_count), 0) FROM knowledge_items").fetchone()[0]
         covered = conn.execute(
@@ -641,36 +614,26 @@ def get_knowledge_stats() -> Dict[str, Any]:
             "covered_categories": covered,
             "total_categories": total_categories,
         }
-    finally:
-        conn.close()
 
 
-def set_agent_suggestion(alarm_id: str, action: str, confidence: float, reasoning: str, source: str) -> None:
-    """Set Agent suggestion on an alert override (non-destructive upsert)."""
-    conn = _get_conn()
-    try:
-        conn.execute("""
-            INSERT INTO alert_overrides 
-            (alarm_id, status, updated_at, decided_by, agent_action, agent_confidence, agent_reasoning, agent_source)
-            VALUES (?, '未确认', ?, 'agent', ?, ?, ?, ?)
-            ON CONFLICT(alarm_id) DO UPDATE SET
-                agent_action = excluded.agent_action,
-                agent_confidence = excluded.agent_confidence,
-                agent_reasoning = excluded.agent_reasoning,
-                agent_source = excluded.agent_source,
-                updated_at = excluded.updated_at
-        """, (alarm_id, datetime.now().isoformat(), action, confidence, reasoning, source))
-        conn.commit()
-    finally:
-        conn.close()
+def get_today_agent_tool_refs() -> int:
+    """Count today's agent decisions that used search_knowledge tool."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    with _conn() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM agent_decisions WHERE created_at LIKE ? AND tool_calls LIKE '%search_knowledge%'",
+            (f"{today}%",),
+        ).fetchone()[0]
 
+
+# ---------------------------------------------------------------------------
+# Agent decisions
+# ---------------------------------------------------------------------------
 
 def save_agent_decision(decision: Dict[str, Any]) -> None:
-    """Save an Agent decision to agent_decisions table."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         conn.execute("""
-            INSERT INTO agent_decisions 
+            INSERT INTO agent_decisions
             (id, alarm_id, source, action, confidence, reasoning, tool_calls, reasoning_steps, agent_id, sub_decisions, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
@@ -686,15 +649,10 @@ def save_agent_decision(decision: Dict[str, Any]) -> None:
             json.dumps(decision.get("sub_decisions", []), ensure_ascii=False),
             decision["created_at"],
         ))
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def get_decisions_by_alarm(alarm_id: str) -> List[Dict[str, Any]]:
-    """Get all decisions for a specific alarm_id."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute(
             "SELECT * FROM agent_decisions WHERE alarm_id = ? ORDER BY created_at",
             (alarm_id,)
@@ -702,191 +660,100 @@ def get_decisions_by_alarm(alarm_id: str) -> List[Dict[str, Any]]:
         result = []
         for row in rows:
             d = dict(row)
-            if d.get("tool_calls"):
-                d["tool_calls"] = json.loads(d["tool_calls"])
-            else:
-                d["tool_calls"] = []
-            if d.get("reasoning_steps"):
-                d["reasoning_steps"] = json.loads(d["reasoning_steps"])
-            else:
-                d["reasoning_steps"] = []
-            if d.get("sub_decisions"):
-                d["sub_decisions"] = json.loads(d["sub_decisions"])
-            else:
-                d["sub_decisions"] = []
+            d["tool_calls"] = json.loads(d["tool_calls"]) if d.get("tool_calls") else []
+            d["reasoning_steps"] = json.loads(d["reasoning_steps"]) if d.get("reasoning_steps") else []
+            d["sub_decisions"] = json.loads(d["sub_decisions"]) if d.get("sub_decisions") else []
             result.append(d)
         return result
-    finally:
-        conn.close()
 
 
 def update_decision_human_action(decision_id: str, human_action: str, human_notes: Optional[str] = None) -> None:
-    """Update a decision with human action."""
-    conn = _get_conn()
-    try:
-        conn.execute("""
-            UPDATE agent_decisions 
-            SET human_action = ?, human_notes = ?
-            WHERE id = ?
-        """, (human_action, human_notes, decision_id))
-        conn.commit()
-    finally:
-        conn.close()
-
-
-def get_alert_override_with_agent(alarm_id: str) -> Optional[Dict[str, Any]]:
-    """Get alert override with Agent suggestion fields."""
-    conn = _get_conn()
-    try:
-        row = conn.execute(
-            "SELECT * FROM alert_overrides WHERE alarm_id = ?", (alarm_id,)
-        ).fetchone()
-        return dict(row) if row else None
-    finally:
-        conn.close()
-
-
-def get_all_overrides_with_agent() -> List[Dict[str, Any]]:
-    """Get all alert overrides with Agent suggestion fields."""
-    conn = _get_conn()
-    try:
-        rows = conn.execute("SELECT * FROM alert_overrides ORDER BY updated_at DESC").fetchall()
-        return [dict(row) for row in rows]
-    finally:
-        conn.close()
-
-
-def update_alert_review(alarm_id: str, status: str, notes: Optional[str] = None) -> None:
-    """Update alert override with human review."""
-    conn = _get_conn()
-    try:
-        conn.execute("""
-            UPDATE alert_overrides 
-            SET status = ?, notes = ?, resolved_at = ?, decided_by = 'human'
-            WHERE alarm_id = ?
-        """, (status, notes, datetime.now().isoformat(), alarm_id))
-        conn.commit()
-    finally:
-        conn.close()
+    with _conn() as conn:
+        conn.execute(
+            "UPDATE agent_decisions SET human_action = ?, human_notes = ? WHERE id = ?",
+            (human_action, human_notes, decision_id),
+        )
 
 
 def get_agent_stats() -> Dict[str, Any]:
-    """Get Agent statistics for today."""
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         today = datetime.now().strftime("%Y-%m-%d")
-        
-        total = conn.execute(
-            "SELECT COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ?",
-            (f"{today}%",)
-        ).fetchone()["n"]
-        
-        rule_count = conn.execute(
-            "SELECT COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ? AND source = 'rule'",
-            (f"{today}%",)
-        ).fetchone()["n"]
-        
-        ai_count = conn.execute(
-            "SELECT COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ? AND source = 'ai'",
-            (f"{today}%",)
-        ).fetchone()["n"]
-        
-        pending = conn.execute(
-            "SELECT COUNT(*) as n FROM alert_overrides WHERE status = '未确认' AND decided_by = 'agent' AND agent_action = 'escalate'"
-        ).fetchone()["n"]
-        
-        approved = conn.execute(
-            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND status = '已确认'"
-        ).fetchone()["n"]
 
-        overridden = conn.execute(
-            "SELECT COUNT(*) as n FROM alert_overrides WHERE decided_by = 'human' AND status = '已驳回'"
-        ).fetchone()["n"]
-        
-        dismissed = conn.execute(
-            "SELECT COUNT(*) as n FROM alert_overrides WHERE status = '已忽略'"
-        ).fetchone()["n"]
-        
-        avg_conf = conn.execute(
-            "SELECT AVG(confidence) as avg_c FROM agent_decisions WHERE created_at LIKE ?",
-            (f"{today}%",)
-        ).fetchone()["avg_c"] or 0
-        
+        row = conn.execute("""
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN source = 'rule' THEN 1 ELSE 0 END) AS rule_count,
+                SUM(CASE WHEN source = 'ai' THEN 1 ELSE 0 END) AS ai_count,
+                COALESCE(AVG(confidence), 0) AS avg_c
+            FROM agent_decisions WHERE created_at LIKE ?
+        """, (f"{today}%",)).fetchone()
+
+        overrides = conn.execute("""
+            SELECT
+                SUM(CASE WHEN status = '未确认' AND decided_by = 'agent' AND agent_action = 'escalate' THEN 1 ELSE 0 END) AS pending,
+                SUM(CASE WHEN decided_by = 'human' AND status = '已确认' THEN 1 ELSE 0 END) AS approved,
+                SUM(CASE WHEN decided_by = 'human' AND status = '已驳回' THEN 1 ELSE 0 END) AS overridden,
+                SUM(CASE WHEN status = '已忽略' THEN 1 ELSE 0 END) AS dismissed
+            FROM alert_overrides
+        """).fetchone()
+
         by_agent_rows = conn.execute(
             "SELECT agent_id, COUNT(*) as n FROM agent_decisions WHERE created_at LIKE ? GROUP BY agent_id",
             (f"{today}%",)
         ).fetchall()
-        by_agent = {row["agent_id"]: row["n"] for row in by_agent_rows}
-        
+        by_agent = {r["agent_id"]: r["n"] for r in by_agent_rows}
+
         return {
-            "today_total": total,
-            "pending_review": pending,
-            "approved": approved,
-            "overridden": overridden,
-            "dismissed": dismissed,
-            "rule_count": rule_count,
-            "ai_count": ai_count,
-            "avg_confidence": round(avg_conf, 2),
+            "today_total": row["total"],
+            "pending_review": overrides["pending"] or 0,
+            "approved": overrides["approved"] or 0,
+            "overridden": overrides["overridden"] or 0,
+            "dismissed": overrides["dismissed"] or 0,
+            "rule_count": row["rule_count"] or 0,
+            "ai_count": row["ai_count"] or 0,
+            "avg_confidence": round(row["avg_c"] or 0, 2),
             "by_agent": by_agent,
         }
-    finally:
-        conn.close()
 
+
+# ---------------------------------------------------------------------------
+# Conversations & messages
+# ---------------------------------------------------------------------------
 
 def save_conversation(data: Dict[str, Any]) -> None:
-    conn = _get_conn()
-    try:
-        now = datetime.now().isoformat()
+    now = datetime.now().isoformat()
+    with _conn() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO conversations (id, role, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             (data["id"], data["role"], data["title"], data.get("created_at", now), now),
         )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def get_conversations(role: str = None) -> List[Dict[str, Any]]:
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         if role:
             rows = conn.execute(
-                "SELECT * FROM conversations WHERE role = ? ORDER BY updated_at DESC",
-                (role,),
+                "SELECT * FROM conversations WHERE role = ? ORDER BY updated_at DESC", (role,)
             ).fetchall()
         else:
-            rows = conn.execute(
-                "SELECT * FROM conversations ORDER BY updated_at DESC"
-            ).fetchall()
+            rows = conn.execute("SELECT * FROM conversations ORDER BY updated_at DESC").fetchall()
         return [dict(r) for r in rows]
-    finally:
-        conn.close()
 
 
 def get_conversation(conv_id: str) -> Optional[Dict[str, Any]]:
-    conn = _get_conn()
-    try:
-        row = conn.execute(
-            "SELECT * FROM conversations WHERE id = ?", (conv_id,)
-        ).fetchone()
+    with _conn() as conn:
+        row = conn.execute("SELECT * FROM conversations WHERE id = ?", (conv_id,)).fetchone()
         return dict(row) if row else None
-    finally:
-        conn.close()
 
 
 def delete_conversation(conv_id: str) -> None:
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         conn.execute("DELETE FROM messages WHERE conversation_id = ?", (conv_id,))
         conn.execute("DELETE FROM conversations WHERE id = ?", (conv_id,))
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def save_message(data: Dict[str, Any]) -> None:
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         conn.execute(
             "INSERT INTO messages (id, conversation_id, role, content, image_url, cited_knowledge, tool_calls, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
@@ -904,17 +771,12 @@ def save_message(data: Dict[str, Any]) -> None:
             "UPDATE conversations SET updated_at = ? WHERE id = ?",
             (datetime.now().isoformat(), data["conversation_id"]),
         )
-        conn.commit()
-    finally:
-        conn.close()
 
 
 def get_messages(conv_id: str) -> List[Dict[str, Any]]:
-    conn = _get_conn()
-    try:
+    with _conn() as conn:
         rows = conn.execute(
-            "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at",
-            (conv_id,),
+            "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at", (conv_id,)
         ).fetchall()
         result = []
         for r in rows:
@@ -925,5 +787,3 @@ def get_messages(conv_id: str) -> List[Dict[str, Any]]:
                 d["tool_calls"] = json.loads(d["tool_calls"])
             result.append(d)
         return result
-    finally:
-        conn.close()

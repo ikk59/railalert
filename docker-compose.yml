@@ -45,7 +45,6 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - VITE_USE_MOCK=false
       - BACKEND_URL=http://localhost:8000
     depends_on:
       - backend

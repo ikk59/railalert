@@ -1,4 +1,5 @@
 """Chat engine for multi-turn AI conversations with role, vision, and tool support."""
+import asyncio
 import json
 import logging
 import uuid
@@ -6,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from openai import AsyncOpenAI
 
+from domain.llm_utils import run_tool_calling_loop
 from domain.roles import ROLES_BY_KEY
 from domain.tool_executor import TOOLS_DEFINITION, safe_parse_args
 
@@ -107,78 +109,30 @@ class ChatEngine:
             else TOOLS_DEFINITION
         )
 
-        collected_tool_calls: List[Dict[str, Any]] = []
-        max_iterations = 5
+        try:
+            final_content, collected_tool_calls = await run_tool_calling_loop(
+                client=self._client,
+                model=model,
+                messages=messages,
+                tools=role_tools or None,
+                tool_executor=self._execute_tool,
+                max_iterations=5,
+            )
+        except Exception as e:
+            logger.error("Chat engine error: %s", str(e))
+            return {
+                "content": f"AI 分析异常：{str(e)[:200]}",
+                "cited_knowledge": [],
+                "tool_calls": [],
+            }
 
-        for _ in range(max_iterations):
-            try:
-                completion = await self._client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    tools=role_tools or None,
-                )
-                choice = completion.choices[0]
-                assistant_msg = choice.message
+        if not final_content:
+            final_content = "分析轮次已达上限，请简化问题后重试。"
 
-                if assistant_msg.tool_calls:
-                    messages.append(
-                        {
-                            "role": "assistant",
-                            "content": assistant_msg.content or "",
-                            "tool_calls": [
-                                {
-                                    "id": tc.id,
-                                    "type": "function",
-                                    "function": {
-                                        "name": tc.function.name,
-                                        "arguments": tc.function.arguments,
-                                    },
-                                }
-                                for tc in assistant_msg.tool_calls
-                            ],
-                        }
-                    )
-
-                    for tc in assistant_msg.tool_calls:
-                        parsed_args = safe_parse_args(tc.function.arguments)
-                        tool_result = await self._execute_tool(
-                            tc.function.name, parsed_args
-                        )
-                        collected_tool_calls.append(
-                            {
-                                "name": tc.function.name,
-                                "args": parsed_args,
-                                "result": tool_result,
-                            }
-                        )
-                        messages.append(
-                            {
-                                "role": "tool",
-                                "content": json.dumps(tool_result, ensure_ascii=False),
-                                "tool_call_id": tc.id,
-                            }
-                        )
-                    continue
-                else:
-                    final_content = assistant_msg.content or ""
-                    cited = self._extract_cited_knowledge(collected_tool_calls, conversation_id)
-                    return {
-                        "content": final_content,
-                        "cited_knowledge": cited,
-                        "tool_calls": collected_tool_calls,
-                    }
-
-            except Exception as e:
-                logger.error("Chat engine error: %s", str(e))
-                return {
-                    "content": f"AI 分析异常：{str(e)[:200]}",
-                    "cited_knowledge": [],
-                    "tool_calls": collected_tool_calls,
-                }
-
+        cited = self._extract_cited_knowledge(collected_tool_calls, conversation_id)
         return {
-            "content": "分析轮次已达上限，请简化问题后重试。",
-            "cited_knowledge": self._extract_cited_knowledge(collected_tool_calls),
+            "content": final_content,
+            "cited_knowledge": cited,
             "tool_calls": collected_tool_calls,
         }
 
