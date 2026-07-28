@@ -124,15 +124,22 @@ python-docx>=1.0.0
 | `get_inspection_tasks` | 巡检任务列表（按区段/状态筛选） |
 | `get_scheduling_recommendations` | Agent 智能调度建议（KPI + 建议列表） |
 
-### 1.7d Chat 角色工具隔离
+### 1.7d Chat 角色工具隔离 + 反幻觉
 
-`domain/roles.py` 每个角色定义 `tools` 白名单 + 负面边界提示词；`chat_engine.py` 按角色过滤传入 LLM 的工具集，防止跨域回答。
+`domain/roles.py` 每个角色定义 `tools` 白名单 + 职责边界 + 回答聚焦 + 数据纪律；`chat_engine.py` 按角色过滤传入 LLM 的工具集，防止跨域回答和幻觉。
 
 | 角色 | 可用工具 |
 |------|----------|
-| 安全分析专家 | `search_knowledge` / `get_trend_data` / `get_device_status` |
+| 安全分析专家 | `search_knowledge` / `get_trend_data` / `get_device_status` / `get_scheduling_recommendations` |
 | 设备维修工程师 | `search_knowledge` / `get_device_health` / `get_inspection_tasks` |
 | 调度指挥官 | `search_knowledge` / `get_trend_data` / `get_scheduling_recommendations` / `get_inspection_tasks` |
+
+**提示词三层约束**：
+- **回答聚焦**：安全专家→位置+风险+处置；设备工程师→设备编号+健康指标+维修动作；调度指挥官→资源+时间窗口+指令
+- **职责边界**：明确不做什么，遇到越界问题引导用户切换角色
+- **数据纪律**：只引用工具返回的真实数据，无数据时明确告知，禁止虚构引用/案例/法规条号
+
+**工具时间格式**：`get_device_status` / `get_device_health` 返回 `YYYY-MM-DD HH:MM:SS` 可读字符串（非 epoch 整数），避免 LLM 自行转换出错。
 
 ### 1.8 数据保留策略
 

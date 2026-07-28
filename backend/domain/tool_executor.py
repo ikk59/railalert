@@ -1,6 +1,7 @@
 """Tool executor for Tool Calling - dispatches tool calls to implementations."""
 import json
 import logging
+from datetime import datetime
 from typing import Any, Dict, List
 
 import db
@@ -221,7 +222,10 @@ async def _get_device_status(args: Dict[str, Any]) -> Dict[str, Any]:
                     "last_alarm_level": None,
                 }
             devices[did]["total_alerts"] += 1
-            devices[did]["last_alert"] = event.get("timestamp") or event.get("created_at")
+            ts = event.get("timestamp")
+            devices[did]["last_alert"] = (
+                datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else event.get("created_at")
+            )
             devices[did]["last_alarm_level"] = event.get("alarm_level")
 
         return {"status": "ok", "devices": list(devices.values())}
@@ -249,7 +253,10 @@ async def _get_device_health(args: Dict[str, Any]) -> Dict[str, Any]:
                     "fault_count_7d": 0,
                 }
             devices[did]["status"] = event.get("device_status", "unknown")
-            devices[did]["last_seen"] = event.get("timestamp") or event.get("created_at")
+            ts = event.get("timestamp")
+            devices[did]["last_seen"] = (
+                datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S") if ts else event.get("created_at")
+            )
             if event.get("device_status") == "fault":
                 devices[did]["fault_count_7d"] += 1
 
