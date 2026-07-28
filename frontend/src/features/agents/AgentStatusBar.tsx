@@ -6,7 +6,7 @@ export default function AgentStatusBar({ stats }: { stats: AgentStats | null }) 
   if (!stats) return null;
   const pipelineCount = stats.by_agent?.["orchestrator"] ?? 0;
   return (
-    <div className="flex items-center gap-4 px-4 py-2 mb-3 border border-[#e2e8f0] bg-[#ffffff] font-mono text-[11px] overflow-x-auto">
+    <div className="flex items-center gap-4 px-4 py-2 mb-3 border border-[#e2e8f0] bg-[#ffffff] font-mono text-[13px] overflow-x-auto">
       <div className="flex items-center gap-1.5 text-[#0066ff] shrink-0">
         <Bot size={14} />
         <span className="uppercase tracking-wider">Agent</span>
@@ -45,7 +45,7 @@ export default function AgentStatusBar({ stats }: { stats: AgentStats | null }) 
         <>
           <span className="text-[#64748b]">|</span>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[11px] text-[#64748b] uppercase">Pipeline</span>
+            <span className="text-[13px] text-[#64748b] uppercase">Pipeline</span>
             {AGENT_DEFS.map((a) => (
               <span
                 key={a.id}
@@ -53,7 +53,7 @@ export default function AgentStatusBar({ stats }: { stats: AgentStats | null }) 
                 title={`${a.name}: ${pipelineCount} 次`}
               >
                 <span style={{ color: a.color }}>{a.icon}</span>
-                <span className="text-[11px]" style={{ color: a.color }}>{pipelineCount}</span>
+                <span className="text-[13px]" style={{ color: a.color }}>{pipelineCount}</span>
               </span>
             ))}
           </div>

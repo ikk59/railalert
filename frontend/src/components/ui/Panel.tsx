@@ -27,13 +27,13 @@ export default function Panel({
             {title}
           </h2>
           {code && (
-            <span className="font-mono text-[11px] text-[#64748b] tracking-wider truncate">
+            <span className="font-mono text-[13px] text-[#64748b] tracking-wider truncate">
               [{code}]
             </span>
           )}
         </div>
         {right && (
-          <div className="flex items-center gap-2 text-[11px] font-mono text-[#475569] uppercase tracking-wider">
+          <div className="flex items-center gap-2 text-[13px] font-mono text-[#475569] uppercase tracking-wider">
             {right}
           </div>
         )}

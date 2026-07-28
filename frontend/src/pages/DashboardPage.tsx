@@ -120,12 +120,12 @@ export default function DashboardPage() {
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: c.dot }} />
-                      <span className="font-mono text-[11px] text-[#475569] truncate">{a.install_position}</span>
-                      <span className="font-mono text-[11px] text-[#64748b] truncate">{a.foreign_body_type}</span>
+                      <span className="font-mono text-[13px] text-[#475569] truncate">{a.install_position}</span>
+                      <span className="font-mono text-[13px] text-[#64748b] truncate">{a.foreign_body_type}</span>
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
                       <AgentDots event={a} />
-                      <span className="font-mono text-[11px] tabular-nums text-[#64748b]">
+                      <span className="font-mono text-[13px] tabular-nums text-[#64748b]">
                         {formatTime(a.timestamp)}
                       </span>
                     </span>
@@ -152,8 +152,8 @@ export default function DashboardPage() {
               {devices.map((d) => (
                 <li key={d.device_id} className="flex items-center justify-between">
                   <span className="flex items-center gap-2 min-w-0">
-                    <span className="font-mono text-[11px] text-[#475569] truncate">{d.device_name}</span>
-                    <span className="font-mono text-[11px] text-[#64748b]">{d.device_id}</span>
+                    <span className="font-mono text-[13px] text-[#475569] truncate">{d.device_name}</span>
+                    <span className="font-mono text-[13px] text-[#64748b]">{d.device_id}</span>
                   </span>
                   <StatusLight tone={d.device_status === "online" ? "emerald" : "red"} size={7} />
                 </li>

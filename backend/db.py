@@ -218,7 +218,7 @@ def _shift_date(value: str, offset_days: int) -> str:
 
 
 def _compute_inspection_offset(inspections: List[Dict[str, Any]]) -> int:
-    """Compute day offset so the earliest planned_start lands ~6 days ago.
+    """Compute day offset so the earliest planned_start lands ~2 days ago.
 
     Returns 0 if no parseable date is found.
     """
@@ -237,7 +237,7 @@ def _compute_inspection_offset(inspections: List[Dict[str, Any]]) -> int:
     if not dates:
         return 0
     earliest = min(dates)
-    target = datetime.now() - timedelta(days=6)
+    target = datetime.now() - timedelta(days=2)
     return (target.date() - earliest.date()).days
 
 

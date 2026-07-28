@@ -29,7 +29,7 @@ sc query mosquitto
 
 > 首次使用需下载安装：https://mosquitto.org/download/
 >
-> ⚠️ Broker 地址默认 `10.183.234.253:1883`，可通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 覆盖（v3.3.0）。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据（`/health` 的 `mqtt_connected` 字段反映连接状态）。
+> ⚠️ Broker 地址默认 `10.183.234.253:1883`，可通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 覆盖。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据（`/health` 的 `mqtt_connected` 字段反映连接状态）。
 
 ### 2. 启动后端服务
 
@@ -66,7 +66,7 @@ npm run dev
 
 ---
 
-## Demo Mode（无需硬件，v3.3.0，v4.1.0 增强）
+## Demo Mode（无需硬件）
 
 无 MQTT Broker / 边缘设备时，启用 Demo Mode 自动生成模拟检测事件（10 台设备，4 秒/条，走同一处理管线）：
 
@@ -81,11 +81,11 @@ conda activate rail_ai
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-> v4.1.0 增强：启动时自动回填 15 条历史事件（0-72h），确保趋势图（AreaTrendChart）有多个时间桶正常显示。
+> 启动时自动回填 15 条历史事件（0-72h），确保趋势图（AreaTrendChart）有多个时间桶正常显示。
 >
 > 连接真实硬件时设 `DEMO_MODE=false`（默认）。
 
-## 容器化部署（一键演示，v3.3.0）
+## 容器化部署（一键演示）
 
 ```bash
 docker-compose up --build
@@ -116,12 +116,12 @@ DASHSCOPE_API_KEY=sk-your-actual-api-key
 | 变量 | 必填 | 默认值 | 说明 |
 |------|------|--------|------|
 | `DASHSCOPE_API_KEY` | 是 | — | 阿里云百炼 API Key，用于 AI 分析 / 对话 / 视觉 / Embedding（备选）|
-| `MQTT_BROKER` | 否 | `10.183.234.253` | MQTT Broker 地址（v3.3.0） |
-| `MQTT_PORT` | 否 | `1883` | MQTT Broker 端口（v3.3.0） |
-| `MQTT_TOPIC` | 否 | `railway/foreign_body/detect` | 订阅主题（v3.3.0） |
-| `DEMO_MODE` | 否 | `false` | 启用后自动生成模拟检测事件，无需 MQTT Broker（v3.3.0） |
+| `MQTT_BROKER` | 否 | `10.183.234.253` | MQTT Broker 地址 |
+| `MQTT_PORT` | 否 | `1883` | MQTT Broker 端口 |
+| `MQTT_TOPIC` | 否 | `railway/foreign_body/detect` | 订阅主题 |
+| `DEMO_MODE` | 否 | `false` | 启用后自动生成模拟检测事件，无需 MQTT Broker |
 | `ALLOWED_ORIGINS` | 否 | `http://localhost:3000` | CORS 允许来源（逗号分隔多源） |
-| `EMBEDDING_PROVIDER` | 否 | `ollama` | RAG Embedding 提供方：`ollama` / `dashscope`（v3.3.0） |
+| `EMBEDDING_PROVIDER` | 否 | `ollama` | RAG Embedding 提供方：`ollama` / `dashscope` |
 | `OLLAMA_URL` / `OLLAMA_EMBEDDING_MODEL` | 否 | — | Ollama 地址与嵌入模型（`EMBEDDING_PROVIDER=ollama` 时） |
 
 ### 前端
@@ -130,7 +130,7 @@ DASHSCOPE_API_KEY=sk-your-actual-api-key
 |------|------|--------|
 | `BACKEND_URL` | Vite proxy 目标地址（`vite.config.ts`） | `http://localhost:8000` |
 
-> v4.0.0 起 `VITE_USE_MOCK` 已删除；所有数据走后端 API，Demo 模式由后端 `DEMO_MODE=true` 驱动。
+> `VITE_USE_MOCK` 已删除；所有数据走后端 API，Demo 模式由后端 `DEMO_MODE=true` 驱动。
 
 ---
 
@@ -155,9 +155,9 @@ npm run build
 npm run preview
 ```
 
-> ⚠️ `npm run start` 已删除（v2.3 前后）。如需在生产环境 serve `dist/`，自行用 nginx / caddy / Node `serve` 等。
+> ️ `npm run start` 已删除。如需在生产环境 serve `dist/`，自行用 nginx / caddy / Node `serve` 等。
 >
-> ⚠️ `npm run clean` 已删除（v2.3 前后）。如需清理 `dist/`，自行使用：
+> ⚠️ `npm run clean` 已删除。如需清理 `dist/`，自行使用：
 > ```powershell
 > Remove-Item -Recurse -Force dist
 > ```
@@ -196,7 +196,7 @@ pip install -r requirements.txt
 1. 检查 Mosquitto 服务是否运行：`sc query mosquitto`
 2. 访问 `/health` 查看 `mqtt_connected` 字段确认连接状态
 3. 后端日志中是否有 `[MQTT] 连接 Broker 失败` 错误
-4. 修改 Broker 地址：设置环境变量 `MQTT_BROKER` / `MQTT_PORT`（v3.3.0，无需改代码）
+4. 修改 Broker 地址：设置环境变量 `MQTT_BROKER` / `MQTT_PORT`（无需改代码）
 5. 无 Broker 环境可改用 Demo Mode（`DEMO_MODE=true`）演示
 
 ### AI 分析失败

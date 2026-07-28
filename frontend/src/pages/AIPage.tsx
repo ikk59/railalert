@@ -145,10 +145,10 @@ export default function AIPage() {
       <div className="grid gap-3 h-[calc(100vh-320px)]" style={{ gridTemplateColumns: "260px 1fr" }}>
         <Panel title="对话" code="CHAT" className="flex flex-col overflow-hidden">
           <div className="flex items-center justify-between mb-2">
-            <span className="font-mono text-[11px] text-[#64748b] uppercase tracking-wider">对话历史</span>
+            <span className="font-mono text-[13px] text-[#64748b] uppercase tracking-wider">对话历史</span>
             <button
               onClick={newConversation}
-              className="flex items-center gap-1 px-1.5 py-0.5 font-mono text-[11px] border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] transition-colors"
+              className="flex items-center gap-1 px-1.5 py-0.5 font-mono text-[13px] border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] transition-colors"
               style={{ borderRadius: 2 }}
             >
               <Plus size={10} /> 新对话
@@ -180,15 +180,15 @@ export default function AIPage() {
                     </div>
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-mono text-[11px] text-[#0f172a] truncate">{conv.title}</div>
+                    <div className="font-mono text-[13px] text-[#0f172a] truncate">{conv.title}</div>
                     <div className="flex items-center gap-1 mt-0.5">
                       <span
-                        className="font-mono text-[11px] px-1 py-px"
+                        className="font-mono text-[13px] px-1 py-px"
                         style={{ color: roleColor, background: `${roleColor}15`, borderRadius: 2 }}
                       >
                         {roleName}
                       </span>
-                      <span className="text-[11px] text-[#64748b]">
+                      <span className="text-[13px] text-[#64748b]">
                         {conv.created_at?.slice(5, 16).replace("T", " ")}
                         {conv.updated_at && conv.updated_at !== conv.created_at
                           ? ` · ${conv.updated_at.slice(5, 16).replace("T", " ")}`
@@ -209,7 +209,7 @@ export default function AIPage() {
               );
             })}
             {conversations.length === 0 && (
-              <div className="text-[11px] text-[#64748b] text-center py-4 font-mono">
+              <div className="text-[13px] text-[#64748b] text-center py-4 font-mono">
                 [ 点击"新对话"开始 ]
               </div>
             )}
@@ -217,11 +217,11 @@ export default function AIPage() {
 
           <div className="mt-2 pt-2 border-t border-[#e2e8f0]">
             <div className="flex items-center justify-between mb-1">
-              <span className="font-mono text-[11px] text-[#64748b] uppercase tracking-wider">新对话角色</span>
+              <span className="font-mono text-[13px] text-[#64748b] uppercase tracking-wider">新对话角色</span>
               <button
                 onClick={openExportDialog}
                 disabled={conversations.length === 0}
-                className="flex items-center gap-1 px-1.5 py-0.5 font-mono text-[11px] border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] transition-colors disabled:opacity-30"
+                className="flex items-center gap-1 px-1.5 py-0.5 font-mono text-[13px] border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] transition-colors disabled:opacity-30"
                 style={{ borderRadius: 2 }}
               >
                 <FileDown size={10} /> 导出报告
@@ -237,7 +237,7 @@ export default function AIPage() {
                     key={role.key}
                     onClick={() => selectRole(role.key)}
                     title={role.name}
-                    className={`flex-1 flex items-center justify-center gap-1 px-1 py-1.5 font-mono text-[11px] transition-colors ${
+                    className={`flex-1 flex items-center justify-center gap-1 px-1 py-1.5 font-mono text-[13px] transition-colors ${
                       isActive ? "text-[#0f172a]" : "text-[#64748b] hover:text-[#475569]"
                     }`}
                     style={{
@@ -292,7 +292,7 @@ export default function AIPage() {
                 className="w-16 h-16 object-contain bg-[#e2e8f0]"
                 style={{ borderRadius: 2 }}
               />
-              <span className="flex-1 font-mono text-[11px] text-[#64748b]">图片已附加</span>
+              <span className="flex-1 font-mono text-[13px] text-[#64748b]">图片已附加</span>
               <button onClick={() => setImagePreview(null)} className="text-[#64748b] hover:text-[#dc2626]">
                 <X size={14} />
               </button>
@@ -325,7 +325,7 @@ export default function AIPage() {
             <button
               onClick={handleSubmit}
               disabled={isLoading || (!inputValue.trim() && !imagePreview)}
-              className="px-4 py-2 font-mono text-[11px] uppercase tracking-wider border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 font-mono text-[13px] uppercase tracking-wider border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               发送
             </button>
@@ -370,10 +370,10 @@ function AgentOverviewPanel({
         onClick={onToggle}
         className="w-full flex items-center justify-between px-3 py-2 hover:bg-[#f1f5f9] transition-colors"
       >
-        <span className="flex items-center gap-2 font-mono text-[11px] tracking-wider text-[#0066ff] uppercase">
+        <span className="flex items-center gap-2 font-mono text-[13px] tracking-wider text-[#0066ff] uppercase">
           Agent 编排概览
         </span>
-        <span className="flex items-center gap-1 font-mono text-[11px] text-[#64748b]">
+        <span className="flex items-center gap-1 font-mono text-[13px] text-[#64748b]">
           {collapsed ? "展开" : "折叠"}
           {collapsed ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
         </span>
@@ -395,8 +395,8 @@ function AgentOverviewPanel({
                   {agent.icon}
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <span className="font-mono text-[11px] text-[#0f172a] truncate">{agent.name}</span>
-                  <span className="font-mono text-[11px]" style={{ color: agent.color }}>
+                  <span className="font-mono text-[13px] text-[#0f172a] truncate">{agent.name}</span>
+                  <span className="font-mono text-[13px]" style={{ color: agent.color }}>
                     今日 {byAgent[agent.id] ?? 0} 次
                   </span>
                 </div>
@@ -406,7 +406,7 @@ function AgentOverviewPanel({
 
           {recentAlerts.length > 0 && (
             <div>
-              <div className="font-mono text-[11px] text-[#64748b] uppercase tracking-wider mb-1.5">最近协作记录</div>
+              <div className="font-mono text-[13px] text-[#64748b] uppercase tracking-wider mb-1.5">最近协作记录</div>
               <div className="flex flex-col gap-1">
                 {recentAlerts.map((alert) => (
                   <div
@@ -414,14 +414,14 @@ function AgentOverviewPanel({
                     className="flex items-center justify-between border border-[#e2e8f0] px-2 py-1.5"
                     style={{ borderRadius: 2 }}
                   >
-                    <span className="font-mono text-[11px] text-[#475569]">{alert.alarm_id}</span>
+                    <span className="font-mono text-[13px] text-[#475569]">{alert.alarm_id}</span>
                     <span className="flex items-center gap-1">
                       {AGENT_DEFS.map((agent) => {
                         const sd = alert.sub_decisions?.find((s) => s.agent_id === agent.id);
                         return (
                           <span
                             key={agent.id}
-                            className="font-mono text-[11px] px-1 py-px"
+                            className="font-mono text-[13px] px-1 py-px"
                             style={{
                               color: sd ? agent.color : "#64748b",
                               background: sd ? `${agent.color}15` : "transparent",

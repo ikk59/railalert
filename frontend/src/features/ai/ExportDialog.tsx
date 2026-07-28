@@ -48,7 +48,7 @@ export default function ExportDialog({
         <div className="flex-1 overflow-y-auto p-4">
           {!exportContent ? (
             <>
-              <div className="font-mono text-[11px] text-[#64748b] uppercase tracking-wider mb-2">
+              <div className="font-mono text-[13px] text-[#64748b] uppercase tracking-wider mb-2">
                 选择要汇总的对话
               </div>
               <div className="flex flex-col gap-1">
@@ -70,10 +70,10 @@ export default function ExportDialog({
                         <Square size={14} className="text-[#64748b] flex-shrink-0" />
                       )}
                       <div className="flex-1 min-w-0">
-                        <div className="font-mono text-[11px] text-[#0f172a] truncate">{conv.title}</div>
+                        <div className="font-mono text-[13px] text-[#0f172a] truncate">{conv.title}</div>
                       </div>
                       <span
-                        className="font-mono text-[11px] px-1 py-px flex-shrink-0"
+                        className="font-mono text-[13px] px-1 py-px flex-shrink-0"
                         style={{ color, background: `${color}15`, borderRadius: 2 }}
                       >
                         {getRoleName(conv.role)}
@@ -86,7 +86,7 @@ export default function ExportDialog({
                 <button
                   onClick={onGenerate}
                   disabled={selectedIds.size === 0 || isExporting}
-                  className="px-4 py-2 font-mono text-[11px] border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-4 py-2 font-mono text-[13px] border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   style={{ borderRadius: 3 }}
                 >
                   {isExporting ? "生成中..." : `生成报告 (${selectedIds.size})`}
@@ -96,8 +96,8 @@ export default function ExportDialog({
           ) : (
             <>
               <div className="flex items-center justify-between mb-2">
-                <span className="font-mono text-[11px] text-[#64748b] uppercase tracking-wider">报告预览</span>
-                <span className="font-mono text-[11px] text-[#64748b]">{exportFilename}</span>
+                <span className="font-mono text-[13px] text-[#64748b] uppercase tracking-wider">报告预览</span>
+                <span className="font-mono text-[13px] text-[#64748b]">{exportFilename}</span>
               </div>
               <div className="bg-[#e2e8f0] border border-[#e2e8f0] p-3 overflow-y-auto max-h-[400px] prose-content text-xs text-[#475569] leading-relaxed" style={{ borderRadius: 4 }}>
                 <ReactMarkdown>{exportContent}</ReactMarkdown>
@@ -105,7 +105,7 @@ export default function ExportDialog({
               <div className="mt-4 flex justify-end gap-2">
                 <button
                   onClick={onDownload}
-                  className="flex items-center gap-1 px-4 py-2 font-mono text-[11px] border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors"
+                  className="flex items-center gap-1 px-4 py-2 font-mono text-[13px] border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors"
                   style={{ borderRadius: 3 }}
                 >
                   <FileDown size={12} /> 下载 .md

@@ -5,7 +5,7 @@ import { Bot, Clock, CheckCircle, XCircle, Eye } from "lucide-react";
 export default function AgentStatusBar({ stats }: { stats: AgentStats | null }) {
   if (!stats) return null;
   return (
-    <div className="flex items-center gap-4 px-4 py-2 mb-3 border border-[#e2e8f0] bg-[#ffffff] font-mono text-[11px] overflow-x-auto">
+    <div className="flex items-center gap-4 px-4 py-2 mb-3 border border-[#e2e8f0] bg-[#ffffff] font-mono text-[13px] overflow-x-auto">
       <div className="flex items-center gap-1.5 text-[#0066ff] shrink-0">
         <Bot size={14} />
         <span className="uppercase tracking-wider">Agent</span>

@@ -50,7 +50,7 @@ export default function StatusLight({
       </span>
       {label && (
         <span
-          className="font-mono text-[11px] uppercase tracking-wider"
+          className="font-mono text-[13px] uppercase tracking-wider"
           style={{ color: color }}
         >
           {label}

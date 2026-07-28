@@ -18,7 +18,7 @@ export default function KpiCard({ label, code, value, unit, tone = "cyan" }: Pro
   return (
     <div className="flex flex-col bg-white border border-[#e2e8f0] p-3 shadow-[0_1px_3px_rgba(0,0,0,0.02)]" style={{ borderRadius: 8 }}>
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-mono uppercase tracking-wider text-[#64748b]">
+        <span className="text-[13px] font-mono uppercase tracking-wider text-[#64748b]">
           {code}
         </span>
         <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />

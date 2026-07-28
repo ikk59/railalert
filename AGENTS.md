@@ -72,6 +72,7 @@ npx tsc -b
 | `frontend/src/types/railway.ts` | 类型定义，影响所有页面 |
 | `frontend/src/features/alerts/*` | 告警域组件（AgentStatusBar / AlertDetail / 决策时间线 / 相似案例） |
 | `frontend/src/features/agents/*` | 多Agent可视化（Pipeline时间线 / Agent状态条） |
+| `frontend/src/features/inspections/*` | 巡检域组件（InspectionGantt / AgentDecisionLog / SchedulingCards / TaskDetailPanel） |
 | `frontend/src/features/knowledge/*` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / constants） |
 
 ---

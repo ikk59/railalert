@@ -8,7 +8,7 @@ export default function PageHeader({ title, code, count }: Props) {
   return (
     <div className="flex items-end justify-between mb-4">
       <div>
-        <div className="font-mono text-[11px] uppercase tracking-[0.25em] text-[#64748b]">
+        <div className="font-mono text-[13px] uppercase tracking-[0.25em] text-[#64748b]">
           {code}
         </div>
         <h1 className="font-display text-xl font-bold tracking-wide text-[#0f172a] mt-1">

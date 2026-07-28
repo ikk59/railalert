@@ -76,7 +76,7 @@ export default function KnowledgeTable({ category, items, selectedId, onSelect }
   return (
     <table className="w-full font-mono text-xs">
       <thead>
-        <tr className="text-left text-[11px] uppercase tracking-wider text-[#64748b] border-b border-[#e2e8f0] sticky top-0 bg-[#ffffff]">
+        <tr className="text-left text-[13px] uppercase tracking-wider text-[#64748b] border-b border-[#e2e8f0] sticky top-0 bg-[#ffffff]">
           {columns.map((col) => (
             <th key={col.key} className="py-2 font-normal">
               {col.label}

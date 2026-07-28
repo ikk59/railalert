@@ -1,9 +1,9 @@
-# 代码实际状态快照（v4.1.0）
+# 代码实际状态快照（v4.3.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-07-26
-> 适用版本：v4.1.0（多Agent协同决策系统 + 明亮主题迁移）
+> 快照日期：2026-07-28
+> 适用版本：v4.3.0（巡检页重构 — 排程表驱动的巡检调度中心）
 
 ---
 
@@ -17,8 +17,8 @@
 | `routers/` | HTTP 路由层（events / inspections / analytics / knowledge / alerts / chat / agents 七个业务域） |
 | `openai_client.py` | 共享 AsyncOpenAI 单例 + 模型名常量（TEXT_MODEL=qwen-turbo / VL_MODEL=qwen-vl-plus） |
 | `rate_limit.py` | slowapi 限流器单例（供 main 与 routers 共享） |
-| `db.py` | SQLite 持久化（8张表 + 迁移 + 种子） |
-| `data/seed/` | 种子数据（inspections.json / knowledge.json，随 backend 入库） |
+| `db.py` | SQLite 持久化（8张表 + 迁移 + 种子）；`_compute_inspection_offset` 偏移目标 ~2d（使种子巡检数据落在 now-2d ~ now+3d 范围） |
+| `data/seed/` | 种子数据（inspections.json: 30条任务/11资源 / knowledge.json，随 backend 入库） |
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
 | `domain/` | 业务逻辑层（agent.py / orchestrator.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py） |
@@ -125,7 +125,7 @@ python-docx>=1.0.0
 
 > 定时清理每 6 小时执行；手动清理 `POST /api/admin/cleanup`。清理后 `VACUUM` 回收空间。
 
-### 1.9 知识库增强（v3.6.0 ~ v3.8.0）
+### 1.9 知识库
 
 - **引用热度**：`reference_count` 列，Agent/Chat 调用 `search_knowledge` 时实时 +1
 - **引用日志**：`knowledge_references` 表记录每次引用的来源、source_id、alarm_id
@@ -136,7 +136,7 @@ python-docx>=1.0.0
 - **条目 CRUD**：`POST/PUT/DELETE /api/knowledge` + 向量索引同步重建
 - **文档上传**：`POST /api/knowledge/upload`（TXT/MD/DOCX，≤5MB）自动切块入向量库
 
-### 1.10 巡检智能调度（v3.9.0）
+### 1.10 巡检智能调度
 
 | 组件 | 说明 |
 |------|------|
@@ -144,7 +144,7 @@ python-docx>=1.0.0
 | API | `GET /api/inspections/scheduling` → `{kpis, recommendations[], generated_at}` |
 | 关联键 | 告警 `rail_section` 与巡检任务 `rail_section` 共享区段字段 |
 
-**调度逻辑**：按 `rail_section` 聚合近 7 天告警（计数 + 等级加权），比对巡检覆盖（covered / stale / ok / none），评分判定 urgency（high / medium / low），输出中文理由 + 建议动作。
+**调度逻辑**：按 `rail_section` 聚合近 7 天告警（计数 + 等级加权），比对巡检覆盖（covered / stale / ok / none），评分判定 urgency（high / medium / low），输出中文理由 + 建议动作。设计为纯规则而非 LLM，与"规则优先 → AI 兜底"的 Agent 哲学一致。
 
 **KPI 定义**：
 
@@ -155,11 +155,13 @@ python-docx>=1.0.0
 | 今日异常 | 今日检测事件数 |
 | 待巡检 | `status="待执行"` 的巡检任务数 |
 
-### 1.11 重构除债（v4.0.0）
+### 1.11 重构除债
 
 `main.py` 从 1138 行拆为 ~280 行 + 6 个 router 模块；AsyncOpenAI 客户端统一单例；种子数据迁入 `backend/data/seed/`；删除死代码（`domain/ai.py`、`domain/vision.py`、`domain/detection.py`、前端 `mocks/` 整目录等）；Demo 置信度区间与规则阈值对齐；前端 mock 体系整体移除。
 
-### 1.12 多Agent协同决策（v4.1.0）
+### 1.12 多Agent协同决策
+
+4-Agent 编排器（感知 → 知识 → 风险 → 决策），按序执行 SpecialistAgent 收集 SubDecision 后聚合最终决策。感知/知识 Agent 走规则+工具（零 LLM 成本），风险/决策 Agent 走 LLM。
 
 | 组件 | 说明 |
 |------|------|
@@ -172,17 +174,35 @@ python-docx>=1.0.0
 | 规则短路 | 低置信度（<0.3）→ ignore；一般告警高置信度（>0.9）→ confirm |
 | 降级链 | AI 异常/超时 → escalate（置信度 0.3）；编排器决策失败 → escalate |
 
-### 1.13 明亮主题迁移 + Post-Theme 修复（v4.1.0）
+### 1.13 明亮主题迁移 + Post-Theme 修复
 
 从深色 SCADA 迁移到半亮混合主题（~40 文件），随后修复 5 项视觉/数据问题：
 
 | 修复项 | 说明 |
 |--------|------|
-| RailwayMap 位置 | 从 DashboardPage 移至 InspectionsPage |
+| RailwayMap 位置 | 从 DashboardPage 移至 InspectionsPage（v4.3.0 已删除，被甘特图替代） |
 | 告警频率趋势图 | `demo_mode.py` 启动回填 15 条历史事件（0-72h） |
 | "决策历史"标题 | 改为"Agent 决策分析" |
 | SimilarCases 百分比 | fallback 评分改为按关键词匹配数差异化（0.45-0.92） |
 | 知识库分类差异化 | KnowledgeDetail 添加分类色带 + 内联分类/状态标签 |
+
+### 1.14 巡检页重构
+
+从"数据卡片 + 静态地图 + 三栏任务列表"重构为**排程表驱动的巡检调度中心**：
+
+| 组件 | 说明 |
+|------|------|
+| `features/inspections/InspectionGantt.tsx` | ECharts custom series 甘特图（资源×时间排程），支持 1d/3d/7d 时间切换、bar 点击选详情、当前时间竖线、进度双色填充、已取消虚线、区段缩写标签、资源负载标签（≥4 标红）、区段告警密度热力条 |
+| `features/inspections/AgentDecisionLog.tsx` | Agent 决策日志通知条（pill 横向排列，复用 `rec.reason`，按 coverage 加 emoji 前缀） |
+| `features/inspections/SchedulingCards.tsx` | 调度建议卡片（含"同意执行"/"忽略"按钮，同意后甘特图新增 bar） |
+| `features/inspections/TaskDetailPanel.tsx` | 任务详情面板（从旧 InspectionsPage 提取，带关闭按钮） |
+| `pages/InspectionsPage.tsx` | 重写：整合以上 4 组件 + 状态管理（timeRange/approvedIds/dismissedIds） |
+| `utils/format.ts` | 新增 `parseDt()`（与后端 `_parse_dt` 对齐，解析 `YYYY-MM-DD HH:MM`） |
+| `backend/db.py` | `_compute_inspection_offset` 偏移目标从 6d 改为 2d（唯一后端改动） |
+| `data/seed/inspections.json` | 重写：30 条任务、11 个资源（3 无人机 + 8 人工） |
+| `components/ui/RailwayMap.tsx` | 删除（仅原 InspectionsPage 使用） |
+
+**零 API 改动**（前端 `onApprove` 创建的任务仅在前端 state 存活，刷新失效）。
 
 ---
 
@@ -197,12 +217,13 @@ python-docx>=1.0.0
 | `features/alerts/` | 告警域组件（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases / constants） |
 | `features/agents/` | 多Agent可视化（AgentPipelineTimeline / AgentStatusBar / constants） |
 | `features/ai/` | AI 域组件（MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog） |
+| `features/inspections/` | 巡检域组件（InspectionGantt / AgentDecisionLog / SchedulingCards / TaskDetailPanel） |
 | `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline） |
 | `components/` | UI 组件（Layout / SideNav / TopBar / ui 小组件） |
 | `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList） |
 | `services/api.ts` | HTTP + SSE 客户端（直连后端，无 mock 分支） |
 | `types/railway.ts` | TypeScript 类型定义 |
-| `utils/format.ts` | 共享时间格式化 |
+| `utils/format.ts` | 共享时间格式化（formatTime / formatIsoMinute / parseDt） |
 
 ### 2.2 依赖（package.json）
 
@@ -233,9 +254,9 @@ python-docx>=1.0.0
 |------|------|--------|
 | `BACKEND_URL` | Vite proxy 目标 | `http://localhost:8000` |
 
-> v4.0.0 起 `VITE_USE_MOCK` 与 mock 体系已整体删除；纯前端演示统一用后端 `DEMO_MODE=true`。
+> `VITE_USE_MOCK` 与 mock 体系已整体删除；纯前端演示统一用后端 `DEMO_MODE=true`。
 
-### 2.5 视觉风格（v4.1.0 半亮混合主题）
+### 2.5 视觉风格
 
 | 项目 | 值 |
 |------|-----|

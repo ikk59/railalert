@@ -14,7 +14,7 @@
 | 入口 | `backend/main.py` |
 | 启动命令 | `uvicorn main:app --reload --host 0.0.0.0 --port 8000` |
 | Swagger 文档 | http://localhost:8000/docs |
-| CORS | 由 `ALLOWED_ORIGINS` env 控制（逗号分隔多源），默认 `http://localhost:3000`（v2.5.0 收紧） |
+| CORS | 由 `ALLOWED_ORIGINS` env 控制（逗号分隔多源），默认 `http://localhost:3000` |
 
 ---
 
@@ -36,7 +36,7 @@
 
 ### GET `/health`
 
-健康检查 + 运行状态（v2.5.1 增强）。
+健康检查 + 运行状态。
 
 **响应示例**：
 ```json
@@ -55,7 +55,7 @@
 }
 ```
 
-> v3.3.0 已增加 `mqtt_connected` 字段，实时反映 MQTT Broker 连接状态。
+> 增加 `mqtt_connected` 字段，实时反映 MQTT Broker 连接状态。
 
 ---
 
@@ -104,7 +104,7 @@ SSE 流包含两类消息，通过 `type` 字段区分：
 data: {"device_id":"rail_cam_01","alarm_id":"rail_cam_01_1713340800",...}\n\n
 ```
 
-2. **Agent 流水线中间事件**（v4.1.0 新增，`type: "agent_pipeline_progress"`）：
+2. **Agent 流水线中间事件**（增，`type: "agent_pipeline_progress"`）：
 ```
 data: {"type":"agent_pipeline_progress","alarm_id":"rail_cam_01_1713340800","agent_id":"perception","agent_name":"感知Agent","duration_ms":5,"status":"success"}\n\n
 ```
@@ -132,7 +132,7 @@ eventSource.onmessage = (event) => {
 
 ### GET `/api/inspections`
 
-获取全部巡检任务列表（v2.6.5 实现）。
+获取全部巡检任务列表。
 
 **响应示例**：
 ```json
@@ -163,11 +163,11 @@ eventSource.onmessage = (event) => {
 
 **说明**：
 - 数据来自 SQLite `inspections` 表
-- 后端启动时若表为空，自动从 `backend/data/seed/inspections.json` 导入种子数据（v4.0.0 起种子随后端自包含）
+- 后端启动时若表为空，自动从 `backend/data/seed/inspections.json` 导入种子数据
 
 ---
 
-### GET `/api/inspections/scheduling`（v3.9.0）
+### GET `/api/inspections/scheduling`
 
 Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比对各区段巡检覆盖情况，输出巡检页 KPI 与调度建议列表。纯规则引擎（零 AI 成本）。
 
@@ -213,7 +213,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 | `recommendations[].coverage` | `covered`（有在途任务）/ `stale`（>3 天未巡检）/ `ok`（3 天内）/ `none`（无记录） |
 | `recommendations[].days_since_inspection` | 距上次完成巡检天数（无记录为 `null`） |
 | `recommendations[].related_task_id` | 该区段在途巡检任务 ID（无则 `null`），前端用于联动高亮 |
-| `recommendations[].agent_source` | 叙事标记：`"decision_agent"`（v4.1.0 新增，表明此建议由决策 Agent 输出） |
+| `recommendations[].agent_source` | 叙事标记：`"decision_agent"`（增，表明此建议由决策 Agent 输出） |
 
 **评分规则**：覆盖缺口（stale/none）+5、在途任务 -3、24h 内 ≥2 起紧急 +6；总分 ≥15 为 high，≥7 为 medium，否则 low。列表按 urgency → weighted_score 降序排列。
 
@@ -226,7 +226,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ### GET `/api/knowledge`
 
-获取知识库全部分类数据（v2.6.5 实现）。
+获取知识库全部分类数据。
 
 **响应示例**：
 ```json
@@ -242,11 +242,11 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 - 数据来自 SQLite `knowledge_items` 表，按 `category` 列分组返回
 - 后端启动时若表为空，自动从 `backend/data/seed/knowledge.json` 导入种子数据
 - 每个条目的业务分类标签保留在 `category` 字段中（如"轨道设备"），存储桶 key 为 JSON 顶层 key（如 `devices`）
-- v3.6.0 起每个条目附带 `reference_count` 字段（Agent/Chat 引用计数）
+- 每个条目附带 `reference_count` 字段（Agent/Chat 引用计数）
 
 ---
 
-### GET `/api/knowledge/search`（v3.6.0）
+### GET `/api/knowledge/search`
 
 语义搜索知识库，向量搜索优先，降级关键词匹配。
 
@@ -276,7 +276,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/knowledge/stats`（v3.6.0）
+### GET `/api/knowledge/stats`
 
 知识库聚合统计。
 
@@ -301,7 +301,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/analytics`（v2.9.0，v3.3.0 扩展）
+### GET `/api/analytics`
 
 数据分析聚合接口，Dashboard 图表数据源。
 
@@ -365,7 +365,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/knowledge/{knowledge_id}/neighbors`（v3.7.0）
+### GET `/api/knowledge/{knowledge_id}/neighbors`
 
 返回与指定知识条目直接关联的 Top-N 邻居节点（同分类 +0.3 / 共享标签 +0.2/个 / 同位置 +0.3 / 同异物 +0.3，weight ≥ 0.3）。
 
@@ -389,7 +389,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/knowledge/{knowledge_id}/citations`（v3.7.0）
+### GET `/api/knowledge/{knowledge_id}/citations`
 
 返回引用了指定知识条目的 Agent/Chat 决策记录。
 
@@ -421,7 +421,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### POST `/api/knowledge`（v3.8.0）
+### POST `/api/knowledge`
 
 创建知识条目。ID 由后端按分类前缀自动生成（`DEV-` / `RPR-` / `REG-` / `CASE-` + 8 位短码）。创建后同步重建向量索引（向量库不可用时静默跳过）。
 
@@ -451,19 +451,19 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### PUT `/api/knowledge/{knowledge_id}`（v3.8.0）
+### PUT `/api/knowledge/{knowledge_id}`
 
 更新知识条目（整体替换），同步重建向量索引。请求体同 POST。**响应**：`200` 返回更新后的条目；`404` ID 不存在。
 
 ---
 
-### DELETE `/api/knowledge/{knowledge_id}`（v3.8.0）
+### DELETE `/api/knowledge/{knowledge_id}`
 
 删除知识条目，同时清除其向量索引和 `knowledge_references` 引用日志。**响应**：`204`；`404` ID 不存在。
 
 ---
 
-### POST `/api/knowledge/upload`（v3.8.0）
+### POST `/api/knowledge/upload`
 
 上传文档（multipart/form-data），解析全文后创建知识条目：全文存入 `description`，文件名存入 `source_file`，自动切块进入向量索引。
 
@@ -481,7 +481,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ### PUT `/api/alerts/{alarm_id}/status`
 
-更新指定告警的人工确认状态（v2.7.0 实现）。
+更新指定告警的人工确认状态。
 
 **请求体**：
 ```json
@@ -516,7 +516,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/alerts`（v3.1.0）
+### GET `/api/alerts`
 
 获取告警列表，包含 Agent 分析建议。
 
@@ -548,7 +548,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/alerts/{alarm_id}/decisions`（v3.1.0）
+### GET `/api/alerts/{alarm_id}/decisions`
 
 获取单条告警的决策历史时间线。
 
@@ -582,7 +582,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/alerts/{alarm_id}/similar-cases`（v3.6.0）
+### GET `/api/alerts/{alarm_id}/similar-cases`
 
 查找与指定告警最相似的 Top-3 历史案例（向量搜索 `cases` 分类）。
 
@@ -605,7 +605,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### POST `/api/alerts/{alarm_id}/review`（v3.1.0）
+### POST `/api/alerts/{alarm_id}/review`
 
 人工审批 Agent 建议。
 
@@ -643,7 +643,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### GET `/api/agent/stats`（v3.1.0，v4.1.0 扩展）
+### GET `/api/agent/stats`
 
 获取 Agent 统计数据。
 
@@ -675,11 +675,11 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 | `rule_count` | 规则引擎处理数 |
 | `ai_count` | AI 分析处理数 |
 | `avg_confidence` | 平均置信度 |
-| `by_agent` | 按 `agent_id` 分组的今日决策计数（v4.1.0 新增） |
+| `by_agent` | 按 `agent_id` 分组的今日决策计数 |
 
 ---
 
-### GET `/api/agents`（v4.1.0）
+### GET `/api/agents`
 
 返回多 Agent 协同系统的 Agent 注册表，包含 4 个 Agent 的元信息。
 
@@ -729,7 +729,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
-### POST `/api/admin/cleanup`（v3.5.0）
+### POST `/api/admin/cleanup`
 
 手动触发数据保留清理，删除过期记录并执行 `VACUUM` 回收磁盘空间。
 
@@ -774,7 +774,7 @@ POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=3
 
 ---
 
-### AI 智能对话（v3.2.0）
+### AI 智能对话
 
 #### GET `/api/chat/roles`
 
@@ -851,24 +851,24 @@ POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=3
 
 ---
 
-> 图片视觉分析：v4.0.0 起独立端点 `/api/vision/analyze` 已删除（前端无调用方），
+> 图片视觉分析：独立端点 `/api/vision/analyze` 已删除（前端无调用方），
 > 图片统一走 chat 消息通道 `POST /api/chat/conversations/{id}/messages`（`image_base64` 字段，VL 模型自动切换）。
 
 ## 规划中的接口
 
 > 以下接口为后续版本待实现，低优先级。
 
-### 知识库文档管理（阶段 4 — ✅ 已完成 v3.8.0）
+### 知识库文档管理（阶段 4 — ✅ 已完成）
 
-> 已在 v3.8.0 实现，见上方正式接口：`POST/PUT/DELETE /api/knowledge`、`POST /api/knowledge/upload`。
-> 语义搜索在 v3.6.0 实现（`GET /api/knowledge/search`）。原规划的独立 `documents` 子端点被"按条目管理"方案取代，未实现。
+> 已在 现，见上方正式接口：`POST/PUT/DELETE /api/knowledge`、`POST /api/knowledge/upload`。
+> 语义搜索在 现（`GET /api/knowledge/search`）。原规划的独立 `documents` 子端点被"按条目管理"方案取代，未实现。
 
 ### 巡检智能化（阶段 5，简化版）
 
 > 摄像头接入搁置，聚焦 Agent 调度。
 
 ```
-GET    /api/inspections/scheduling      → ✅ 已实现 v3.9.0（见上方正式接口）
+GET    /api/inspections/scheduling      → ✅ 已实现（见上方正式接口）
 GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待实现）[{id, title, status, planned_start, agent_notes?}]
 ```
 
@@ -888,13 +888,13 @@ GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待�
 > - ~~`GET /api/knowledge/devices`~~ 等分类独立端点 — 改为统一的 `/api/knowledge/search` 向量搜索
 > - ~~`POST /api/ai-analyze/enhanced`~~ / ~~`GET /api/ai/suggestions`~~ — 已由 `/api/chat/conversations/{id}/messages` 统一替代
 >
-> 以下接口在 v4.0.0 重构中已删除（前端无调用方的死代码）：
+> 以下接口在 重构中已删除（前端无调用方的死代码）：
 > - ~~`POST /api/ai-analyze`~~ — 功能被 Agent 引擎完全覆盖
 > - ~~`POST /api/vision/analyze`~~ — 图片走 chat 消息通道
 > - ~~`GET /latest`~~ / ~~`GET /history`~~ — 由 `/api/events/recent` 统一替代
 > - ~~`GET /api/knowledge/graph`~~ — 由 `/api/knowledge/{id}/neighbors` 微图谱替代
 
-### 演示数据说明（v4.0.0 起）
+### 演示数据说明
 
 > 前端 mock 体系（`src/mocks/` + `VITE_USE_MOCK`）已整体删除。
 > 无硬件演示统一使用后端 `DEMO_MODE=true`（模拟数据流走完整 Agent 管线），
@@ -908,11 +908,11 @@ GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待�
 >
 > 后端 Pydantic 模型 `DetectionData`（20 字段，定义于 `backend/models.py`）在 MQTT 入口做强校验。
 >
-> v2.7.0 新增 `AlertStatusUpdate` 模型（`backend/models.py`），用于 `PUT /api/alerts/{alarm_id}/status` 入参校验。
+> 增 `AlertStatusUpdate` 模型（`backend/models.py`），用于 `PUT /api/alerts/{alarm_id}/status` 入参校验。
 >
-> v3.1.0 新增 `AlertReviewRequest` 模型（`backend/models.py`），用于 `POST /api/alerts/{alarm_id}/review` 入参校验。
+> 增 `AlertReviewRequest` 模型（`backend/models.py`），用于 `POST /api/alerts/{alarm_id}/review` 入参校验。
 
-### Agent 决策字段（v3.1.0）
+### Agent 决策字段
 
 告警事件在 Agent 分析后会附加以下字段：
 

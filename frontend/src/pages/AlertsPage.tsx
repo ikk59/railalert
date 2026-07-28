@@ -8,6 +8,7 @@ import { updateAlertStatus, reviewAlert, getAgentStats } from "@/services/api";
 import type { AlertStatus, ReviewAction, ReviewStatus, AgentStats } from "@/types/railway";
 import AgentStatusBar from "@/features/agents/AgentStatusBar";
 import AlertDetail from "@/features/alerts/AlertDetail";
+import AlertGroupList from "@/features/alerts/AlertGroupList";
 import { ACTION_LABELS, REVIEW_STATUS_LABELS } from "@/features/alerts/constants";
 import { formatTime } from "@/utils/format";
 import { CheckCircle, XCircle, Eye, Clock } from "lucide-react";
@@ -32,6 +33,9 @@ export default function AlertsPage() {
   const [searchParams] = useSearchParams();
   const [levelFilter, setLevelFilter] = useState("all");
   const [reviewFilter, setReviewFilter] = useState("all");
+  const [sectionFilter, setSectionFilter] = useState("all");
+  const [deviceFilter, setDeviceFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"flat" | "grouped">("flat");
   // 支持 /alerts?alarm_id=... 深链（如知识库引用时间线跳转）
   const [selectedId, setSelectedId] = useState<string | null>(
     () => searchParams.get("alarm_id")
@@ -45,13 +49,29 @@ export default function AlertsPage() {
     getAgentStats().then(setAgentStats).catch(() => {});
   }, []);
 
+  const sections = useMemo(() => {
+    const set = new Set(events.map(e => e.rail_section).filter(Boolean));
+    return Array.from(set).sort();
+  }, [events]);
+
+  const devices = useMemo(() => {
+    let src = events;
+    if (sectionFilter !== "all") {
+      src = src.filter(e => e.rail_section === sectionFilter);
+    }
+    const set = new Set(src.map(e => e.device_id).filter(Boolean));
+    return Array.from(set).sort();
+  }, [events, sectionFilter]);
+
   const filtered = useMemo(() => {
     return events.filter((e) => {
       if (levelFilter !== "all" && e.alarm_level !== levelFilter) return false;
       if (reviewFilter !== "all" && e.review_status !== reviewFilter) return false;
+      if (sectionFilter !== "all" && e.rail_section !== sectionFilter) return false;
+      if (deviceFilter !== "all" && e.device_id !== deviceFilter) return false;
       return true;
     });
-  }, [events, levelFilter, reviewFilter]);
+  }, [events, levelFilter, reviewFilter, sectionFilter, deviceFilter]);
 
   const selected = useMemo(() => {
     if (!selectedId) return null;
@@ -122,11 +142,30 @@ export default function AlertsPage() {
       <AgentStatusBar stats={agentStats} />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
+        <select
+          value={sectionFilter}
+          onChange={(ev) => { setSectionFilter(ev.target.value); setDeviceFilter("all"); }}
+          className="px-2 py-1.5 font-mono text-[13px] border border-[#e2e8f0] bg-white text-[#0f172a] focus:outline-none focus:border-[#0066ff]"
+          style={{ borderRadius: 3 }}
+        >
+          <option value="all">全部区段</option>
+          {sections.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <select
+          value={deviceFilter}
+          onChange={(ev) => setDeviceFilter(ev.target.value)}
+          className="px-2 py-1.5 font-mono text-[13px] border border-[#e2e8f0] bg-white text-[#0f172a] focus:outline-none focus:border-[#0066ff]"
+          style={{ borderRadius: 3 }}
+        >
+          <option value="all">全部设备</option>
+          {devices.map(d => <option key={d} value={d}>{d}</option>)}
+        </select>
+        <span className="w-px h-5 bg-[#e2e8f0] mx-1" />
         {LEVEL_FILTERS.map((f) => (
           <button
             key={f.key}
             onClick={() => setLevelFilter(f.key)}
-            className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors ${
+            className={`px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border transition-colors ${
               levelFilter === f.key
                 ? "bg-[#0066ff]/15 border-[#0066ff] text-[#0066ff]"
                 : "border-[#e2e8f0] text-[#475569] hover:border-[#cbd5e1] hover:text-[#0f172a]"
@@ -140,7 +179,7 @@ export default function AlertsPage() {
           <button
             key={f.key}
             onClick={() => setReviewFilter(f.key)}
-            className={`px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border transition-colors flex items-center gap-1 ${
+            className={`px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border transition-colors flex items-center gap-1 ${
               reviewFilter === f.key
                 ? "bg-[#0066ff]/15 border-[#0066ff] text-[#0066ff]"
                 : "border-[#e2e8f0] text-[#475569] hover:border-[#cbd5e1] hover:text-[#0f172a]"
@@ -149,13 +188,36 @@ export default function AlertsPage() {
             {f.icon}
             {f.label}
             {f.key === "pending_review" && pendingCount > 0 && (
-              <span className="ml-1 px-1 py-0 text-[11px] bg-[#0066ff]/20 text-[#0066ff] rounded">
+              <span className="ml-1 px-1 py-0 text-[13px] bg-[#0066ff]/20 text-[#0066ff] rounded">
                 {pendingCount}
               </span>
             )}
           </button>
         ))}
-        <span className="ml-auto font-mono text-[11px] text-[#64748b]">
+        <span className="w-px h-5 bg-[#e2e8f0] mx-1" />
+        <div className="flex items-center border border-[#e2e8f0]" style={{ borderRadius: 3 }}>
+          <button
+            onClick={() => setViewMode("flat")}
+            className={`px-2 py-1 font-mono text-[13px] transition-colors ${
+              viewMode === "flat"
+                ? "bg-[#0066ff]/15 text-[#0066ff]"
+                : "text-[#475569] hover:text-[#0f172a] hover:bg-[#f1f5f9]"
+            }`}
+          >
+            ≡ 平铺
+          </button>
+          <button
+            onClick={() => setViewMode("grouped")}
+            className={`px-2 py-1 font-mono text-[13px] transition-colors border-l border-[#e2e8f0] ${
+              viewMode === "grouped"
+                ? "bg-[#0066ff]/15 text-[#0066ff]"
+                : "text-[#475569] hover:text-[#0f172a] hover:bg-[#f1f5f9]"
+            }`}
+          >
+            ⊞ 分组
+          </button>
+        </div>
+        <span className="ml-auto font-mono text-[13px] text-[#64748b]">
           {filtered.length} / {events.length}
         </span>
       </div>
@@ -163,14 +225,21 @@ export default function AlertsPage() {
       <div className="grid grid-cols-3 gap-3">
         <Panel
           title="告警列表"
-          code="EVENT · DESC"
+          code={viewMode === "grouped" ? "GROUP · VIEW" : "EVENT · DESC"}
           className="col-span-2"
-          right={<span>{isLoading ? "加载中..." : "时间倒序"}</span>}
+          right={<span>{isLoading ? "加载中..." : viewMode === "grouped" ? "按区段分组" : "时间倒序"}</span>}
         >
+          {viewMode === "grouped" ? (
+            <AlertGroupList
+              alerts={filtered}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+          ) : (
           <div className="overflow-y-auto" style={{ maxHeight: "calc(100vh - 320px)" }}>
             <table className="w-full font-mono text-xs">
               <thead>
-                <tr className="text-left text-[11px] uppercase tracking-wider text-[#64748b] border-b border-[#e2e8f0] sticky top-0 bg-[#ffffff]">
+                <tr className="text-left text-[13px] uppercase tracking-wider text-[#64748b] border-b border-[#e2e8f0] sticky top-0 bg-[#ffffff]">
                   <th className="py-2 font-normal">时间</th>
                   <th className="py-2 font-normal">位置</th>
                   <th className="py-2 font-normal">等级</th>
@@ -209,10 +278,10 @@ export default function AlertsPage() {
                         {agentInfo ? (
                           <span className="inline-flex items-center gap-1" style={{ color: agentInfo.color }}>
                             {agentInfo.icon}
-                            <span className="text-[11px]">{agentInfo.label}</span>
+                            <span className="text-[13px]">{agentInfo.label}</span>
                           </span>
                         ) : (
-                          <span className="text-[#64748b] text-[11px]">—</span>
+                          <span className="text-[#64748b] text-[13px]">—</span>
                         )}
                       </td>
                       <td className="py-2">
@@ -226,7 +295,7 @@ export default function AlertsPage() {
                               }}
                             />
                           </div>
-                          <span className="text-[11px] tabular-nums text-[#475569]">
+                          <span className="text-[13px] tabular-nums text-[#475569]">
                             {((e.agent_confidence ?? e.confidence) * 100).toFixed(0)}%
                           </span>
                         </div>
@@ -234,13 +303,13 @@ export default function AlertsPage() {
                       <td className="py-2">
                         {reviewInfo ? (
                           <span
-                            className="text-[11px] px-1.5 py-0.5 border"
+                            className="text-[13px] px-1.5 py-0.5 border"
                             style={{ borderColor: `${reviewInfo.color}40`, color: reviewInfo.color }}
                           >
                             {reviewInfo.label}
                           </span>
                         ) : (
-                          <span className="text-[#64748b] text-[11px]">—</span>
+                          <span className="text-[#64748b] text-[13px]">—</span>
                         )}
                       </td>
                     </tr>
@@ -256,6 +325,7 @@ export default function AlertsPage() {
               </tbody>
             </table>
           </div>
+          )}
         </Panel>
 
         <Panel

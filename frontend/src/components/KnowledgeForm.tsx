@@ -145,14 +145,14 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
     <div className="flex flex-col gap-3">
       {fields.map((f) => (
         <div key={f.key}>
-          <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">
+          <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">
             {f.label}
             {f.required && <span className="text-[#dc2626]"> *</span>}
           </label>
           <input
             type={f.type === "number" ? "number" : f.type === "date" ? "date" : "text"}
             step={f.type === "number" ? "0.01" : undefined}
-            className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors"
+            className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors"
             style={{ borderRadius: 2 }}
             value={values[f.key] ?? ""}
             onChange={(e) => setValues((prev) => ({ ...prev, [f.key]: e.target.value }))}
@@ -162,21 +162,21 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
 
       {category === "devices" && (
         <div>
-          <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">
+          <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">
             技术参数（可选）
           </label>
           <div className="flex flex-col gap-1">
             {specs.map((s, i) => (
               <div key={i} className="flex gap-1 items-center">
                 <input
-                  className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none"
+                  className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none"
                   style={{ borderRadius: 2 }}
                   placeholder="参数名"
                   value={s.key}
                   onChange={(e) => setSpecs((prev) => prev.map((p, j) => j === i ? { ...p, key: e.target.value } : p))}
                 />
                 <input
-                  className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none"
+                  className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none"
                   style={{ borderRadius: 2 }}
                   placeholder="值"
                   value={s.value}
@@ -184,7 +184,7 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
                 />
                 <button
                   onClick={() => setSpecs((prev) => prev.filter((_, j) => j !== i))}
-                  className="text-[#64748b] hover:text-[#dc2626] text-[11px] px-1"
+                  className="text-[#64748b] hover:text-[#dc2626] text-[13px] px-1"
                 >
                   x
                 </button>
@@ -192,7 +192,7 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
             ))}
             <button
               onClick={() => setSpecs((prev) => [...prev, { key: "", value: "" }])}
-              className="font-mono text-[11px] text-[#0066ff] hover:underline text-left"
+              className="font-mono text-[13px] text-[#0066ff] hover:underline text-left"
             >
               + 添加参数
             </button>
@@ -202,28 +202,28 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
 
       {category === "repairs" && (
         <div>
-          <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">
+          <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">
             处置时间线（可选）
           </label>
           <div className="flex flex-col gap-1">
             {timeline.map((t, i) => (
               <div key={i} className="flex gap-1 items-center">
                 <input
-                  className="w-20 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none"
+                  className="w-20 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none"
                   style={{ borderRadius: 2 }}
                   placeholder="阶段"
                   value={t.stage}
                   onChange={(e) => setTimeline((prev) => prev.map((p, j) => j === i ? { ...p, stage: e.target.value } : p))}
                 />
                 <input
-                  className="w-16 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none"
+                  className="w-16 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none"
                   style={{ borderRadius: 2 }}
                   placeholder="时间"
                   value={t.time}
                   onChange={(e) => setTimeline((prev) => prev.map((p, j) => j === i ? { ...p, time: e.target.value } : p))}
                 />
                 <input
-                  className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none"
+                  className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none"
                   style={{ borderRadius: 2 }}
                   placeholder="描述"
                   value={t.description}
@@ -231,7 +231,7 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
                 />
                 <button
                   onClick={() => setTimeline((prev) => prev.filter((_, j) => j !== i))}
-                  className="text-[#64748b] hover:text-[#dc2626] text-[11px] px-1"
+                  className="text-[#64748b] hover:text-[#dc2626] text-[13px] px-1"
                 >
                   x
                 </button>
@@ -239,7 +239,7 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
             ))}
             <button
               onClick={() => setTimeline((prev) => [...prev, { stage: "", description: "", time: "" }])}
-              className="font-mono text-[11px] text-[#0066ff] hover:underline text-left"
+              className="font-mono text-[13px] text-[#0066ff] hover:underline text-left"
             >
               + 添加阶段
             </button>
@@ -250,30 +250,30 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
       {category === "cases" && (
         <div className="flex flex-col gap-2">
           <div>
-            <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">起因（可选）</label>
+            <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">起因（可选）</label>
             <textarea
               rows={2}
-              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
+              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
               style={{ borderRadius: 2 }}
               value={cpr.cause}
               onChange={(e) => setCpr((prev) => ({ ...prev, cause: e.target.value }))}
             />
           </div>
           <div>
-            <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">经过（可选）</label>
+            <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">经过（可选）</label>
             <textarea
               rows={2}
-              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
+              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
               style={{ borderRadius: 2 }}
               value={cpr.process}
               onChange={(e) => setCpr((prev) => ({ ...prev, process: e.target.value }))}
             />
           </div>
           <div>
-            <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">结果（可选）</label>
+            <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">结果（可选）</label>
             <textarea
               rows={2}
-              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
+              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
               style={{ borderRadius: 2 }}
               value={cpr.result}
               onChange={(e) => setCpr((prev) => ({ ...prev, result: e.target.value }))}
@@ -283,21 +283,21 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
       )}
 
       <div>
-        <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">描述</label>
+        <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">描述</label>
         <textarea
           rows={4}
-          className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
+          className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors resize-y"
           style={{ borderRadius: 2 }}
           value={values["description"] ?? ""}
           onChange={(e) => setValues((prev) => ({ ...prev, description: e.target.value }))}
         />
       </div>
-      {error && <div className="font-mono text-[11px] text-[#dc2626]">{error}</div>}
+      {error && <div className="font-mono text-[13px] text-[#dc2626]">{error}</div>}
       <div className="flex justify-end gap-2 pt-1">
         <button
           onClick={onCancel}
           disabled={submitting}
-          className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
+          className="px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
           style={{ borderRadius: 2 }}
         >
           取消
@@ -305,7 +305,7 @@ export default function KnowledgeForm({ category, initial, onSubmit, onCancel, s
         <button
           onClick={handleSubmit}
           disabled={submitting}
-          className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#0066ff] text-[#0066ff] hover:bg-[#0066ff]/10 transition-colors disabled:opacity-40"
+          className="px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border border-[#0066ff] text-[#0066ff] hover:bg-[#0066ff]/10 transition-colors disabled:opacity-40"
           style={{ borderRadius: 2 }}
         >
           {submitting ? "提交中…" : "保存"}
