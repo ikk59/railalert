@@ -83,6 +83,40 @@ def get_knowledge_citations(knowledge_id: str):
     return db.get_knowledge_citations(knowledge_id)
 
 
+@router.get("/api/knowledge/{knowledge_id}/related-alerts")
+def get_knowledge_related_alerts(knowledge_id: str):
+    """Return alerts that cited this knowledge item via Agent decision.
+
+    Response shape: {items: [{alarm_id, alarm_level, device_name,
+    install_position, foreign_body_type, action, confidence, created_at}]}.
+    """
+    alarm_ids = db.get_knowledge_related_alarm_ids(knowledge_id)
+    if not alarm_ids:
+        return {"items": []}
+
+    from storage.repository import detection_repo
+
+    all_events = detection_repo.get_all_with_agent()
+    alarm_id_set = set(alarm_ids)
+    matched = [e for e in all_events if e.get("alarm_id") in alarm_id_set]
+
+    items = []
+    for event in matched:
+        items.append({
+            "alarm_id": event.get("alarm_id"),
+            "alarm_level": event.get("alarm_level"),
+            "device_name": event.get("device_name"),
+            "install_position": event.get("install_position"),
+            "foreign_body_type": event.get("foreign_body_type"),
+            "action": event.get("agent_action"),
+            "confidence": event.get("confidence"),
+            "created_at": event.get("server_time"),
+        })
+
+    items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    return {"items": items}
+
+
 async def _reindex_knowledge_item(item: Dict) -> None:
     """Re-index a single knowledge item in the vector store (delete old chunks + index new).
 

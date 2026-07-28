@@ -13,6 +13,13 @@ import db
 
 logger = logging.getLogger(__name__)
 
+CATEGORY_LABEL = {
+    "devices": "设备档案",
+    "repairs": "维修记录",
+    "regulations": "规章",
+    "cases": "历史案例",
+}
+
 
 class ChatEngine:
     """Multi-turn chat engine with role, vision, and tool calling support."""
@@ -192,6 +199,29 @@ class ChatEngine:
                             "category": item.get("category", ""),
                         }
                     )
+
+        title_lookup: Dict[str, Dict[str, str]] = {}
+        try:
+            all_knowledge = db.get_all_knowledge()
+            for _cat, entries in all_knowledge.items():
+                for entry in entries:
+                    kid = entry.get("id")
+                    if not kid:
+                        continue
+                    title_lookup[kid] = {
+                        "title": entry.get("title", ""),
+                        "category": entry.get("category", entry.get("bucket", "")),
+                    }
+        except Exception as e:
+            logger.warning("构建知识 lookup 失败: %s", e)
+
+        for c in cited:
+            source = c.get("source", "")
+            info = title_lookup.get(source, {})
+            c["title"] = info.get("title", "")
+            cat_key = info.get("category", "") or c.get("category", "")
+            c["full_category"] = CATEGORY_LABEL.get(cat_key, cat_key)
+
         source_ids = [c["source"] for c in cited if c.get("source")]
         db.increment_knowledge_reference_counts(
             source_ids, "chat_message", conversation_id or "unknown"

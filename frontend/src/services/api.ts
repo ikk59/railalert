@@ -14,7 +14,11 @@ import type {
   ChatRole,
   Conversation,
   ChatMessage,
+  RelatedAlert,
+  CitedKnowledgeEntry,
 } from "@/types/railway";
+
+export type { RelatedAlert, CitedKnowledgeEntry };
 
 export async function getRecentEvents(): Promise<RailwayEvent[]> {
   const res = await fetch("/api/events/recent");
@@ -101,6 +105,14 @@ export async function getKnowledgeCitations(
   return res.json();
 }
 
+export async function getRelatedAlerts(
+  knowledgeId: string,
+): Promise<{ items: RelatedAlert[] }> {
+  const res = await fetch(`/api/knowledge/${encodeURIComponent(knowledgeId)}/related-alerts`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 export async function createKnowledge(
   category: string,
   item: Partial<KnowledgeItem>,
@@ -182,6 +194,14 @@ export async function updateAlertStatus(
 
 export async function getAlertDecisions(alarmId: string): Promise<AgentDecisionRecord[]> {
   const res = await fetch(`/api/alerts/${encodeURIComponent(alarmId)}/decisions`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function getCitedKnowledge(
+  alarmId: string,
+): Promise<{ items: CitedKnowledgeEntry[] }> {
+  const res = await fetch(`/api/alerts/${encodeURIComponent(alarmId)}/cited-knowledge`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }

@@ -76,6 +76,7 @@
       "last_maintenance": "2024-06-15",
       "status": "正常",
       "tags": ["摄像头", "AI", "高清"],
+      "reference_count": 2,
       "description": "轨道高清智能摄像头，支持 4K 实时视频流，内置 AI 芯片用于异物检测，算法版本 v2.1.0。",
       "specs": [
         { "key": "分辨率", "value": "4K (3840×2160)" },
@@ -120,6 +121,7 @@
       "last_maintenance": "2024-05-10",
       "status": "离线",
       "tags": ["摄像头", "AI", "桥梁"],
+      "reference_count": 1,
       "description": "桥梁段监测摄像头，近期通信模块故障，已报修。",
       "specs": [
         { "key": "分辨率", "value": "4K (3840×2160)" },
@@ -186,6 +188,7 @@
       "duration": "2 小时",
       "status": "已完成",
       "tags": ["鱼尾板", "更换"],
+      "reference_count": 3,
       "description": "发现鱼尾板裂纹，申请紧急更换。使用 FYJ-60 型号，更换后探伤检测合格。",
       "timeline": [
         { "stage": "发现", "description": "巡检中发现鱼尾板存在可见裂纹", "time": "08:30" },
@@ -262,6 +265,7 @@
       "duration": "进行中",
       "status": "进行中",
       "tags": ["摄像头", "通信", "故障"],
+      "reference_count": 2,
       "description": "桥梁段摄像头通信模块故障，已申请备件，等待更换。",
       "timeline": [
         { "stage": "发现", "description": "系统检测到摄像头信号丢失", "time": "14:00" },
@@ -300,6 +304,7 @@
       "author": "技术部",
       "status": "现行",
       "tags": ["操作规程", "异物检测", "AI"],
+      "reference_count": 5,
       "description": "规定铁路轨道异物检测系统的日常操作流程，包括系统启动、数据监控、告警处置、AI 分析等功能的操作规范。",
       "scope": "适用于全线路轨道异物检测系统的日常操作与维护人员",
       "articles": [
@@ -318,6 +323,7 @@
       "author": "安全部",
       "status": "现行",
       "tags": ["安全", "巡检", "作业规范"],
+      "reference_count": 4,
       "description": "轨道巡检作业的安全要求，包括人员防护装备、作业时间窗口、通信联络、应急处置等内容。",
       "scope": "适用于所有上线巡检作业人员、无人机操作员及安全监督员",
       "articles": [
@@ -336,6 +342,7 @@
       "author": "设备部",
       "status": "现行",
       "tags": ["设备", "维护", "保养"],
+      "reference_count": 2,
       "description": "各类监测设备（摄像头、传感器、通信模块）的定期维护保养规程，包括清洁、校准、更换周期等。",
       "scope": "适用于设备维护人员和技术支持团队",
       "articles": [
@@ -353,6 +360,7 @@
       "author": "调度中心",
       "status": "现行",
       "tags": ["告警", "分级", "处置"],
+      "reference_count": 10,
       "description": "告警三级分类标准（紧急/重要/一般），各级告警的响应时间、处置流程、上报机制。",
       "scope": "适用于调度中心值班人员、工班长及安全管理部门",
       "articles": [
@@ -371,6 +379,7 @@
       "author": "技术部",
       "status": "现行",
       "tags": ["无人机", "巡检", "管理"],
+      "reference_count": 1,
       "description": "无人机巡检任务的申请、审批、执行、数据归档全流程管理办法。",
       "scope": "适用于无人机巡检操作员、任务审批人员及数据管理人员",
       "articles": [

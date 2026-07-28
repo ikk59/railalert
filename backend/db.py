@@ -533,6 +533,59 @@ def get_knowledge_neighbors(knowledge_id: str, top_k: int = 8) -> Dict[str, Any]
         conn.close()
 
 
+def get_knowledge_related_alarm_ids(knowledge_id: str) -> List[str]:
+    """Return distinct alarm_ids that cited this knowledge via agent_decision."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT DISTINCT alarm_id FROM knowledge_references
+               WHERE knowledge_id = ? AND source_type = 'agent_decision' AND alarm_id IS NOT NULL
+               ORDER BY created_at DESC""",
+            (knowledge_id,),
+        ).fetchall()
+        return [r["alarm_id"] for r in rows if r["alarm_id"]]
+    finally:
+        conn.close()
+
+
+def get_knowledge_ids_cited_by_alarm(alarm_id: str) -> List[str]:
+    """Return distinct knowledge_ids cited by any agent_decision of this alarm."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT DISTINCT knowledge_id FROM knowledge_references
+               WHERE alarm_id = ? AND source_type = 'agent_decision'
+               ORDER BY created_at DESC""",
+            (alarm_id,),
+        ).fetchall()
+        return [r["knowledge_id"] for r in rows if r["knowledge_id"]]
+    finally:
+        conn.close()
+
+
+def get_knowledge_items_by_ids(ids: List[str]) -> List[Dict[str, Any]]:
+    """Return full knowledge items for the given ids (preserves input order)."""
+    if not ids:
+        return []
+    conn = _get_conn()
+    try:
+        placeholders = ",".join("?" * len(ids))
+        rows = conn.execute(
+            f"SELECT id, category, data, reference_count FROM knowledge_items WHERE id IN ({placeholders})",
+            tuple(ids),
+        ).fetchall()
+        by_id = {}
+        for row in rows:
+            item = json.loads(row["data"])
+            item["id"] = row["id"]
+            item["category"] = row["category"]
+            item["reference_count"] = row["reference_count"] or 0
+            by_id[row["id"]] = item
+        return [by_id[kid] for kid in ids if kid in by_id]
+    finally:
+        conn.close()
+
+
 def get_knowledge_citations(knowledge_id: str) -> Dict[str, Any]:
     """Return Agent/chat decisions that cited this knowledge item."""
     conn = _get_conn()

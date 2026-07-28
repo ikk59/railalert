@@ -341,6 +341,26 @@ export interface CitedKnowledge {
   score: number;
   source: string;
   category: string;
+  title?: string;
+  full_category?: string;
+}
+
+export interface RelatedAlert {
+  alarm_id: string;
+  alarm_level: string;
+  device_name: string;
+  install_position: string;
+  foreign_body_type?: string;
+  action?: AgentAction;
+  confidence?: number;
+  created_at?: string;
+}
+
+export interface CitedKnowledgeEntry {
+  id: string;
+  title: string;
+  category: string;
+  reference_count: number;
 }
 
 export interface ToolCallRecord {

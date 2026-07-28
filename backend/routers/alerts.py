@@ -89,7 +89,13 @@ async def get_similar_cases(alarm_id: str):
     all_knowledge = db.get_all_knowledge()
     items = []
     query_lower = query.lower()
-    query_terms = [t for t in query_lower.split() if t]
+    raw_terms = [t for t in query_lower.split() if t]
+    query_terms = []
+    for term in raw_terms:
+        if any('\u4e00' <= ch <= '\u9fff' for ch in term):
+            query_terms.extend([ch for ch in term if ch.strip()])
+        else:
+            query_terms.append(term)
     scored = []
     for entry in all_knowledge.get("cases", []):
         title = entry.get("title", "")
@@ -108,6 +114,30 @@ async def get_similar_cases(alarm_id: str):
             }))
     scored.sort(key=lambda x: -x[0])
     items = [item for _, item in scored[:3]]
+    return {"items": items}
+
+
+@router.get("/api/alerts/{alarm_id}/cited-knowledge")
+def get_alert_cited_knowledge(alarm_id: str):
+    """Return knowledge items actually cited by Agent decisions for this alarm."""
+    alerts = detection_repo.get_all_with_agent()
+    target = next((a for a in alerts if a.get("alarm_id") == alarm_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail=f"alarm_id '{alarm_id}' 不存在")
+
+    cited_ids = db.get_knowledge_ids_cited_by_alarm(alarm_id)
+    if not cited_ids:
+        return {"items": []}
+
+    items_data = db.get_knowledge_items_by_ids(cited_ids)
+    items = []
+    for entry in items_data:
+        items.append({
+            "id": entry.get("id"),
+            "title": entry.get("title", ""),
+            "category": entry.get("category", entry.get("bucket", "")),
+            "reference_count": entry.get("reference_count", 0),
+        })
     return {"items": items}
 
 

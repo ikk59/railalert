@@ -93,7 +93,7 @@ class KnowledgeVectorStore:
             for i, doc_id in enumerate(results["ids"][0]):
                 metadata = results["metadatas"][0][i] if results["metadatas"] else {}
                 distance = results["distances"][0][i] if results["distances"] else 0
-                similarity_score = 1 - distance
+                similarity_score = max(0.05, min(0.98, 1 - distance))
 
                 items.append({
                     "text": results["documents"][0][i] if results["documents"] else "",

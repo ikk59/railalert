@@ -53,6 +53,7 @@ export default function KnowledgePage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout>>(null);
+  const lastRefreshAt = useRef<number>(0);
 
   const urlId = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -66,6 +67,26 @@ export default function KnowledgePage() {
     getKnowledgeStats().then(setStats).catch(() => {});
     return data;
   }, []);
+
+  const doAutoRefresh = useCallback(() => {
+    const now = Date.now();
+    if (now - lastRefreshAt.current < 2000) return;
+    lastRefreshAt.current = now;
+    refreshKnowledge().catch(() => {});
+  }, [refreshKnowledge]);
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") doAutoRefresh();
+    };
+    const handleFocus = () => doAutoRefresh();
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [doAutoRefresh]);
 
   useEffect(() => {
     let cancelled = false;
@@ -272,10 +293,10 @@ export default function KnowledgePage() {
       />
 
       {isLoading && (
-        <div className="text-[11px] font-mono text-[#64748b] py-4">[ 加载知识库... ]</div>
+        <div className="text-[13px] font-mono text-[#64748b] py-4">[ 加载知识库... ]</div>
       )}
       {error && !isLoading && (
-        <div className="text-[11px] font-mono text-[#dc2626] py-4">[ 加载失败: {error} ]</div>
+        <div className="text-[13px] font-mono text-[#dc2626] py-4">[ 加载失败: {error} ]</div>
       )}
 
       {stats && (
@@ -317,7 +338,7 @@ export default function KnowledgePage() {
                       <Icon size={14} className={isActive ? "text-[#0066ff]" : "text-[#64748b]"} />
                       <span>{c.title}</span>
                     </span>
-                    <span className="font-mono text-[11px] text-[#64748b]">{c.count}</span>
+                    <span className="font-mono text-[13px] text-[#64748b]">{c.count}</span>
                   </button>
                 </li>
               );
@@ -331,7 +352,7 @@ export default function KnowledgePage() {
           right={
             <div className="flex items-center gap-2">
               <input
-                className="bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[11px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#0066ff] outline-none transition-colors w-36"
+                className="bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1 font-mono text-[13px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#0066ff] outline-none transition-colors w-36"
                 placeholder={isSearching ? "搜索中…" : "语义搜索…"}
                 value={searchQuery}
                 onChange={(e) => {
@@ -344,13 +365,13 @@ export default function KnowledgePage() {
               />
               <button
                 onClick={() => setFormModal({ mode: "create" })}
-                className="px-2 py-1 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] transition-colors"
+                className="px-2 py-1 font-mono text-[13px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#0066ff] hover:text-[#0066ff] transition-colors"
               >
                 + 新增
               </button>
               <button
                 onClick={() => { setUploadModal(true); setUploadError(null); }}
-                className="px-2 py-1 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#059669] hover:text-[#059669] transition-colors flex items-center gap-1"
+                className="px-2 py-1 font-mono text-[13px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#059669] hover:text-[#059669] transition-colors flex items-center gap-1"
               >
                 <Upload size={10} />
                 上传文档
@@ -364,7 +385,7 @@ export default function KnowledgePage() {
               <div className="flex items-center gap-2 mb-3">
                 <button
                   onClick={() => setSelectedId(null)}
-                  className="text-[11px] font-mono text-[#0066ff] hover:underline"
+                  className="text-[13px] font-mono text-[#0066ff] hover:underline"
                 >
                   ← 返回列表
                 </button>
@@ -377,7 +398,7 @@ export default function KnowledgePage() {
                 >
                   <ChevronLeft size={12} />
                 </button>
-                <span className="font-mono text-[11px] text-[#64748b] min-w-[48px] text-center">
+                <span className="font-mono text-[13px] text-[#64748b] min-w-[48px] text-center">
                   {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ""}
                 </span>
                 <button
@@ -471,7 +492,7 @@ export default function KnowledgePage() {
             <button
               onClick={() => setDeleteTarget(null)}
               disabled={submitting}
-              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               取消
@@ -479,7 +500,7 @@ export default function KnowledgePage() {
             <button
               onClick={handleDeleteConfirm}
               disabled={submitting}
-              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#dc2626] text-[#dc2626] hover:bg-[#dc2626]/10 transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border border-[#dc2626] text-[#dc2626] hover:bg-[#dc2626]/10 transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               {submitting ? "删除中…" : "确认删除"}
@@ -487,7 +508,7 @@ export default function KnowledgePage() {
           </>
         }
       >
-        <div className="font-mono text-[11px] text-[#475569] leading-relaxed">
+        <div className="font-mono text-[13px] text-[#475569] leading-relaxed">
           确定要删除知识条目
           <span className="text-[#0066ff]"> {deleteTarget?.id} </span>
           <span className="text-[#0f172a]">「{deleteTarget?.title}」</span>
@@ -505,7 +526,7 @@ export default function KnowledgePage() {
             <button
               onClick={() => { setUploadModal(false); setUploadFile(null); setUploadTitle(""); setUploadError(null); }}
               disabled={submitting}
-              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border border-[#e2e8f0] text-[#475569] hover:border-[#64748b] transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               取消
@@ -513,7 +534,7 @@ export default function KnowledgePage() {
             <button
               onClick={handleUploadSubmit}
               disabled={!uploadFile || submitting}
-              className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border border-[#059669] text-[#059669] hover:bg-[#059669]/10 transition-colors disabled:opacity-40"
+              className="px-3 py-1.5 font-mono text-[13px] uppercase tracking-wider border border-[#059669] text-[#059669] hover:bg-[#059669]/10 transition-colors disabled:opacity-40"
               style={{ borderRadius: 2 }}
             >
               {submitting ? "上传中…" : "上传"}
@@ -535,12 +556,12 @@ export default function KnowledgePage() {
           >
             <Upload size={20} className="mx-auto mb-2 text-[#64748b]" />
             {uploadFile ? (
-              <div className="font-mono text-[11px] text-[#059669]">{uploadFile.name}（{(uploadFile.size / 1024).toFixed(1)} KB）</div>
+              <div className="font-mono text-[13px] text-[#059669]">{uploadFile.name}（{(uploadFile.size / 1024).toFixed(1)} KB）</div>
             ) : (
-              <div className="font-mono text-[11px] text-[#64748b]">
+              <div className="font-mono text-[13px] text-[#64748b]">
                 拖拽文件到此处，或点击选择文件
                 <br />
-                <span className="text-[11px]">支持 TXT / Markdown / DOCX，最大 5 MB</span>
+                <span className="text-[13px]">支持 TXT / Markdown / DOCX，最大 5 MB</span>
               </div>
             )}
             <input
@@ -556,20 +577,20 @@ export default function KnowledgePage() {
             />
           </div>
           <div>
-            <label className="block text-[#64748b] text-[11px] uppercase tracking-wider mb-1">标题（可选，默认取文件名）</label>
+            <label className="block text-[#64748b] text-[13px] uppercase tracking-wider mb-1">标题（可选，默认取文件名）</label>
             <input
               type="text"
-              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[11px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors"
+              className="w-full bg-[#f8fafc] border border-[#e2e8f0] px-2 py-1.5 font-mono text-[13px] text-[#0f172a] focus:border-[#0066ff] outline-none transition-colors"
               style={{ borderRadius: 2 }}
               value={uploadTitle}
               onChange={(e) => setUploadTitle(e.target.value)}
               placeholder={uploadFile ? uploadFile.name.replace(/\.[^.]+$/, "") : ""}
             />
           </div>
-          <div className="font-mono text-[11px] text-[#64748b] leading-relaxed">
+          <div className="font-mono text-[13px] text-[#64748b] leading-relaxed">
             文档全文将被解析并存入「描述」字段，自动切块后进入向量索引，可被语义搜索和 Agent 引用。
           </div>
-          {uploadError && <div className="font-mono text-[11px] text-[#dc2626]">{uploadError}</div>}
+          {uploadError && <div className="font-mono text-[13px] text-[#dc2626]">{uploadError}</div>}
         </div>
       </Modal>
     </div>
