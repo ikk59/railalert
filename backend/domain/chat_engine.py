@@ -100,6 +100,13 @@ class ChatEngine:
         )
         model = self._vl_model if has_image else self._model
 
+        allowed_tools = role_def.get("tools")
+        role_tools = (
+            [t for t in TOOLS_DEFINITION if t["function"]["name"] in allowed_tools]
+            if allowed_tools
+            else TOOLS_DEFINITION
+        )
+
         collected_tool_calls: List[Dict[str, Any]] = []
         max_iterations = 5
 
@@ -108,7 +115,7 @@ class ChatEngine:
                 completion = await self._client.chat.completions.create(
                     model=model,
                     messages=messages,
-                    tools=TOOLS_DEFINITION,
+                    tools=role_tools or None,
                 )
                 choice = completion.choices[0]
                 assistant_msg = choice.message

@@ -1,9 +1,9 @@
-# 代码实际状态快照（v4.3.0）
+# 代码实际状态快照（v4.3.1）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-28
-> 适用版本：v4.3.0（巡检页重构 — 排程表驱动的巡检调度中心）
+> 适用版本：v4.3.1（知识库去重 + 图谱缩放修复 + Chat 角色工具隔离）
 
 ---
 
@@ -107,11 +107,32 @@ python-docx>=1.0.0
 
 | 组件 | 说明 |
 |------|------|
-| 工具定义 | `domain/tool_executor.py` 导出 `TOOLS_DEFINITION`（search_knowledge / get_trend_data / get_device_status） |
+| 工具定义 | `domain/tool_executor.py` 导出 `TOOLS_DEFINITION`（6 个工具，见下表） |
 | Agent 工具调用 | `AgentEngine.ai_analyze()` 支持工具调用循环（最多 3 轮） |
 | 推理链 | 从执行轨迹自动生成（告警接收 → 工具调用 → AI 补充步骤 → 分析结论） |
 | 异常 Fallback | AI 失败/超时/JSON 解析失败 → `escalate`（需人工审核） |
 | 前端渲染 | 推理链时间线 + 工具调用折叠面板；AI 对话页工具调用链垂直流程链 |
+
+**工具清单**：
+
+| 工具 | 用途 |
+|------|------|
+| `search_knowledge` | 搜索知识库（向量优先 → 关键词降级） |
+| `get_trend_data` | 告警趋势统计（7d/30d，按等级/类型/设备） |
+| `get_device_status` | 设备当前状态 + 最近告警 |
+| `get_device_health` | 设备健康概览（在线率/通信时间/故障频次，不含告警处置） |
+| `get_inspection_tasks` | 巡检任务列表（按区段/状态筛选） |
+| `get_scheduling_recommendations` | Agent 智能调度建议（KPI + 建议列表） |
+
+### 1.7d Chat 角色工具隔离
+
+`domain/roles.py` 每个角色定义 `tools` 白名单 + 负面边界提示词；`chat_engine.py` 按角色过滤传入 LLM 的工具集，防止跨域回答。
+
+| 角色 | 可用工具 |
+|------|----------|
+| 安全分析专家 | `search_knowledge` / `get_trend_data` / `get_device_status` |
+| 设备维修工程师 | `search_knowledge` / `get_device_health` / `get_inspection_tasks` |
+| 调度指挥官 | `search_knowledge` / `get_trend_data` / `get_scheduling_recommendations` / `get_inspection_tasks` |
 
 ### 1.8 数据保留策略
 
@@ -129,12 +150,14 @@ python-docx>=1.0.0
 
 - **引用热度**：`reference_count` 列，Agent/Chat 调用 `search_knowledge` 时实时 +1
 - **引用日志**：`knowledge_references` 表记录每次引用的来源、source_id、alarm_id
+- **引用去重**：`get_knowledge_citations()` 按 `(source_type, source_id, alarm_id)` GROUP BY 去重，每组取最新时间
 - **语义搜索**：`GET /api/knowledge/search` 向量搜索优先，降级关键词匹配
 - **KPI 统计**：`GET /api/knowledge/stats` 总条目 / 总引用 / 覆盖率 / Agent 今日引用
 - **相似案例**：`GET /api/alerts/{alarm_id}/similar-cases` 向量搜索 cases 分类 Top-3
 - **三栏联动**：KnowledgePage 分类+搜索 / 详情 / Agent关联 三栏布局
 - **条目 CRUD**：`POST/PUT/DELETE /api/knowledge` + 向量索引同步重建
 - **文档上传**：`POST /api/knowledge/upload`（TXT/MD/DOCX，≤5MB）自动切块入向量库
+- **关联图谱**：MicroGraph 节点大小采用对数缩放 + 36px 封顶（`10 + log1p(refs) * 6`，`Math.min(36, ...)`）
 
 ### 1.10 巡检智能调度
 

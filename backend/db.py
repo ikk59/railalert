@@ -591,9 +591,11 @@ def get_knowledge_citations(knowledge_id: str) -> Dict[str, Any]:
     conn = _get_conn()
     try:
         refs = conn.execute(
-            """SELECT knowledge_id, source_type, source_id, alarm_id, created_at
+            """SELECT knowledge_id, source_type, source_id, alarm_id,
+                      MAX(created_at) AS created_at
                FROM knowledge_references
                WHERE knowledge_id = ?
+               GROUP BY source_type, source_id, alarm_id
                ORDER BY created_at DESC""",
             (knowledge_id,),
         ).fetchall()
@@ -644,16 +646,20 @@ def get_knowledge_stats() -> Dict[str, Any]:
 
 
 def set_agent_suggestion(alarm_id: str, action: str, confidence: float, reasoning: str, source: str) -> None:
-    """Set Agent suggestion on an alert override (upsert)."""
+    """Set Agent suggestion on an alert override (non-destructive upsert)."""
     conn = _get_conn()
     try:
         conn.execute("""
-            INSERT OR REPLACE INTO alert_overrides 
+            INSERT INTO alert_overrides 
             (alarm_id, status, updated_at, decided_by, agent_action, agent_confidence, agent_reasoning, agent_source)
-            VALUES (?, 
-                COALESCE((SELECT status FROM alert_overrides WHERE alarm_id = ?), '未确认'),
-                ?, 'agent', ?, ?, ?, ?)
-        """, (alarm_id, alarm_id, datetime.now().isoformat(), action, confidence, reasoning, source))
+            VALUES (?, '未确认', ?, 'agent', ?, ?, ?, ?)
+            ON CONFLICT(alarm_id) DO UPDATE SET
+                agent_action = excluded.agent_action,
+                agent_confidence = excluded.agent_confidence,
+                agent_reasoning = excluded.agent_reasoning,
+                agent_source = excluded.agent_source,
+                updated_at = excluded.updated_at
+        """, (alarm_id, datetime.now().isoformat(), action, confidence, reasoning, source))
         conn.commit()
     finally:
         conn.close()
@@ -786,7 +792,7 @@ def get_agent_stats() -> Dict[str, Any]:
         ).fetchone()["n"]
         
         pending = conn.execute(
-            "SELECT COUNT(*) as n FROM alert_overrides WHERE status = '未确认' AND decided_by = 'agent'"
+            "SELECT COUNT(*) as n FROM alert_overrides WHERE status = '未确认' AND decided_by = 'agent' AND agent_action = 'escalate'"
         ).fetchone()["n"]
         
         approved = conn.execute(

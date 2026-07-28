@@ -63,7 +63,7 @@ export default function MicroGraph({ centerId, nodes, edges, onNodeClick }: Prop
           ...uniqueNodes.map((n) => ({
             id: n.id,
             name: n.title.slice(0, 12),
-            symbolSize: Math.max(10, 10 + n.refs * 3),
+            symbolSize: Math.min(36, 10 + Math.log1p(n.refs) * 6),
             category: n.category,
             itemStyle: { color: CATEGORY_COLORS[n.category] ?? "#94a3b8" },
             label: { show: true, fontSize: 8, color: "#475569" },

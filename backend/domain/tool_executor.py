@@ -79,6 +79,54 @@ TOOLS_DEFINITION = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_device_health",
+            "description": "查询监测设备健康状态（在线率、通信时间、故障频次），不含告警处置信息",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "device_id": {
+                        "type": "string",
+                        "description": "设备ID，不填则返回所有设备健康概览",
+                    }
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_inspection_tasks",
+            "description": "查询巡检任务列表，可按区段或状态筛选",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "rail_section": {
+                        "type": "string",
+                        "description": "区段名称（可选）",
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": ["待执行", "执行中", "已完成", "已取消"],
+                        "description": "任务状态（可选）",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_scheduling_recommendations",
+            "description": "获取Agent智能调度建议（基于告警热度与巡检覆盖分析）",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+            },
+        },
+    },
 ]
 
 
@@ -90,6 +138,12 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return await _get_trend_data(args)
     elif name == "get_device_status":
         return await _get_device_status(args)
+    elif name == "get_device_health":
+        return await _get_device_health(args)
+    elif name == "get_inspection_tasks":
+        return await _get_inspection_tasks(args)
+    elif name == "get_scheduling_recommendations":
+        return await _get_scheduling_recommendations(args)
     else:
         return {"status": "error", "message": f"Unknown tool: {name}"}
 
@@ -171,5 +225,75 @@ async def _get_device_status(args: Dict[str, Any]) -> Dict[str, Any]:
             devices[did]["last_alarm_level"] = event.get("alarm_level")
 
         return {"status": "ok", "devices": list(devices.values())}
+    except Exception as e:
+        return {"status": "error", "message": str(e)[:200]}
+
+
+async def _get_device_health(args: Dict[str, Any]) -> Dict[str, Any]:
+    device_id = args.get("device_id")
+
+    try:
+        all_data = db.get_all_data()
+        devices: Dict[str, Dict[str, Any]] = {}
+
+        for event in all_data:
+            did = event.get("device_id", "unknown")
+            if device_id and did != device_id:
+                continue
+            if did not in devices:
+                devices[did] = {
+                    "device_id": did,
+                    "device_name": event.get("device_name", did),
+                    "status": "unknown",
+                    "last_seen": None,
+                    "fault_count_7d": 0,
+                }
+            devices[did]["status"] = event.get("device_status", "unknown")
+            devices[did]["last_seen"] = event.get("timestamp") or event.get("created_at")
+            if event.get("device_status") == "fault":
+                devices[did]["fault_count_7d"] += 1
+
+        return {"status": "ok", "devices": list(devices.values())}
+    except Exception as e:
+        return {"status": "error", "message": str(e)[:200]}
+
+
+async def _get_inspection_tasks(args: Dict[str, Any]) -> Dict[str, Any]:
+    rail_section = args.get("rail_section")
+    status = args.get("status")
+
+    try:
+        from storage.inspection_repository import inspection_repo
+
+        tasks = inspection_repo.get_all()
+        if rail_section:
+            tasks = [t for t in tasks if t.get("rail_section") == rail_section]
+        if status:
+            tasks = [t for t in tasks if t.get("status") == status]
+
+        summary = [
+            {
+                "id": t.get("id"),
+                "rail_section": t.get("rail_section"),
+                "status": t.get("status"),
+                "resource_name": t.get("resource_name"),
+                "planned_start": t.get("planned_start"),
+                "planned_end": t.get("planned_end"),
+            }
+            for t in tasks[:20]
+        ]
+        return {"status": "ok", "total": len(tasks), "tasks": summary}
+    except Exception as e:
+        return {"status": "error", "message": str(e)[:200]}
+
+
+async def _get_scheduling_recommendations(args: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        from domain.inspection_scheduling import compute_scheduling
+        from storage.inspection_repository import inspection_repo
+        from storage.repository import detection_repo
+
+        result = compute_scheduling(detection_repo.get_all(), inspection_repo.get_all())
+        return {"status": "ok", **result}
     except Exception as e:
         return {"status": "error", "message": str(e)[:200]}
