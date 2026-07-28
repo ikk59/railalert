@@ -60,7 +60,7 @@ class DetectionRepository:
         """Return all events merged with alert overrides and agent suggestions."""
         return self._apply_overrides(db.get_all_data())
 
-    def _compute_review_status(self, override: Dict[str, Any]) -> str:
+    def _compute_review_status(self, override: Dict[str, Any]) -> Optional[str]:
         """Compute review status from override fields."""
         if override.get("decided_by") == "human":
             status = override.get("status", "")
@@ -70,9 +70,9 @@ class DetectionRepository:
                 return "dismissed"
             else:
                 return "overridden"
-        elif override.get("decided_by") == "agent":
+        if override.get("agent_action") == "escalate":
             return "pending_review"
-        return "pending_review"
+        return None
 
     def _apply_overrides(self, events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Merge manual alert overrides into the raw detection stream at read time."""

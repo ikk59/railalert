@@ -103,7 +103,7 @@ export default function DashboardPage() {
           <Panel
             title="实时告警流"
             code="ALERT FEED"
-            className="h-48"
+            className="h-64"
             right={
               <span className={connStatus === "connected" ? "text-[#059669]" : "text-[#64748b]"}>
                 {connStatus === "connected" ? "● LIVE" : "○ OFFLINE"}
@@ -136,7 +136,7 @@ export default function DashboardPage() {
           </Panel>
 
           {isLoading ? (
-            <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-48" right={<span>近 20 条</span>}>
+            <Panel title="环境参数趋势" code="ENV · T/H/L" className="h-64" right={<span>近 20 条</span>}>
               <div className="h-full flex items-center justify-center text-[#64748b] text-xs">加载中...</div>
             </Panel>
           ) : (

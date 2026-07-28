@@ -1,9 +1,9 @@
-# 代码实际状态快照（v4.3.1）
+# 代码实际状态快照（v4.3.2）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-28
-> 适用版本：v4.3.1（知识库去重 + 图谱缩放修复 + Chat 角色工具隔离）
+> 适用版本：v4.3.2（事件中心 Bug 修复集：审批持久化 + 待审批语义 + 相似案例评分 + 布局对齐）
 
 ---
 
@@ -206,7 +206,7 @@ python-docx>=1.0.0
 | RailwayMap 位置 | 从 DashboardPage 移至 InspectionsPage（v4.3.0 已删除，被甘特图替代） |
 | 告警频率趋势图 | `demo_mode.py` 启动回填 15 条历史事件（0-72h） |
 | "决策历史"标题 | 改为"Agent 决策分析" |
-| SimilarCases 百分比 | fallback 评分改为按关键词匹配数差异化（0.45-0.92） |
+| SimilarCases 百分比 | fallback 评分改为按关键词匹配数差异化（0.45-0.92）；v4.3.2 重写为加权字符重叠评分，见 §1.15 |
 | 知识库分类差异化 | KnowledgeDetail 添加分类色带 + 内联分类/状态标签 |
 
 ### 1.14 巡检页重构
@@ -226,6 +226,18 @@ python-docx>=1.0.0
 | `components/ui/RailwayMap.tsx` | 删除（仅原 InspectionsPage 使用） |
 
 **零 API 改动**（前端 `onApprove` 创建的任务仅在前端 state 存活，刷新失效）。
+
+### 1.15 事件中心 Bug 修复集（v4.3.2）
+
+| 修复项 | 说明 |
+|--------|------|
+| 审批持久化 | `db.set_agent_suggestion` 改 `ON CONFLICT DO UPDATE` 非破坏性 upsert：Agent 重分析只更新 `agent_*` 建议字段，永不覆盖人工决定（`decided_by`/`status`/`notes`/`resolved_at`）。修复"审批后迟到的异步分析把决定冲掉、切换页面就消失"；前端乐观更新同步对齐后端状态（驳回→已驳回/忽略→已忽略），`AlertStatus` 类型补全四值 |
+| 待审批语义 | `review_status` 读时派生规则：人工已审批 → approved/overridden/dismissed；Agent `escalate` → `pending_review`；confirm/ignore → null（自动处理，不计入待审批）。`GET /api/agent/stats` 口径同步（`agent_action='escalate' AND status='未确认'`） |
+| 相似案例评分 | 关键词降级改加权字符重叠：`foreign_body` ×0.35 / `alarm_level` ×0.2 / `location` ×0.2 / tags ×0.12 / 标题·正文字符；查询串为 `foreign_body_type` + `alarm_level` + `install_position`；向量搜索异常或空结果一律降级关键词（不再 500）；前端百分比显示一位小数 |
+| RAG 初始化 | `vector_store` 单例在索引成功后才赋值，索引失败不再残留空库拦截请求 |
+| 告警详情去重 | AlertDetail 顶部 `agent_reasoning` 文本块删除（与底部 DecisionTimeline 重复），分析文本唯一来源为决策时间线 |
+| 布局对齐 | 驾驶舱实时告警流面板 h-48→h-64（三栏等高，消除底部空隙）；事件中心详情右栏改 grid 等高填充（`absolute inset-0`）+ 内部滚动，与左侧告警列表等长 |
+| 测试 | 102 → 105（审批覆盖回归 / stats 待审批口径 / review_status 派生语义） |
 
 ---
 

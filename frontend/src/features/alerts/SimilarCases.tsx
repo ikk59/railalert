@@ -39,7 +39,7 @@ export default function SimilarCases({ alarmId }: { alarmId: string }) {
           <div key={c.source || i} className="flex items-center gap-2 bg-[#e2e8f0]/50 border border-[#e2e8f0] px-2 py-1.5">
             <span className="font-mono text-[13px] text-[#0066ff] shrink-0">{c.source}</span>
             <span className="text-[13px] text-[#0f172a] truncate flex-1">{c.title || c.text}</span>
-            <span className="font-mono text-[13px] text-[#d97706] shrink-0">{Math.max(0, c.score * 100).toFixed(0)}%</span>
+            <span className="font-mono text-[13px] text-[#d97706] shrink-0">{Math.max(0, c.score * 100).toFixed(1)}%</span>
           </div>
         ))}
       </div>

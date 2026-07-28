@@ -536,15 +536,17 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
     "foreign_body_type": "石块",
     "confidence": 0.92,
     "timestamp": 1713340800,
-    "agent_action": "confirm",
-    "agent_confidence": 0.85,
-    "agent_reasoning": "石块异物30cm位于轨道中心，24h内同设备第3次告警，建议确认",
-    "agent_source": "ai",
+    "agent_action": "escalate",
+    "agent_confidence": 0.55,
+    "agent_reasoning": "石块异物30cm位于轨道中心，置信度中等，建议人工复核",
+    "agent_source": "orchestrator",
     "decided_by": "agent",
     "review_status": "pending_review"
   }
 ]
 ```
+
+> `review_status` 派生规则：人工已审批 → `approved` / `overridden` / `dismissed`；Agent 建议为 `escalate` 且未审批 → `pending_review`；`confirm` / `ignore` 视为自动处理，字段为 `null`。
 
 ---
 
@@ -596,8 +598,8 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 ```
 
 **说明**：
-- 从告警数据提取 `foreign_body_type` + `device_name` + `install_position` 拼接查询
-- 向量搜索不可用时降级为关键词匹配
+- 从告警数据提取 `foreign_body_type` + `alarm_level` + `install_position` 拼接查询
+- 向量搜索不可用、异常或返回空时降级为关键词匹配（加权字符重叠评分）
 - 命中结果同时增加对应知识条目的 `reference_count`
 
 **错误响应**：
@@ -638,7 +640,8 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 - `422`：`action` 不是 `approve` / `override` / `dismiss`
 
 **说明**：
-- 审批结果写入 `agent_decisions` 表（更新 `human_action` 字段）
+- 审批结果写入 `alert_overrides`（`decided_by='human'` + 状态/备注）与 `agent_decisions`（更新 `human_action` 字段）
+- 人工决定持久化后不会被后续 Agent 重分析覆盖（`set_agent_suggestion` 为非破坏性 upsert）
 - 成功后向所有 SSE 客户端广播更新，前端实时同步
 
 ---
@@ -668,7 +671,7 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 | 字段 | 说明 |
 |------|------|
 | `today_total` | 今日 Agent 分析总数 |
-| `pending_review` | 待审批数量 |
+| `pending_review` | 待审批数量（仅 `agent_action='escalate'` 且人工未处理） |
 | `approved` | 已同意数量 |
 | `overridden` | 已驳回数量 |
 | `dismissed` | 已忽略数量 |
@@ -921,9 +924,9 @@ GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待�
 | `agent_action` | string | Agent 建议：`confirm` / `ignore` / `escalate` |
 | `agent_confidence` | float | Agent 置信度：0.0~1.0 |
 | `agent_reasoning` | string | Agent 分析理由 |
-| `agent_source` | string | 决策来源：`rule` / `ai` |
+| `agent_source` | string | 决策来源：`rule` / `ai` / `system` / `orchestrator` |
 | `decided_by` | string | 最终决策者：`agent` / `human` |
-| `review_status` | string | 审批状态：`pending_review` / `approved` / `overridden` / `dismissed` |
+| `review_status` | string | 审批状态：`pending_review`（仅 escalate）/ `approved` / `overridden` / `dismissed`；自动处理时为 null |
 | `notes` | string | 人工备注 |
 | `resolved_at` | string | 处置完成时间 |
 

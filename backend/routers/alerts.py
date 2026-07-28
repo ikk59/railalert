@@ -58,6 +58,14 @@ def get_alert_decisions(alarm_id: str):
     return decisions
 
 
+def _char_overlap(a: str, b: str) -> float:
+    """Containment ratio: shared characters over the shorter string's length."""
+    sa, sb = set(a), set(b)
+    if not sa or not sb:
+        return 0.0
+    return len(sa & sb) / min(len(sa), len(sb))
+
+
 @router.get("/api/alerts/{alarm_id}/similar-cases")
 async def get_similar_cases(alarm_id: str):
     """Find Top-3 similar historical cases for an alert via vector search."""
@@ -69,8 +77,8 @@ async def get_similar_cases(alarm_id: str):
     query_parts = []
     if target.get("foreign_body_type"):
         query_parts.append(str(target["foreign_body_type"]))
-    if target.get("device_name"):
-        query_parts.append(str(target["device_name"]))
+    if target.get("alarm_level"):
+        query_parts.append(str(target["alarm_level"]))
     if target.get("install_position"):
         query_parts.append(str(target["install_position"]))
     query = " ".join(query_parts) if query_parts else "铁路异物告警"
@@ -80,14 +88,14 @@ async def get_similar_cases(alarm_id: str):
 
         if vector_store:
             results = await vector_store.search(query, top_k=3, category="cases")
-            source_ids = [r["source"] for r in results if r.get("source")]
-            db.increment_knowledge_reference_counts(source_ids)
-            return {"items": results}
-    except ImportError:
-        pass
+            if results:
+                source_ids = [r["source"] for r in results if r.get("source")]
+                db.increment_knowledge_reference_counts(source_ids)
+                return {"items": results}
+    except Exception as e:
+        logger.warning("向量搜索失败，降级关键词匹配: %s", e)
 
     all_knowledge = db.get_all_knowledge()
-    items = []
     query_lower = query.lower()
     raw_terms = [t for t in query_lower.split() if t]
     query_terms = []
@@ -98,23 +106,42 @@ async def get_similar_cases(alarm_id: str):
             query_terms.append(term)
     scored = []
     for entry in all_knowledge.get("cases", []):
-        title = entry.get("title", "")
-        desc = entry.get("description", "")
-        tags = entry.get("tags", [])
-        text_blob = (title + " " + desc + " " + " ".join(tags)).lower()
-        matched = sum(1 for t in query_terms if t in text_blob)
-        if matched > 0:
-            score = round(min(0.45 + matched * 0.1, 0.92), 2)
+        title = entry.get("title", "").lower()
+        desc = entry.get("description", "").lower()
+        tags = [t.lower() for t in entry.get("tags", [])]
+        foreign_body = entry.get("foreign_body", "").lower()
+        alarm_level = entry.get("alarm_level", "").lower()
+        location = entry.get("location", "").lower()
+
+        score = 0.0
+        for rt in raw_terms:
+            if foreign_body:
+                score += _char_overlap(rt, foreign_body) * 0.35
+            if alarm_level:
+                score += _char_overlap(rt, alarm_level) * 0.2
+            if location:
+                score += _char_overlap(rt, location) * 0.2
+            for tag in tags:
+                overlap = _char_overlap(rt, tag)
+                if overlap > 0:
+                    score += overlap * 0.12
+                    break
+        for qt in query_terms:
+            if qt in title:
+                score += 0.05
+            if qt in desc:
+                score += 0.02
+        if score > 0:
+            score = round(min(score, 0.95), 3)
             scored.append((score, {
-                "text": desc[:100],
+                "text": entry.get("description", "")[:100],
                 "score": score,
                 "source": entry.get("id", ""),
                 "category": "cases",
-                "title": title,
+                "title": entry.get("title", ""),
             }))
     scored.sort(key=lambda x: -x[0])
-    items = [item for _, item in scored[:3]]
-    return {"items": items}
+    return {"items": [item for _, item in scored[:3]]}
 
 
 @router.get("/api/alerts/{alarm_id}/cited-knowledge")

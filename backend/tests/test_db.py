@@ -112,3 +112,44 @@ def test_get_agent_stats_counts(db_module):
     assert stats["ai_count"] == 1
     assert stats["approved"] == 1
     assert stats["overridden"] == 1
+
+
+# ---------- regression: late agent analysis must not clobber human review ----------
+
+def test_set_agent_suggestion_preserves_human_review(db_module):
+    alarm_id = "ALM-REVIEW-001"
+
+    db_module.set_agent_suggestion(alarm_id, "escalate", 0.4, "needs human", "ai")
+    db_module.update_alert_review(alarm_id, "已确认", "confirmed by dispatcher")
+
+    db_module.set_agent_suggestion(alarm_id, "confirm", 0.8, "late analysis", "ai")
+
+    row = db_module.get_alert_override_with_agent(alarm_id)
+    assert row is not None
+    assert row["decided_by"] == "human"
+    assert row["status"] == "已确认"
+    assert row["notes"] == "confirmed by dispatcher"
+    assert row["resolved_at"] is not None
+    assert row["agent_action"] == "confirm"
+    assert row["agent_reasoning"] == "late analysis"
+
+
+def test_stats_pending_counts_only_escalate(db_module):
+    db_module.set_agent_suggestion("ALM-PEND-001", "escalate", 0.4, "uncertain", "ai")
+    db_module.set_agent_suggestion("ALM-PEND-002", "confirm", 0.9, "clear", "rule")
+    db_module.set_agent_suggestion("ALM-PEND-003", "ignore", 0.1, "noise", "rule")
+
+    stats = db_module.get_agent_stats()
+    assert stats["pending_review"] == 1
+
+
+def test_compute_review_status_semantics(db_module):
+    from storage.repository import DetectionRepository
+
+    repo = DetectionRepository()
+    assert repo._compute_review_status({"decided_by": "agent", "agent_action": "escalate"}) == "pending_review"
+    assert repo._compute_review_status({"decided_by": "agent", "agent_action": "confirm"}) is None
+    assert repo._compute_review_status({"decided_by": "agent", "agent_action": "ignore"}) is None
+    assert repo._compute_review_status({"decided_by": "human", "status": "已确认"}) == "approved"
+    assert repo._compute_review_status({"decided_by": "human", "status": "已驳回"}) == "overridden"
+    assert repo._compute_review_status({"decided_by": "human", "status": "已忽略"}) == "dismissed"

@@ -196,9 +196,9 @@ async def lifespan(app: FastAPI):
         if emb_service:
             store = await init_vector_store(emb_service)
             if store:
-                vs_module.vector_store = store
                 knowledge_items = db.get_all_knowledge_flat()
                 indexed = await store.index_knowledge_items(knowledge_items)
+                vs_module.vector_store = store
                 logger.info("RAG 知识库初始化完成，新增索引 %d 条", indexed)
     except Exception as e:
         logger.warning("RAG 初始化失败，向量搜索不可用: %s", str(e))

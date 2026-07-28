@@ -102,10 +102,10 @@ export default function AlertsPage() {
       setEvents((prev) =>
         prev.map((e) => {
           if (e.alarm_id !== alarmId) return e;
-          const statusMap: Record<ReviewAction, "未确认" | "已确认"> = {
+          const statusMap: Record<ReviewAction, AlertStatus> = {
             approve: "已确认",
-            override: "已确认",
-            dismiss: "已确认",
+            override: "已驳回",
+            dismiss: "已忽略",
           };
           const reviewMap: Record<ReviewAction, ReviewStatus> = {
             approve: "approved",
@@ -328,27 +328,31 @@ export default function AlertsPage() {
           )}
         </Panel>
 
-        <Panel
-          title="告警详情"
-          code={selected ? selected.alarm_id : "—"}
-          className="self-start"
-        >
-          {selected ? (
-            <AlertDetail
-              event={selected}
-              isPending={pendingId === selected.alarm_id}
-              error={actionError}
-              notes={reviewNotes}
-              onNotesChange={setReviewNotes}
-              onStatusChange={handleStatusChange}
-              onReview={handleReview}
-            />
-          ) : (
-            <div className="py-12 text-center text-[#64748b] text-xs font-mono">
-              选择一条告警查看详情
-            </div>
-          )}
-        </Panel>
+        <div className="relative min-h-0">
+          <Panel
+            title="告警详情"
+            code={selected ? selected.alarm_id : "—"}
+            className="absolute inset-0"
+          >
+            {selected ? (
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <AlertDetail
+                  event={selected}
+                  isPending={pendingId === selected.alarm_id}
+                  error={actionError}
+                  notes={reviewNotes}
+                  onNotesChange={setReviewNotes}
+                  onStatusChange={handleStatusChange}
+                  onReview={handleReview}
+                />
+              </div>
+            ) : (
+              <div className="py-12 text-center text-[#64748b] text-xs font-mono">
+                选择一条告警查看详情
+              </div>
+            )}
+          </Panel>
+        </div>
       </div>
     </div>
   );

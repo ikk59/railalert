@@ -29,7 +29,6 @@ export default function AlertDetail({ event: e, isPending, error, notes, onNotes
   const { pipelineProgress } = useSSE();
 
   const [expandedTools, setExpandedTools] = useState<Set<number>>(new Set());
-  const [reasoningCollapsed, setReasoningCollapsed] = useState(false);
   const [decisionExpanded, setDecisionExpanded] = useState(false);
   const [decisionCount, setDecisionCount] = useState(0);
 
@@ -192,33 +191,7 @@ export default function AlertDetail({ event: e, isPending, error, notes, onNotes
             </>
           )}
 
-          {e.agent_reasoning ? (
-            !reasoningCollapsed ? (
-              <div className="text-[13px] text-[#475569] leading-relaxed">
-                {e.agent_reasoning}
-                {e.agent_reasoning.length > 80 && (
-                  <button
-                    onClick={() => setReasoningCollapsed(true)}
-                    className="text-[#0066ff] ml-1 text-[12px] hover:underline font-mono"
-                  >
-                    收起
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="text-[13px] text-[#475569] leading-relaxed">
-                {e.agent_reasoning.slice(0, 80)}...
-                <button
-                  onClick={() => setReasoningCollapsed(false)}
-                  className="text-[#0066ff] ml-1 text-[12px] hover:underline font-mono"
-                >
-                  展开
-                </button>
-              </div>
-            )
-          ) : (
-            <div className="text-[13px] text-[#475569]">—</div>
-          )}
+
         </div>
       )}
 

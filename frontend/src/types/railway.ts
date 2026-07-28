@@ -11,7 +11,7 @@ export interface RailwayEvent {
   algorithm_version: string;
   alarm_id: string;
   alarm_level: "紧急告警" | "重要告警" | "一般告警";
-  alarm_status: "未确认" | "已确认";
+  alarm_status: AlertStatus;
   env_temperature: string;
   env_humidity: string;
   light_intensity: string;
@@ -67,7 +67,7 @@ export interface PipelineProgressEvent {
 }
 
 // 告警状态（可手工覆盖的值）
-export type AlertStatus = "未确认" | "已确认";
+export type AlertStatus = "未确认" | "已确认" | "已驳回" | "已忽略";
 
 // Agent 建议动作
 export type AgentAction = "confirm" | "ignore" | "escalate";
