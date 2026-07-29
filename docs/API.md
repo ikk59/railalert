@@ -854,6 +854,107 @@ POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=3
 
 ---
 
+### 语音数字人交互
+
+#### POST `/api/voice/chat`
+
+语音对话（完整交互，有状态）。接收文字输入，经语音 Agent 生成口语化回复后调用 TTS 合成语音，返回文本 + 音频。**限流：30/minute（每 IP）**。
+
+**请求体**：
+```json
+{
+  "text": "上行线现在什么情况？",
+  "role": "safety_expert",
+  "conversation_id": "conv-xxx"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `text` | string | 是 | 用户输入文本（STT 识别结果） |
+| `role` | string | 是 | 角色 key（`safety_expert` / `maintenance_eng` / `dispatch_cmd`） |
+| `conversation_id` | string | 是 | 对话 ID |
+
+**响应**：
+```json
+{
+  "id": "msg-xxx",
+  "content": "上行线目前有 3 条告警，请注意安全。",
+  "audio_base64": "SUQz...",
+  "audio_format": "mp3",
+  "cited_knowledge": [],
+  "created_at": "2026-07-29T10:00:00"
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `content` | AI 文本回复（口语化短句，≤150字） |
+| `audio_base64` | TTS 合成音频 Base64 编码（`null` 表示 TTS 降级） |
+| `audio_format` | 音频格式（`mp3`） |
+| `cited_knowledge` | 引用的知识库条目（语音模式暂为空） |
+
+**降级策略**：`TTS_PROVIDER=none` 或 API 异常时 `audio_base64` 返回 `null`，前端显示纯文字。
+
+---
+
+#### POST `/api/voice/quick`
+
+语音快捷问答（无状态）。巡检页 FAB 快捷入口使用，使用调度指挥官角色，不保存对话历史。**限流：20/minute（每 IP）**。
+
+**请求体**：
+```json
+{
+  "text": "这里什么情况？",
+  "rail_section": "下行线",
+  "task_id": "INSP-001"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `text` | string | 是 | 用户语音转写内容 |
+| `rail_section` | string \| null | 否 | 当前选中区段（用于聚合告警摘要） |
+| `task_id` | string \| null | 否 | 当前选中巡检任务 ID（用于注入任务详情） |
+
+**上下文注入**：当 `rail_section` / `task_id` 任意非空时，路由端预聚合任务详情 + 该区段告警统计（总数、紧急/重要/一般分布、最近告警类型与时间）拼接为中文段落追加到系统提示词的 `[当前上下文]` 段。
+
+**响应**：
+```json
+{
+  "content": "当前区段有 1 条紧急告警。",
+  "audio_base64": "SUQz...",
+  "audio_format": "mp3",
+  "detail_url": "/ai"
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `content` | string | AI 生成的回答文本 |
+| `audio_base64` | string \| null | TTS 合成音频（base64） |
+| `audio_format` | string \| null | 音频格式（mp3 等） |
+| `detail_url` | string | 跳转 AI 页面深度分析的链接（前端可忽略，自建深链） |
+
+---
+
+#### GET `/api/voice/messages/{message_id}/audio`
+
+获取指定消息的 TTS 合成音频。前端 MessageBubble 点击"播放语音"按钮时调用。
+
+**响应**：
+```json
+{
+  "audio_base64": "SUQz...",
+  "audio_format": "mp3"
+}
+```
+
+**错误响应**：
+- `404`：消息不存在或该消息无音频数据
+
+---
+
 > 图片视觉分析：独立端点 `/api/vision/analyze` 已删除（前端无调用方），
 > 图片统一走 chat 消息通道 `POST /api/chat/conversations/{id}/messages`（`image_base64` 字段，VL 模型自动切换）。
 

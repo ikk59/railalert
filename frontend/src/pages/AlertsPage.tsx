@@ -328,7 +328,7 @@ export default function AlertsPage() {
           )}
         </Panel>
 
-        <div className="relative min-h-0">
+        <div className="relative" style={{ height: "calc(100vh - 320px)" }}>
           <Panel
             title="告警详情"
             code={selected ? selected.alarm_id : "—"}

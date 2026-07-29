@@ -76,6 +76,68 @@ class KnowledgeCollection(BaseModel):
 ReviewAction = Literal["approve", "override", "dismiss"]
 
 
+class DispatchDriver(BaseModel):
+    name: str
+    code: str
+    avatar_url: str = ""
+    phone: str = ""
+    type: str = ""
+
+
+class DispatchTask(BaseModel):
+    id: str
+    truck_id: str
+    subject_type: str
+    line_direction: str
+    status: str
+    origin: str
+    destination: str
+    time_left: str = ""
+    distance_km: float = 0
+    driver: DispatchDriver
+    progress_percent: int = 0
+    speed_kmh: float = 0
+    temperature_c: float = 0
+    fuel_percent: int = 0
+    signal_quality: str = ""
+    next_stop: str = ""
+    last_updated: str = ""
+    related_inspection_id: str = ""
+
+
+class SubjectSpecs(BaseModel):
+    subject_id: str
+    unit_type: str
+    payload_kg: float = 0
+    coverage_km: float = 0
+    distance_today_km: float = 0
+    utilization_percent: int = 0
+    documents: Dict[str, bool] = {}
+
+
+class EquipmentItem(BaseModel):
+    id: str
+    code: str
+    label: str = ""
+    type: str = ""
+    status: str = ""
+
+
+class ScheduleEvent(BaseModel):
+    id: str
+    subject_id: str
+    title: str
+    start_time: str
+    end_time: str
+    color: str = "blue"
+    rail_section: str = ""
+    area: str = ""
+    assignee_name: str = ""
+    assignee_type: str = ""
+    status: str = ""
+    priority: str = ""
+
+
 class AlertReviewRequest(BaseModel):
     action: ReviewAction
     notes: Optional[str] = None

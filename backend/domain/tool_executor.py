@@ -128,6 +128,27 @@ TOOLS_DEFINITION = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_inspection_detail",
+            "description": "查询单个巡检任务详情，可附带该区段关联告警摘要",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "description": "巡检任务 ID（必填）",
+                    },
+                    "include_alerts": {
+                        "type": "boolean",
+                        "description": "是否附带该区段告警统计（可选，默认 true）",
+                    },
+                },
+                "required": ["task_id"],
+            },
+        },
+    },
 ]
 
 
@@ -145,6 +166,8 @@ async def execute_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         return await _get_inspection_tasks(args)
     elif name == "get_scheduling_recommendations":
         return await _get_scheduling_recommendations(args)
+    elif name == "get_inspection_detail":
+        return await _get_inspection_detail(args)
     else:
         return {"status": "error", "message": f"Unknown tool: {name}"}
 
@@ -314,5 +337,52 @@ async def _get_scheduling_recommendations(args: Dict[str, Any]) -> Dict[str, Any
 
         result = await asyncio.to_thread(_compute)
         return {"status": "ok", **result}
+    except Exception as e:
+        return {"status": "error", "message": str(e)[:200]}
+
+
+async def _get_inspection_detail(args: Dict[str, Any]) -> Dict[str, Any]:
+    task_id = args.get("task_id")
+    include_alerts = args.get("include_alerts", True)
+
+    if not task_id:
+        return {"status": "error", "message": "task_id is required"}
+
+    try:
+        from storage.inspection_repository import inspection_repo
+
+        task = await asyncio.to_thread(inspection_repo.get_by_id, task_id)
+        if not task:
+            return {"status": "error", "message": f"Inspection not found: {task_id}"}
+
+        result: Dict[str, Any] = {
+            "status": "ok",
+            "task": {
+                "id": task.get("id"),
+                "title": task.get("title"),
+                "rail_section": task.get("rail_section"),
+                "area": task.get("area"),
+                "status": task.get("status"),
+                "priority": task.get("priority"),
+                "assignee_type": task.get("assignee_type"),
+                "assignee_name": task.get("assignee_name"),
+                "planned_start": task.get("planned_start"),
+                "planned_end": task.get("planned_end"),
+                "actual_start": task.get("actual_start"),
+                "actual_end": task.get("actual_end"),
+                "progress": task.get("progress"),
+                "result": task.get("result"),
+            },
+        }
+
+        if include_alerts:
+            rail_section = task.get("rail_section")
+            if rail_section:
+                summary = await asyncio.to_thread(
+                    db.get_alerts_summary_by_section, rail_section
+                )
+                result["alerts_summary"] = summary
+
+        return result
     except Exception as e:
         return {"status": "error", "message": str(e)[:200]}

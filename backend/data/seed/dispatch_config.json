@@ -1,0 +1,60 @@
+{
+  "equipment": [
+    {"id": "EQ-01", "code": "LiDAR-RP", "label": "LiDAR 轨道扫描仪", "type": "Laser", "status": "Loaded"},
+    {"id": "EQ-02", "code": "UT-Scanner", "label": "超声波探伤仪", "type": "Acoustic", "status": "Scanning"},
+    {"id": "EQ-03", "code": "IR-Thermal", "label": "接触网热成像仪", "type": "Infrared", "status": "Assigned"},
+    {"id": "EQ-04", "code": "5G-Relay", "label": "5G 中继模组", "type": "Communication", "status": "Loaded"}
+  ],
+  "subject_specs": {
+    "DR-01": {"unit_type": "Drone", "payload_kg": 12.5, "coverage_km": 25.0, "distance_today_km": 42.5, "utilization_percent": 85, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "DR-02": {"unit_type": "Drone", "payload_kg": 15.0, "coverage_km": 20.0, "distance_today_km": 35.0, "utilization_percent": 70, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "DR-03": {"unit_type": "Drone", "payload_kg": 10.0, "coverage_km": 18.0, "distance_today_km": 20.0, "utilization_percent": 60, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "W-01": {"unit_type": "Worker", "payload_kg": 120.0, "coverage_km": 8.0, "distance_today_km": 12.0, "utilization_percent": 64, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "W-02": {"unit_type": "Worker", "payload_kg": 85.0, "coverage_km": 12.5, "distance_today_km": 18.0, "utilization_percent": 75, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "W-03": {"unit_type": "Worker", "payload_kg": 90.0, "coverage_km": 10.0, "distance_today_km": 15.0, "utilization_percent": 55, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "W-04": {"unit_type": "Worker", "payload_kg": 95.0, "coverage_km": 9.0, "distance_today_km": 10.0, "utilization_percent": 50, "documents": {"window_permit": true, "flaw_cert": false, "safety_clearance": true}},
+    "W-05": {"unit_type": "Worker", "payload_kg": 80.0, "coverage_km": 11.0, "distance_today_km": 14.0, "utilization_percent": 68, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "W-06": {"unit_type": "Worker", "payload_kg": 88.0, "coverage_km": 10.5, "distance_today_km": 13.0, "utilization_percent": 62, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "W-07": {"unit_type": "Worker", "payload_kg": 92.0, "coverage_km": 9.5, "distance_today_km": 11.0, "utilization_percent": 58, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}},
+    "W-08": {"unit_type": "Worker", "payload_kg": 86.0, "coverage_km": 10.0, "distance_today_km": 12.5, "utilization_percent": 60, "documents": {"window_permit": true, "flaw_cert": true, "safety_clearance": true}}
+  },
+  "subject_phones": {
+    "李工": "138-0011-0001",
+    "王工": "139-2233-0002",
+    "赵工": "137-5566-0003",
+    "张工": "136-9988-0004",
+    "陈工": "135-6677-0005",
+    "刘工": "134-8899-0006",
+    "孙工": "133-7788-0007",
+    "周工": "132-6655-0008",
+    "无人机-01": "N/A",
+    "无人机-02": "N/A",
+    "无人机-03": "N/A"
+  },
+  "worker_codes": {
+    "李工": "W-01",
+    "王工": "W-02",
+    "赵工": "W-03",
+    "张工": "W-04",
+    "陈工": "W-05",
+    "刘工": "W-06",
+    "孙工": "W-07",
+    "周工": "W-08",
+    "无人机-01": "DR-01",
+    "无人机-02": "DR-02",
+    "无人机-03": "DR-03"
+  },
+  "schedule_unit_map": {
+    "DR-01": "PAT-01",
+    "DR-02": "PAT-02",
+    "DR-03": "PAT-01",
+    "W-01": "DR-02",
+    "W-02": "DR-01",
+    "W-03": "DR-01",
+    "W-04": "DR-02",
+    "W-05": "DR-01",
+    "W-06": "DR-02",
+    "W-07": "DR-01",
+    "W-08": "DR-02"
+  }
+}

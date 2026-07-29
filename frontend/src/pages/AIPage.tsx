@@ -1,17 +1,19 @@
 import { useState, useRef, useEffect } from "react";
-import { Shield, Plus, Trash2, Image, X, FileDown, ChevronUp, ChevronDown } from "lucide-react";
+import { Shield, Plus, Trash2, Image, X, FileDown, ChevronUp, ChevronDown, Mic, Type } from "lucide-react";
 import PageHeader from "@/components/ui/PageHeader";
 import Panel from "@/components/ui/Panel";
 import StatusLight from "@/components/ui/StatusLight";
 import { useChat } from "@/hooks/useChat";
 import { useEvents } from "@/hooks/useEvents";
-import { exportChatSummary, getAgentStats } from "@/services/api";
+import { exportChatSummary, getAgentStats, sendVoiceChat } from "@/services/api";
 import { ROLE_ICONS, ROLE_COLORS } from "@/features/ai/constants";
 import { AGENT_DEFS } from "@/features/agents/constants";
-import type { AgentStats } from "@/types/railway";
+import type { AgentStats, VoiceState } from "@/types/railway";
 import ExportDialog from "@/features/ai/ExportDialog";
 import MessageBubble from "@/features/ai/MessageBubble";
 import LoadingIndicator from "@/features/ai/LoadingIndicator";
+import DigitalHuman from "@/features/voice/DigitalHuman";
+import VoiceInputBar from "@/features/voice/VoiceInputBar";
 
 export default function AIPage() {
   const {
@@ -41,6 +43,8 @@ export default function AIPage() {
   const [isExporting, setIsExporting] = useState(false);
   const [overviewCollapsed, setOverviewCollapsed] = useState(false);
   const [agentStats, setAgentStats] = useState<AgentStats | null>(null);
+  const [inputMode, setInputMode] = useState<"text" | "voice">("text");
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const { events } = useEvents();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -60,6 +64,18 @@ export default function AIPage() {
     await sendMessage(inputValue, imagePreview || undefined);
     setInputValue("");
     setImagePreview(null);
+  };
+
+  const handleVoiceSend = async (text: string) => {
+    if (!activeConvId || isLoading) return;
+    setVoiceState("thinking");
+    try {
+      await sendVoiceChat(activeConvId, text, activeRole);
+      setVoiceState("idle");
+      await refreshConversations();
+    } catch {
+      setVoiceState("idle");
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -263,12 +279,17 @@ export default function AIPage() {
         >
           <div className="flex-1 flex flex-col gap-3 overflow-y-auto pr-1">
             {messages.length === 0 && !isLoading && (
-              <div className="h-full flex items-center justify-center text-[#64748b] text-xs font-mono">
-                {convRoleDef
-                  ? `以${convRoleDef.name}身份开始对话`
-                  : activeRoleDef
-                    ? `以${activeRoleDef.name}身份开始对话`
-                    : "选择一个角色开始对话"}
+              <div className="h-full flex flex-col items-center justify-center gap-4">
+                <DigitalHuman state={inputMode === "voice" ? voiceState : "idle"} />
+                {inputMode === "text" && (
+                  <div className="text-[#64748b] text-xs font-mono">
+                    {convRoleDef
+                      ? `以${convRoleDef.name}身份开始对话`
+                      : activeRoleDef
+                        ? `以${activeRoleDef.name}身份开始对话`
+                        : "选择一个角色开始对话"}
+                  </div>
+                )}
               </div>
             )}
             {messages.map((msg) => (
@@ -314,21 +335,55 @@ export default function AIPage() {
               onChange={handleImageUpload}
               className="hidden"
             />
-            <input
-              className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2 font-mono text-xs text-[#0f172a] placeholder:text-[#64748b] focus:border-[#0066ff] outline-none transition-colors"
-              placeholder="输入消息…"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={isLoading}
-            />
-            <button
-              onClick={handleSubmit}
-              disabled={isLoading || (!inputValue.trim() && !imagePreview)}
-              className="px-4 py-2 font-mono text-[13px] uppercase tracking-wider border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              发送
-            </button>
+            <div className="flex border border-[#e2e8f0]" style={{ borderRadius: 4 }}>
+              <button
+                onClick={() => setInputMode("text")}
+                className={`flex items-center gap-1 px-2 py-1.5 font-mono text-[11px] transition-colors ${
+                  inputMode === "text"
+                    ? "bg-[#0066ff]/10 text-[#0066ff] border-r border-[#e2e8f0]"
+                    : "text-[#64748b] hover:text-[#475569] border-r border-[#e2e8f0]"
+                }`}
+              >
+                <Type size={12} />
+                文字
+              </button>
+              <button
+                onClick={() => setInputMode("voice")}
+                className={`flex items-center gap-1 px-2 py-1.5 font-mono text-[11px] transition-colors ${
+                  inputMode === "voice"
+                    ? "bg-[#0066ff]/10 text-[#0066ff]"
+                    : "text-[#64748b] hover:text-[#475569]"
+                }`}
+              >
+                <Mic size={12} />
+                语音
+              </button>
+            </div>
+            {inputMode === "voice" ? (
+              <VoiceInputBar
+                onSend={handleVoiceSend}
+                disabled={isLoading}
+                onStateChange={setVoiceState}
+              />
+            ) : (
+              <>
+                <input
+                  className="flex-1 bg-[#f8fafc] border border-[#e2e8f0] px-3 py-2 font-mono text-xs text-[#0f172a] placeholder:text-[#64748b] focus:border-[#0066ff] outline-none transition-colors"
+                  placeholder="输入消息…"
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  disabled={isLoading}
+                />
+                <button
+                  onClick={handleSubmit}
+                  disabled={isLoading || (!inputValue.trim() && !imagePreview)}
+                  className="px-4 py-2 font-mono text-[13px] uppercase tracking-wider border border-[#0066ff] bg-[#0066ff]/15 text-[#0066ff] hover:bg-[#0066ff]/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  发送
+                </button>
+              </>
+            )}
           </div>
         </Panel>
       </div>
@@ -427,9 +482,9 @@ function AgentOverviewPanel({
                               background: sd ? `${agent.color}15` : "transparent",
                               borderRadius: 2,
                             }}
-                            title={`${agent.name}: ${sd ? `${sd.duration_ms}ms` : "未处理"}`}
+                            title={`${agent.name}: ${sd ? (sd.duration_ms < 1 ? "<1ms" : `${Math.round(sd.duration_ms)}ms`) : "未处理"}`}
                           >
-                            {sd ? `${sd.duration_ms}ms` : "—"}
+                            {sd ? (sd.duration_ms < 1 ? "<1ms" : `${Math.round(sd.duration_ms)}ms`) : "—"}
                           </span>
                         );
                       })}

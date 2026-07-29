@@ -28,7 +28,7 @@ class SubDecision:
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     reasoning_steps: List[Dict[str, str]] = field(default_factory=list)
     timestamp: str = ""
-    duration_ms: int = 0
+    duration_ms: float = 0
     status: str = "success"
 
     def to_dict(self) -> Dict[str, Any]:
@@ -176,7 +176,7 @@ class SpecialistAgent:
             else:
                 output, steps, tools = {"error": f"unknown agent: {self.spec.id}"}, [], []
 
-            duration = int((time.monotonic() - t0) * 1000)
+            duration = round((time.monotonic() - t0) * 1000, 1)
             return SubDecision(
                 agent_id=self.spec.id,
                 agent_name=self.spec.name,
@@ -188,7 +188,7 @@ class SpecialistAgent:
                 status="success",
             )
         except Exception as e:
-            duration = int((time.monotonic() - t0) * 1000)
+            duration = round((time.monotonic() - t0) * 1000, 1)
             logger.error("Agent %s 执行失败: %s", self.spec.id, str(e))
             return SubDecision(
                 agent_id=self.spec.id,

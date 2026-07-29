@@ -123,6 +123,7 @@ def _ensure_table():
         _migrate_knowledge_items(conn)
         _migrate_knowledge_references(conn)
         _migrate_detections_alarm_id(conn)
+        _migrate_messages_audio(conn)
 
 
 def _migrate_detections_alarm_id(conn):
@@ -192,6 +193,13 @@ def _migrate_knowledge_references(conn):
         CREATE INDEX IF NOT EXISTS idx_knowledge_refs_kid
         ON knowledge_references(knowledge_id)
     """)
+
+
+def _migrate_messages_audio(conn):
+    """Add audio columns to messages table for voice chat support."""
+    for col_name, col_type in [("audio_base64", "TEXT"), ("audio_format", "TEXT")]:
+        if not _has_column(conn, "messages", col_name):
+            conn.execute(f"ALTER TABLE messages ADD COLUMN {col_name} {col_type}")
 
 
 _ensure_table()
@@ -380,6 +388,51 @@ def get_all_inspections() -> List[Dict[str, Any]]:
     with _conn() as conn:
         rows = conn.execute("SELECT data FROM inspections ORDER BY created_at, id").fetchall()
         return [json.loads(row["data"]) for row in rows]
+
+
+def get_inspection_by_id(task_id: str) -> Optional[Dict[str, Any]]:
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT data FROM inspections WHERE id = ?", (task_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["data"])
+
+
+def get_alerts_summary_by_section(rail_section: str) -> Dict[str, Any]:
+    """聚合指定区段的告警统计：总数、各级别数量、最近一条告警类型与时间。"""
+    events = get_all_data()
+    filtered = [e for e in events if e.get("rail_section") == rail_section]
+    total = len(filtered)
+    by_level = {"紧急告警": 0, "重要告警": 0, "一般告警": 0}
+    last_type: Optional[str] = None
+    last_at: Optional[str] = None
+    last_ts = -1
+    for e in filtered:
+        level = e.get("alarm_level")
+        if level in by_level:
+            by_level[level] += 1
+        ts = e.get("timestamp") or 0
+        if ts > last_ts:
+            last_ts = ts
+            last_type = (
+                e.get("foreign_body_type")
+                or e.get("detect_event")
+                or "未知"
+            )
+            if ts:
+                try:
+                    last_at = datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M")
+                except (OSError, ValueError):
+                    last_at = None
+    return {
+        "rail_section": rail_section,
+        "total": total,
+        "by_level": by_level,
+        "last_alert_type": last_type,
+        "last_alert_at": last_at,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -755,7 +808,7 @@ def delete_conversation(conv_id: str) -> None:
 def save_message(data: Dict[str, Any]) -> None:
     with _conn() as conn:
         conn.execute(
-            "INSERT INTO messages (id, conversation_id, role, content, image_url, cited_knowledge, tool_calls, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO messages (id, conversation_id, role, content, image_url, cited_knowledge, tool_calls, audio_base64, audio_format, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 data["id"],
                 data["conversation_id"],
@@ -764,6 +817,8 @@ def save_message(data: Dict[str, Any]) -> None:
                 data.get("image_url"),
                 json.dumps(data["cited_knowledge"], ensure_ascii=False) if data.get("cited_knowledge") else None,
                 json.dumps(data["tool_calls"], ensure_ascii=False) if data.get("tool_calls") else None,
+                data.get("audio_base64"),
+                data.get("audio_format"),
                 data.get("created_at", datetime.now().isoformat()),
             ),
         )
@@ -787,3 +842,15 @@ def get_messages(conv_id: str) -> List[Dict[str, Any]]:
                 d["tool_calls"] = json.loads(d["tool_calls"])
             result.append(d)
         return result
+
+
+def get_message_audio(message_id: str) -> Optional[Dict[str, Any]]:
+    """Retrieve audio data for a specific message."""
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT audio_base64, audio_format FROM messages WHERE id = ?",
+            (message_id,)
+        ).fetchone()
+        if row:
+            return {"audio_base64": row["audio_base64"], "audio_format": row["audio_format"]}
+        return None

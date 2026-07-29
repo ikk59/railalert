@@ -1,9 +1,9 @@
-# 代码实际状态快照（v4.3.2）
+# 代码实际状态快照（v4.5.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-07-28
-> 适用版本：v4.3.2（事件中心 Bug 修复集：审批持久化 + 待审批语义 + 相似案例评分 + 布局对齐）
+> 快照日期：2026-07-29
+> 适用版本：v4.5.0（巡检仪表盘重构：Maestro 迁移 + GIS 地图 + 甘特图改进 + Dispatch API）
 
 ---
 
@@ -14,14 +14,14 @@
 | 文件 | 职责 |
 |------|------|
 | `main.py` | FastAPI 入口、中间件、MQTT/Demo 数据管线、Agent 分析流水线、lifespan（~312 行） |
-| `routers/` | HTTP 路由层（events / inspections / analytics / knowledge / alerts / chat / agents 七个业务域） |
+| `routers/` | HTTP 路由层（events / inspections / dispatch / analytics / knowledge / alerts / chat / agents / voice 九个业务域） |
 | `openai_client.py` | 共享 AsyncOpenAI 单例 + 模型名常量（TEXT_MODEL=qwen-turbo / VL_MODEL=qwen-vl-plus） |
 | `rate_limit.py` | slowapi 限流器单例（供 main 与 routers 共享） |
 | `db.py` | SQLite 持久化（8张表 + 迁移 + 种子）；`_compute_inspection_offset` 偏移目标 ~2d（使种子巡检数据落在 now-2d ~ now+3d 范围） |
-| `data/seed/` | 种子数据（inspections.json: 30条任务/11资源 / knowledge.json，随 backend 入库） |
+| `data/seed/` | 种子数据（inspections.json: 30条任务/11资源 / knowledge.json / dispatch_config.json: 装备+规格+编码映射） |
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（agent.py / orchestrator.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py） |
+| `domain/` | 业务逻辑层（agent.py / orchestrator.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py / tts_service.py / voice_agent.py / dispatch_mapper.py） |
 | `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py / doc_parser.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（detections 与 agent_decisions 走 repository；其余表经 db.py 直访） |
@@ -41,6 +41,7 @@ python-dotenv==1.0.1
 python-multipart
 chromadb>=0.5.0
 python-docx>=1.0.0
+dashscope>=1.23.1
 ```
 
 ### 1.3 配置
@@ -52,7 +53,10 @@ python-docx>=1.0.0
 | DASHSCOPE_API_KEY | — | 环境变量（.env） |
 | AI 模型 | `qwen-turbo`（文本）/ `qwen-vl-plus`（视觉） | `openai_client.py` 常量 |
 | `ALLOWED_ORIGINS` | `http://localhost:3000`（默认） | 环境变量 |
-| API 限流 | chat 发消息 `30/minute`、chat 导出 `10/minute`（每 IP） | routers/chat.py |
+| API 限流 | chat 发消息 `30/minute`、chat 导出 `10/minute`、voice chat `30/minute`、voice quick `20/minute`（每 IP） | routers/chat.py, routers/voice.py |
+| TTS_PROVIDER | `dashscope` / `none` | 环境变量（.env），`none` 时纯文字输出 |
+| TTS_MODEL | `cosyvoice-v3.5-flash` | 环境变量（.env），DashScope CosyVoice TTS 模型 |
+| TTS_VOICE | `longanxiang` | 环境变量（.env），音色 ID（男声） |
 
 ### 1.4 数据库表结构
 
@@ -65,7 +69,7 @@ python-docx>=1.0.0
 | `knowledge_items` | `id TEXT PK`, `category`, `data TEXT`（JSON）, `reference_count`, `created_at` | 知识库条目 + 引用计数 |
 | `knowledge_references` | `id`, `knowledge_id`, `source_type`, `source_id`, `alarm_id`, `created_at` | 引用日志 |
 | `conversations` | `id TEXT PK`, `role`, `title`, `created_at`, `updated_at` | AI 对话会话 |
-| `messages` | `id TEXT PK`, `conversation_id FK`, `role`, `content`, `image_url`, `cited_knowledge JSON`, `tool_calls JSON`, `created_at` | AI 对话消息 |
+| `messages` | `id TEXT PK`, `conversation_id FK`, `role`, `content`, `image_url`, `cited_knowledge JSON`, `tool_calls JSON`, `audio_base64`, `audio_format`, `created_at` | AI 对话消息（含语音合成结果） |
 
 ### 1.5 已知问题
 
@@ -107,7 +111,7 @@ python-docx>=1.0.0
 
 | 组件 | 说明 |
 |------|------|
-| 工具定义 | `domain/tool_executor.py` 导出 `TOOLS_DEFINITION`（6 个工具，见下表） |
+| 工具定义 | `domain/tool_executor.py` 导出 `TOOLS_DEFINITION`（7 个工具，见下表） |
 | Agent 工具调用 | `AgentEngine.ai_analyze()` 支持工具调用循环（最多 3 轮） |
 | 推理链 | 从执行轨迹自动生成（告警接收 → 工具调用 → AI 补充步骤 → 分析结论） |
 | 异常 Fallback | AI 失败/超时/JSON 解析失败 → `escalate`（需人工审核） |
@@ -123,6 +127,7 @@ python-docx>=1.0.0
 | `get_device_health` | 设备健康概览（在线率/通信时间/故障频次，不含告警处置） |
 | `get_inspection_tasks` | 巡检任务列表（按区段/状态筛选） |
 | `get_scheduling_recommendations` | Agent 智能调度建议（KPI + 建议列表） |
+| `get_inspection_detail` | 单巡检任务详情 + 该区段告警摘要（DH-4 新增） |
 
 ### 1.7d Chat 角色工具隔离 + 反幻觉
 
@@ -210,29 +215,15 @@ python-docx>=1.0.0
 
 | 修复项 | 说明 |
 |--------|------|
-| RailwayMap 位置 | 从 DashboardPage 移至 InspectionsPage（v4.3.0 已删除，被甘特图替代） |
+| RailwayMap 位置 | 从 DashboardPage 移至 InspectionsPage（v4.3.0 删除 → v4.5.0 以 GIS 风格重建，见 §1.17） |
 | 告警频率趋势图 | `demo_mode.py` 启动回填 15 条历史事件（0-72h） |
 | "决策历史"标题 | 改为"Agent 决策分析" |
 | SimilarCases 百分比 | fallback 评分改为按关键词匹配数差异化（0.45-0.92）；v4.3.2 重写为加权字符重叠评分，见 §1.15 |
 | 知识库分类差异化 | KnowledgeDetail 添加分类色带 + 内联分类/状态标签 |
 
-### 1.14 巡检页重构
+### 1.14 巡检页重构（已被 v4.5.0 §1.17 替代）
 
-从"数据卡片 + 静态地图 + 三栏任务列表"重构为**排程表驱动的巡检调度中心**：
-
-| 组件 | 说明 |
-|------|------|
-| `features/inspections/InspectionGantt.tsx` | ECharts custom series 甘特图（资源×时间排程），支持 1d/3d/7d 时间切换、bar 点击选详情、当前时间竖线、进度双色填充、已取消虚线、区段缩写标签、资源负载标签（≥4 标红）、区段告警密度热力条 |
-| `features/inspections/AgentDecisionLog.tsx` | Agent 决策日志通知条（pill 横向排列，复用 `rec.reason`，按 coverage 加 emoji 前缀） |
-| `features/inspections/SchedulingCards.tsx` | 调度建议卡片（含"同意执行"/"忽略"按钮，同意后甘特图新增 bar） |
-| `features/inspections/TaskDetailPanel.tsx` | 任务详情面板（从旧 InspectionsPage 提取，带关闭按钮） |
-| `pages/InspectionsPage.tsx` | 重写：整合以上 4 组件 + 状态管理（timeRange/approvedIds/dismissedIds） |
-| `utils/format.ts` | 新增 `parseDt()`（与后端 `_parse_dt` 对齐，解析 `YYYY-MM-DD HH:MM`） |
-| `backend/db.py` | `_compute_inspection_offset` 偏移目标从 6d 改为 2d（唯一后端改动） |
-| `data/seed/inspections.json` | 重写：30 条任务、11 个资源（3 无人机 + 8 人工） |
-| `components/ui/RailwayMap.tsx` | 删除（仅原 InspectionsPage 使用） |
-
-**零 API 改动**（前端 `onApprove` 创建的任务仅在前端 state 存活，刷新失效）。
+~~从"数据卡片 + 静态地图 + 三栏任务列表"重构为排程表驱动的巡检调度中心。~~ v4.5.0 整体替换为 Maestro 仪表盘（见 §1.17），原组件已删除：`InspectionGantt` / `AgentDecisionLog` / `SchedulingCards` / `TaskDetailPanel`。
 
 ### 1.15 事件中心 Bug 修复集（v4.3.2）
 
@@ -245,6 +236,60 @@ python-docx>=1.0.0
 | 告警详情去重 | AlertDetail 顶部 `agent_reasoning` 文本块删除（与底部 DecisionTimeline 重复），分析文本唯一来源为决策时间线 |
 | 布局对齐 | 驾驶舱实时告警流面板 h-48→h-64（三栏等高，消除底部空隙）；事件中心详情右栏改 grid 等高填充（`absolute inset-0`）+ 内部滚动，与左侧告警列表等长 |
 | 测试 | 102 → 105（审批覆盖回归 / stats 待审批口径 / review_status 派生语义） |
+
+### 1.16 数字人交互模块（v4.4.0，DH-1 + DH-2 + DH-3 + DH-4 均完成）
+
+AI 数字人作为智能体协同中心的可视化形象，支持语音交互。
+
+| 组件 | 说明 |
+|------|------|
+| `domain/tts_service.py` | TTS 服务抽象层，封装 DashScope CosyVoice SDK（`SpeechSynthesizer`），模型 `cosyvoice-v3.5-flash`，音色 `longanxiang`，失败降级返回 None |
+| `domain/voice_agent.py` | 语音 Agent 入口，复用 `run_tool_calling_loop`（`tools=None` 纯文本生成），追加语音响应约束（口语化短句、≤150字）；签名 `voice_chat(role_key, history, user_content, context_text=None)`，非空 `context_text` 会被截断到 800 字并追加到 system prompt 的 `[当前上下文]` 段 |
+| `routers/voice.py` | 语音 API 路由：`POST /api/voice/chat`（有状态对话）+ `POST /api/voice/quick`（无状态快捷问答，接收可选 `rail_section` + `task_id`，由路由端预聚合任务详情与区段告警摘要后注入 prompt）+ `GET /api/voice/messages/{id}/audio`（获取消息音频） |
+| `hooks/useVoice.ts` | 前端 Web Speech API hook，状态机 idle → listening → thinking → speaking |
+| `features/voice/DigitalHuman.tsx` | 4 种状态 CSS 思考云动画（脉冲/波形/点阵/音频条） |
+| `features/voice/VoiceInputBar.tsx` | AI 页面语音输入栏（麦克风按钮 + 波形可视化 + 自动发送） |
+| `features/voice/VoiceFAB.tsx` | 巡检页右下角浮动按钮（开关快速问答面板，打开时白底蓝边 × 图标，关闭时蓝色渐变麦克风图标 + 活跃脉冲光晕） |
+| `features/voice/QuickAnswerBar.tsx` | 巡检页底部居中 fixed 快速问答面板：Header 显示当前选中 `rail_section` 上下文徽章、DigitalHuman 思考云、麦克风按钮 + 转写显示、AI 回答卡（含"重播"与"详细分析"→ `/ai?q=…&section=…` 占位跳转链接） |
+| `features/ai/MessageBubble.tsx` | 助理消息增加"播放语音"按钮（cited_knowledge 与时间戳之间） |
+| `pages/AIPage.tsx` | 集成数字人思考云 + 文字/语音模式切换 |
+| `pages/InspectionsPage.tsx` | 集成 VoiceFAB + QuickAnswerBar，把甘特图选中任务的 `rail_section` / `id` 注入快速问答上下文 |
+| `db.py` | messages 表新增 `audio_base64` / `audio_format` 列（迁移 `_migrate_messages_audio`）；新增 `get_inspection_by_id` 与 `get_alerts_summary_by_section` 聚合函数 |
+| `storage/inspection_repository.py` | 新增 `get_by_id(task_id)` 查询单个巡检任务 |
+
+**语音交互流程**：用户语音 → Web Speech API STT → `POST /api/voice/chat` → voice_agent 生成文本 → tts_service 合成音频 → 返回 text + audio_base64 → 前端保存消息 + 播放音频
+
+**降级策略**：TTS_PROVIDER=none 或 API 异常时返回 `audio_base64: null`，前端显示纯文字
+
+### 1.17 巡检仪表盘重构（v4.5.0，Maestro 迁移）
+
+将外部 Maestro Railway Supervision 项目前端移植到巡检页面，替换原甘特图方案，适配现有浅色主题 + 后端 API 数据源。
+
+**后端 Dispatch 模块**：
+
+| 组件 | 说明 |
+|------|------|
+| `routers/dispatch.py` | 4 个 API 端点（tasks / specs / equipment / schedule），从 inspections 数据映射 |
+| `domain/dispatch_mapper.py` | Inspection → DispatchTask/SubjectSpecs/EquipmentItem/ScheduleEvent 映射逻辑 |
+| `data/seed/dispatch_config.json` | 装备清单（4项）+ 单元规格（11个 subject）+ 人员编码/电话映射 + 排班单元映射 |
+| `models.py` | 新增 Pydantic 模型：DispatchDriver / DispatchTask / SubjectSpecs / EquipmentItem / ScheduleEvent |
+
+**前端仪表盘组件**（`features/inspections/dashboard/`）：
+
+| 组件 | 说明 |
+|------|------|
+| `DispatchQueue.tsx` | 左侧调度队列（筛选 pills + 任务卡片 + 动画条纹进度条），支持 6 种筛选 |
+| `RailwayMap.tsx` | 中央 GIS 风格铁路地图（SVG 2400×1400 坐标系），支持鼠标拖拽平移 + 滚轮缩放（0.5x~3.0x），含地形色块、公路网、地标标注、里程标、双轨钢轨 + 枕木 + 接触网、无人机 FOV 锥体、底部遥测 HUD |
+| `SubjectSpecs.tsx` | 右上单元规格面板（SVG 无人机/工人插图 + 2×2 指标网格 + 3 资质徽章） |
+| `EquipmentPanel.tsx` | 右下装备面板（4 项传感器装备 + 状态徽章） |
+| `PatrolSchedule.tsx` | 底部甘特排班表（固定 HOUR_WIDTH=160px 像素定位、sticky 标签列 + 时间头、实时 NOW 线、状态驱动卡片背景、巡检单元/工单列表双视图） |
+| `useDispatchData.ts` | 数据加载 hook（并行请求 4 个 dispatch API + 选中单元规格联动） |
+
+**已删除旧组件**：`InspectionGantt` / `AgentDecisionLog` / `SchedulingCards` / `TaskDetailPanel`
+
+**新增依赖**：`motion`（动画库，保留条纹进度条等效果）
+
+**新增 CSS**：`bg-striped-green/cyan/orange`（@keyframes moveStripes）+ `.no-scrollbar`
 
 ---
 
@@ -259,10 +304,11 @@ python-docx>=1.0.0
 | `features/alerts/` | 告警域组件（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases / constants） |
 | `features/agents/` | 多Agent可视化（AgentPipelineTimeline / AgentStatusBar / constants） |
 | `features/ai/` | AI 域组件（MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog） |
-| `features/inspections/` | 巡检域组件（InspectionGantt / AgentDecisionLog / SchedulingCards / TaskDetailPanel） |
+| `features/inspections/` | 巡检域组件（dashboard/ 子目录：DispatchQueue / RailwayMap / SubjectSpecs / EquipmentPanel / PatrolSchedule + index barrel） |
 | `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline） |
+| `features/voice/` | 语音数字人组件（DigitalHuman / VoiceInputBar / VoiceFAB / QuickAnswerBar） |
 | `components/` | UI 组件（Layout / SideNav / TopBar / ui 小组件） |
-| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList） |
+| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice / useDispatchData） |
 | `services/api.ts` | HTTP + SSE 客户端（直连后端，无 mock 分支） |
 | `types/railway.ts` | TypeScript 类型定义 |
 | `utils/format.ts` | 共享时间格式化（formatTime / formatIsoMinute / parseDt） |
@@ -278,6 +324,7 @@ python-docx>=1.0.0
 | Styling | tailwindcss | 4.3.1 |
 | Charts | echarts / echarts-for-react | 6.1.0 / 3.0.6 |
 | Icons | lucide-react | 1.21.0 |
+| Animation | motion | 12.23.24 |
 | Markdown | react-markdown | 10.1.0 |
 
 ### 2.3 路由
@@ -326,6 +373,10 @@ python-docx>=1.0.0
 | GET | `/api/stream` | SSE 实时数据流 |
 | GET | `/api/inspections` | 全部巡检任务 |
 | GET | `/api/inspections/scheduling` | Agent 智能调度建议 |
+| GET | `/api/dispatch/tasks` | 调度队列（Inspection → DispatchTask 映射） |
+| GET | `/api/dispatch/specs/{subject_id}` | 单元规格（装备重量/覆盖/巡检里程/利用率） |
+| GET | `/api/dispatch/equipment` | 传感器装备列表 |
+| GET | `/api/dispatch/schedule` | 排班时间线事件 |
 | GET | `/api/knowledge` | 知识库数据（含 `reference_count`） |
 | GET | `/api/knowledge/search` | 语义搜索（向量优先 → 关键词降级） |
 | GET | `/api/knowledge/stats` | 知识库统计 |
@@ -351,6 +402,9 @@ python-docx>=1.0.0
 | GET | `/api/chat/conversations/{id}/messages` | 获取对话消息 |
 | POST | `/api/chat/conversations/{id}/messages` | 发送消息（限流 30/min） |
 | POST | `/api/chat/export` | 对话汇总导出（限流 10/min） |
+| POST | `/api/voice/chat` | 语音对话（限流 30/min，返回 text + audio_base64） |
+| POST | `/api/voice/quick` | 语音快捷问答（限流 20/min，可选 `rail_section` / `task_id` 上下文注入，响应含 `detail_url`） |
+| GET | `/api/voice/messages/{id}/audio` | 获取消息音频 |
 
 ---
 

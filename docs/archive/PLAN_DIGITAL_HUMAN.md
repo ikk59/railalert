@@ -1,7 +1,9 @@
+> **已归档** | 归档日期：2026-07-29 | 完成版本：v4.4.0
+
 # 数字人交互模块计划 v4.4.0
 
-> 快照日期：2026-07-27  
-> 前置依赖：v4.2.0 演示验收完成 + v4.3.0 巡检页重构完成后启动  
+> 快照日期：2026-07-29  
+> 前置依赖：✅ v4.2.0 演示验收 + v4.3.0 巡检页重构均已完成（当前 v4.3.2）  
 > 定位：AI 数字人作为智能体协同中心的可视化形象，巡检页设快捷入口  
 > 核心约束：语音交互链路稳定 > 语音合成质量
 
@@ -51,9 +53,9 @@
 
 ## 三、阶段规划
 
-### Phase DH-1: 后端语音服务
+### Phase DH-1: 后端语音服务 ✅ 已完成
 
-> 预计耗时：1 天
+> 预计耗时：1 天 | 实际完成：2026-07-29
 
 | # | 任务 | 新建/修改文件 | 验收标准 |
 |---|------|-------------|----------|
@@ -67,29 +69,29 @@
 
 ---
 
-### Phase DH-2: AI 页面数字人集成
+### Phase DH-2: AI 页面数字人集成 ✅ 已完成
 
-> 预计耗时：1.5 天
+> 预计耗时：1.5 天 | 实际完成：2026-07-29
 
-**当前 AI 页面布局**（左 260px 对话列表 + 角色选择 | 右 1fr 消息区 + 输入栏）。
+**当前 AI 页面布局**（PageHeader → AgentOverviewPanel 可折叠概览 → 左 260px 对话列表 + 角色选择 | 右 1fr 消息区 + 输入栏）。
 
 | # | 任务 | 新建/修改文件 | 验收标准 |
 |---|------|-------------|----------|
 | 1 | 语音输入 hook | 新建 `frontend/src/hooks/useVoice.ts` | 封装 Web Speech API，状态机 idle/listening/thinking/speaking，STT→text 回调 |
 | 2 | 数字人思考云组件 | 新建 `frontend/src/features/voice/DigitalHuman.tsx` | 4 种状态 CSS 动画，思考云造型 |
 | 3 | 语音输入栏组件 | 新建 `frontend/src/features/voice/VoiceInputBar.tsx` | 替代现有文字输入框，麦克风按钮 + 录音状态 + 波形 |
-| 4 | 消息气泡音频播放 | 修改 `frontend/src/features/ai/MessageBubble.tsx` | 助理消息在 cited_knowledge 下方增加音频播放按钮 |
+| 4 | 消息气泡音频播放 | 修改 `frontend/src/features/ai/MessageBubble.tsx` | 助理消息在 cited_knowledge 与 created_at 之间增加音频播放按钮 |
 | 5 | 前端 API 封装 | 修改 `frontend/src/services/api.ts` | 新增 sendVoiceChat 和 sendQuickVoice 函数 |
 | 6 | 类型定义 | 修改 `frontend/src/types/railway.ts` | 新增 VoiceMessage、VoiceState 类型 |
-| 7 | 集成到 AI 页面 | 修改 `frontend/src/pages/AIPage.tsx` | 消息区空状态位置替换为数字人思考云（有对话后缩小到顶部）；输入栏增加文字/语音模式切换按钮（在图片上传按钮旁） |
+| 7 | 集成到 AI 页面 | 修改 `frontend/src/pages/AIPage.tsx` | 右侧消息面板空状态位置替换为数字人思考云（有对话后缩小到消息区顶部，位于 AgentOverviewPanel 下方）；输入栏增加文字/语音模式切换按钮（在图片上传按钮旁） |
 
 **依赖**：任务 5、6 可独立执行 → 任务 1 → 任务 2、3 → 任务 4 → 任务 7。
 
 ---
 
-### Phase DH-3: 巡检页快捷入口
+### Phase DH-3: 巡检页快捷入口 ✅ 已完成
 
-> 预计耗时：0.5 天
+> 预计耗时：0.5 天 | 实际完成：2026-07-29
 
 **当前巡检页布局**（PageHeader → Agent决策日志通知条 → KPI → 甘特图(左) + TaskDetailPanel(右,条件渲染) → 调度建议卡片）。
 
@@ -103,14 +105,14 @@
 
 ---
 
-### Phase DH-4: 上下文联动 + 联调
+### Phase DH-4: 上下文联动 + 联调 ✅ 已完成
 
-> 预计耗时：0.5-1 天
+> 预计耗时：0.5-1 天 | 实际完成：2026-07-29
 
 | # | 任务 | 新建/修改文件 | 验收标准 |
 |---|------|-------------|----------|
 | 1 | 快捷问答上下文注入 | 修改 `backend/routers/voice.py` | /quick 端点接收 rail_section + task_id，自动查询该区段告警和巡检数据注入 prompt |
-| 2 | 工具调用增强 | 修改 `backend/domain/tool_executor.py` | 新增 get_inspection_status 工具 |
+| 2 | 工具调用增强 | 修改 `backend/domain/tool_executor.py` | 新增 get_inspection_detail 工具（查询单个巡检任务详情及关联告警，区别于现有 get_inspection_tasks 列表查询） |
 | 3 | 演示对话调优 | 无代码 | 验证 5 个典型问题回答质量，确保简短、结构化、适合朗读 |
 | 4 | 全链路测试 | 全栈 | STT→后端→TTS→播放，端到端延迟 < 3s（不含 AI 推理） |
 | 5 | 预录降级音频 | 无代码 | 为 5 个典型问题预录 TTS 音频，演示时实时 TTS 失败则播放预录音 |
@@ -139,7 +141,7 @@
 |------|------|----------|
 | `backend/main.py` | DH-1 | 注册 voice.router |
 | `backend/.env` | DH-1 | 新增 TTS 环境变量 |
-| `backend/domain/tool_executor.py` | DH-4 | 新增巡检状态查询工具 |
+| `backend/domain/tool_executor.py` | DH-4 | 新增巡检任务详情查询工具（get_inspection_detail） |
 | `frontend/src/pages/AIPage.tsx` | DH-2 | 数字人思考云 + 语音模式切换 |
 | `frontend/src/features/ai/MessageBubble.tsx` | DH-2 | 助理消息增加音频播放按钮 |
 | `frontend/src/pages/InspectionsPage.tsx` | DH-3 | 集成 FAB + 快速问答条 |
@@ -160,10 +162,11 @@
 
 ### AI 页面（智能体协同中心）
 
-- **数字人思考云**：初始位于消息区空状态位置（替代"选择一个角色开始对话"文字），开始对话后缩小固定在消息区顶部
+- **整体布局**：PageHeader → AgentOverviewPanel（4-Agent 统计 + 最近协作记录，可折叠） → 左 260px 对话列表 + 右 1fr 消息区
+- **数字人思考云**：初始位于右侧消息面板空状态位置（替代角色提示文字），开始对话后缩小固定在消息区顶部（AgentOverviewPanel 下方）
 - **输入栏模式切换**：在现有图片上传按钮右侧增加 `[文字] [语音]` 切换按钮
 - **语音模式**：点击后文字 input 隐藏，显示麦克风按钮 + 录音波形
-- **消息气泡**：助理消息在 cited_knowledge 引用区下方增加音频播放按钮
+- **消息气泡**：助理消息在 cited_knowledge 引用区与时间戳之间增加音频播放按钮
 
 ### 巡检页
 
