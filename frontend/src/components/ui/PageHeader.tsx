@@ -1,10 +1,13 @@
+import type { ReactNode } from "react";
+
 interface Props {
   title: string;
   code: string;
   count?: string;
+  badge?: ReactNode;
 }
 
-export default function PageHeader({ title, code, count }: Props) {
+export default function PageHeader({ title, code, count, badge }: Props) {
   return (
     <div className="flex items-end justify-between mb-4">
       <div>
@@ -15,8 +18,11 @@ export default function PageHeader({ title, code, count }: Props) {
           {title}
         </h1>
       </div>
-      <div className="font-mono text-xs text-[#475569] uppercase tracking-wider">
-        {count}
+      <div className="flex flex-col items-end gap-1">
+        {badge}
+        <div className="font-mono text-xs text-[#475569] uppercase tracking-wider">
+          {count}
+        </div>
       </div>
     </div>
   );

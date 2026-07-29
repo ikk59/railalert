@@ -21,8 +21,8 @@ export function useDispatchData(selectedId: string | null) {
     error: null,
   });
 
-  const loadAll = useCallback(async () => {
-    setState((prev) => ({ ...prev, isLoading: true, error: null }));
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setState((prev) => ({ ...prev, isLoading: true, error: null }));
     try {
       const [tasks, equipment, schedule] = await Promise.all([
         getDispatchTasks(),
@@ -34,13 +34,15 @@ export function useDispatchData(selectedId: string | null) {
       setState((prev) => ({
         ...prev,
         isLoading: false,
-        error: err instanceof Error ? err.message : '加载失败',
+        error: silent ? prev.error : err instanceof Error ? err.message : '加载失败',
       }));
     }
   }, []);
 
   useEffect(() => {
     loadAll();
+    const interval = setInterval(() => loadAll(true), 15000);
+    return () => clearInterval(interval);
   }, [loadAll]);
 
   useEffect(() => {
