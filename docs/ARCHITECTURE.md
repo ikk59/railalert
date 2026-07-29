@@ -211,23 +211,24 @@ frontend/
 │   ├── App.tsx            # React Router 配置（5 条路由）
 │   ├── index.css          # 全局样式（半亮混合主题）
 │   ├── components/
-│   │   ├── Layout.tsx     # 整体布局（TopBar + SideNav + Outlet）
-│   │   ├── SideNav.tsx    # 左侧导航栏（深色 #0b1221）
-│   │   ├── TopBar.tsx     # 顶部栏（白色）
+│   │   ├── Layout.tsx     # 整体布局（TopBar + Outlet）
+│   │   ├── TopBar.tsx     # 顶部栏（白色，含横向 5 入口导航）
+│   │   ├── KnowledgeForm.tsx  # 知识条目结构化表单
 │   │   └── ui/            # Panel / PageHeader / KpiCard / Field / Modal / StatusLight / *Chart
 │   ├── pages/             # 5 个页面
 │   │   ├── DashboardPage.tsx      # 铁路智能体驾驶舱
 │   │   ├── AlertsPage.tsx         # 智能事件中心
-│   │   ├── InspectionsPage.tsx    # 巡检调度中心（甘特图 + Agent 决策日志 + 调度审批）
+│   │   ├── InspectionsPage.tsx    # 巡检仪表盘（Maestro：调度队列 + GIS 地图 + 单元规格 + 装备 + 排班甘特）
 │   │   ├── AIPage.tsx             # 智能体协同中心
 │   │   └── KnowledgePage.tsx      # 铁路知识大脑
 │   ├── features/          # 域组件
-│   │   ├── alerts/        # AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases
+│   │   ├── alerts/        # AlertDetail / DecisionTimeline / SimilarCases / CitedKnowledgeList / AlertGroupList / constants
 │   │   ├── agents/        # AgentPipelineTimeline / AgentStatusBar / constants
-│   │   ├── ai/            # MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay
-│   │   ├── inspections/   # InspectionGantt / AgentDecisionLog / SchedulingCards / TaskDetailPanel
-│   │   └── knowledge/     # KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / constants
-│   ├── hooks/             # useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList
+│   │   ├── ai/            # MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog / constants
+│   │   ├── inspections/   # dashboard/（DispatchQueue / RailwayMap / SubjectSpecs / EquipmentPanel / PatrolSchedule）
+│   │   ├── knowledge/     # KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / RelatedAlerts / constants
+│   │   └── voice/         # DigitalHuman / VoiceInputBar / VoiceFAB / QuickAnswerBar
+│   ├── hooks/             # useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice / useDispatchData
 │   ├── services/
 │   │   └── api.ts         # HTTP + SSE 客户端（直连后端，无 mock 分支）
 │   ├── types/
@@ -278,12 +279,11 @@ frontend/
 
 | 组件 | 文件 | 功能 |
 |------|------|------|
-| Layout | `components/Layout.tsx` | 全局布局：顶部栏 + 左侧导航（5 个模块） |
-| SideNav | `components/SideNav.tsx` | 左侧导航栏（深色 #0b1221，5 个页面入口） |
-| TopBar | `components/TopBar.tsx` | 顶部栏（系统标题/实时时钟/连接状态） |
+| Layout | `components/Layout.tsx` | 全局布局：顶部栏（含导航）+ 内容区 |
+| TopBar | `components/TopBar.tsx` | 顶部栏（系统标题 + 横向 5 入口导航 + 实时时钟 + 连接状态） |
 | DashboardPage | `pages/DashboardPage.tsx` | 铁路智能体驾驶舱：KPI + Agent状态条 + 告警流 + 趋势图 |
 | AlertsPage | `pages/AlertsPage.tsx` | 智能事件中心：分级筛选 + Agent分析 + 审批 + Pipeline时间线 |
-| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检调度中心：Agent决策日志 + KPI + 甘特图排程 + 任务详情 + 调度审批 |
+| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检仪表盘（Maestro）：调度队列 + GIS 铁路地图 + 单元规格 + 装备面板 + 排班甘特 + 语音快捷问答 |
 | AIPage | `pages/AIPage.tsx` | 智能体协同中心：Agent编排概览 + 对话 + 工具调用展示 |
 | KnowledgePage | `pages/KnowledgePage.tsx` | 铁路知识大脑：分类树 + 列表/详情 + 分类差异化展示 |
 

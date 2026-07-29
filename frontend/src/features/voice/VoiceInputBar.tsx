@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Mic, MicOff, Send, Volume2 } from "lucide-react";
 import { useVoice } from "@/hooks/useVoice";
 import type { VoiceState } from "@/types/railway";
@@ -18,6 +19,12 @@ export default function VoiceInputBar({ onSend, disabled = false, onStateChange 
     },
   });
 
+  useEffect(() => {
+    if (onStateChange) {
+      onStateChange(state);
+    }
+  }, [state, onStateChange]);
+
   if (!isSupported) {
     return (
       <div className="flex-1 flex items-center gap-2 px-3 py-2 bg-[#f8fafc] border border-[#e2e8f0] font-mono text-xs text-[#64748b]">
@@ -30,10 +37,6 @@ export default function VoiceInputBar({ onSend, disabled = false, onStateChange 
   const displayText = transcript || interimTranscript;
   const isListening = state === "listening";
   const isProcessing = state === "thinking" || state === "speaking";
-
-  if (onStateChange) {
-    onStateChange(state);
-  }
 
   return (
     <div className="flex-1 flex items-center gap-2">

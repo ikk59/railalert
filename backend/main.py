@@ -35,6 +35,7 @@ from domain import data_cleanup
 from domain.agent import AgentEngine
 from domain.chat_engine import ChatEngine
 from domain.demo_mode import run_demo_mode
+from domain.demo_dispatch import run_demo_dispatch
 from domain.metrics import metrics
 from domain.tool_executor import execute_tool
 from ingestion.sse_handler import sse_broker
@@ -205,9 +206,11 @@ async def lifespan(app: FastAPI):
         logger.warning("RAG 初始化失败，向量搜索不可用: %s", str(e))
 
     demo_mode = os.getenv("DEMO_MODE", "").lower() == "true"
+    demo_dispatch_task = None
     if demo_mode:
         demo_task = asyncio.create_task(run_demo_mode(on_mqtt_message))
-        logger.info("Demo Mode 已启用（模拟数据流）")
+        demo_dispatch_task = asyncio.create_task(run_demo_dispatch())
+        logger.info("Demo Mode 已启用（模拟数据流 + 巡检推演）")
     else:
         demo_task = None
         subscriber = MQTTSubscriber(on_message_callback=on_mqtt_message)
@@ -232,6 +235,13 @@ async def lifespan(app: FastAPI):
             pass
     else:
         subscriber.stop()
+
+    if demo_dispatch_task:
+        demo_dispatch_task.cancel()
+        try:
+            await demo_dispatch_task
+        except asyncio.CancelledError:
+            pass
     logger.info("铁路轨道异常检测系统关闭")
 
 

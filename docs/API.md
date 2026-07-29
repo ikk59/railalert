@@ -421,6 +421,34 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
+### GET `/api/knowledge/{knowledge_id}/related-alerts`
+
+返回经由 Agent 决策引用了指定知识条目的关联告警列表。
+
+**响应示例**：
+```json
+{
+  "items": [
+    {
+      "alarm_id": "DEV-015_1721635200",
+      "alarm_level": "紧急告警",
+      "device_name": "DEV-015",
+      "install_position": "K120+500",
+      "foreign_body_type": "落石",
+      "action": "confirm",
+      "confidence": 0.91,
+      "created_at": "2026-07-22 14:30:00"
+    }
+  ]
+}
+```
+
+**说明**：
+- 从 `knowledge_references` 反查引用过该条目的 `alarm_id`，再聚合对应告警事件
+- 无关联告警时返回 `{"items": []}`
+
+---
+
 ### POST `/api/knowledge`
 
 创建知识条目。ID 由后端按分类前缀自动生成（`DEV-` / `RPR-` / `REG-` / `CASE-` + 8 位短码）。创建后同步重建向量索引（向量库不可用时静默跳过）。
@@ -601,6 +629,33 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 - 从告警数据提取 `foreign_body_type` + `alarm_level` + `install_position` 拼接查询
 - 向量搜索不可用、异常或返回空时降级为关键词匹配（加权字符重叠评分）
 - 命中结果同时增加对应知识条目的 `reference_count`
+
+**错误响应**：
+- `404`：`alarm_id` 不存在
+
+---
+
+### GET `/api/alerts/{alarm_id}/cited-knowledge`
+
+返回该告警的 Agent 决策实际引用过的知识条目。
+
+**响应示例**：
+```json
+{
+  "items": [
+    {
+      "id": "CASE-001",
+      "title": "K100+200 落石侵入限界",
+      "category": "cases",
+      "reference_count": 12
+    }
+  ]
+}
+```
+
+**说明**：
+- 基于 `knowledge_references` 中该 `alarm_id` 的引用记录去重后返回条目摘要
+- 无引用时返回 `{"items": []}`
 
 **错误响应**：
 - `404`：`alarm_id` 不存在

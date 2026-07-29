@@ -26,10 +26,11 @@ export default function QuickAnswerBar({
 }: Props) {
   const [answer, setAnswer] = useState<QuickAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [processingState, setProcessingState] = useState<VoiceState>("idle");
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const {
+    state: recognitionState,
     transcript,
     interimTranscript,
     isSupported,
@@ -42,9 +43,12 @@ export default function QuickAnswerBar({
     },
   });
 
+  const voiceState: VoiceState =
+    recognitionState === "listening" ? "listening" : processingState;
+
   const playAudio = (base64: string | null, format: string | null) => {
     if (!base64 || !format) {
-      setVoiceState("idle");
+      setProcessingState("idle");
       return;
     }
     if (audioRef.current) {
@@ -52,15 +56,15 @@ export default function QuickAnswerBar({
     }
     const audio = new Audio(`data:audio/${format};base64,${base64}`);
     audioRef.current = audio;
-    audio.onended = () => setVoiceState("idle");
-    audio.onerror = () => setVoiceState("idle");
-    audio.play().catch(() => setVoiceState("idle"));
+    audio.onended = () => setProcessingState("idle");
+    audio.onerror = () => setProcessingState("idle");
+    audio.play().catch(() => setProcessingState("idle"));
   };
 
   const resetAll = () => {
     setAnswer(null);
     setError(null);
-    setVoiceState("idle");
+    setProcessingState("idle");
     resetVoice();
     if (audioRef.current) {
       audioRef.current.pause();
@@ -70,7 +74,7 @@ export default function QuickAnswerBar({
 
   const handleResult = async (text: string) => {
     setError(null);
-    setVoiceState("thinking");
+    setProcessingState("thinking");
     try {
       const res = await sendQuickVoice(text, {
         rail_section: railSection,
@@ -82,11 +86,11 @@ export default function QuickAnswerBar({
         audioFormat: res.audio_format,
       };
       setAnswer(next);
-      setVoiceState("speaking");
+      setProcessingState("speaking");
       playAudio(next.audioBase64, next.audioFormat);
     } catch (e) {
       setError(e instanceof Error ? e.message : "快速问答失败");
-      setVoiceState("idle");
+      setProcessingState("idle");
     }
   };
 
@@ -232,7 +236,7 @@ export default function QuickAnswerBar({
               {answer.audioBase64 && voiceState !== "speaking" && (
                 <button
                   onClick={() => {
-                    setVoiceState("speaking");
+                    setProcessingState("speaking");
                     playAudio(answer.audioBase64, answer.audioFormat);
                   }}
                   className="flex items-center gap-1 font-mono text-[10px] text-[#0066ff] hover:text-[#0052cc] uppercase tracking-wider"

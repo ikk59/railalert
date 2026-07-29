@@ -39,7 +39,7 @@ function IdleAnimation({ size }: { size: number }) {
     <div
       className="absolute inset-0 flex items-center justify-center"
       style={{
-        animation: "pulse 2s ease-in-out infinite",
+        animation: "dh-pulse 2s ease-in-out infinite",
       }}
     >
       <div
@@ -51,12 +51,6 @@ function IdleAnimation({ size }: { size: number }) {
           boxShadow: "0 0 8px #0066ff80",
         }}
       />
-      <style>{`
-        @keyframes pulse {
-          0%, 100% { opacity: 0.4; transform: scale(0.9); }
-          50% { opacity: 1; transform: scale(1.1); }
-        }
-      `}</style>
     </div>
   );
 }
@@ -81,18 +75,12 @@ function ListeningAnimation({ size }: { size: number }) {
               height: maxBarHeight * 0.6,
               background: "#0066ff",
               borderRadius: barWidth / 2,
-              animation: `waveBar 0.8s ease-in-out infinite`,
+              animation: `dh-waveBar 0.8s ease-in-out infinite`,
               animationDelay: `${i * 0.1}s`,
             }}
           />
         ))}
       </div>
-      <style>{`
-        @keyframes waveBar {
-          0%, 100% { transform: scaleY(0.4); }
-          50% { transform: scaleY(1); }
-        }
-      `}</style>
     </div>
   );
 }
@@ -115,18 +103,12 @@ function ThinkingAnimation({ size }: { size: number }) {
               height: dotSize,
               borderRadius: "50%",
               background: "#0066ff",
-              animation: "thinkingDot 1.4s ease-in-out infinite",
+              animation: "dh-thinkingDot 1.4s ease-in-out infinite",
               animationDelay: `${i * 0.2}s`,
             }}
           />
         ))}
       </div>
-      <style>{`
-        @keyframes thinkingDot {
-          0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
-          40% { opacity: 1; transform: scale(1.2); }
-        }
-      `}</style>
     </div>
   );
 }
@@ -155,18 +137,12 @@ function SpeakingAnimation({ size }: { size: number }) {
               height: maxBarHeight * h,
               background: "#0066ff",
               borderRadius: barWidth / 2,
-              animation: `speakingBar 0.6s ease-in-out infinite`,
+              animation: `dh-speakingBar 0.6s ease-in-out infinite`,
               animationDelay: `${i * 0.08}s`,
             }}
           />
         ))}
       </div>
-      <style>{`
-        @keyframes speakingBar {
-          0%, 100% { transform: scaleY(0.5); }
-          50% { transform: scaleY(1); }
-        }
-      `}</style>
     </div>
   );
 }

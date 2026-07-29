@@ -63,19 +63,16 @@ def _estimate_time_left(insp: Inspection) -> str:
             return f"{total_min}m"
         except (ValueError, TypeError):
             return "—"
-    try:
-        end = datetime.strptime(insp.planned_end, "%Y-%m-%d %H:%M")
-        now = datetime.now()
-        remaining = int((end - now).total_seconds() / 60)
-        if remaining <= 0:
-            return "0m"
-        hours = remaining // 60
-        mins = remaining % 60
-        if hours > 0:
-            return f"{hours}h {mins:02d}m"
-        return f"{mins}m"
-    except (ValueError, TypeError):
-        return "—"
+    remaining = 100 - insp.progress
+    if remaining <= 0:
+        return "0m"
+    rate = 50 if insp.assignee_type == "无人机" else 20
+    remaining_minutes = int(remaining / rate * 60)
+    hours = remaining_minutes // 60
+    mins = remaining_minutes % 60
+    if hours > 0:
+        return f"{hours}h {mins:02d}m"
+    return f"{mins}m"
 
 
 def _build_driver(insp: Inspection, config: dict) -> DispatchDriver:

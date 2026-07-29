@@ -36,6 +36,11 @@ export default function InspectionsPage() {
               ? `ERROR`
               : `${tasks.length} TASKS`
         }
+        badge={
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded border bg-amber-50 text-amber-700 border-amber-200">
+            数字孪生 · 模拟态势
+          </span>
+        }
       />
 
       {error && !isLoading && (

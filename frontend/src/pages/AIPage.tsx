@@ -262,7 +262,7 @@ export default function AIPage() {
                       border: `1px solid ${isActive ? `${color}60` : "#e2e8f0"}`,
                     }}
                   >
-                    <Icon size={11} />
+                    <Icon size={11} className="shrink-0" />
                     <span className="truncate">{role.name.slice(0, 4)}</span>
                   </button>
                 );

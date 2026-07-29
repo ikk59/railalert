@@ -56,6 +56,7 @@ def main_module(tmp_db_path, monkeypatch):
         "domain.agent", "domain.chat_engine", "domain.tool_executor",
         "domain.orchestrator",
         "domain.inspection_scheduling",
+        "domain.demo_dispatch",
         "domain.knowledge", "domain.knowledge.chunker",
         "domain.knowledge.embedding", "domain.knowledge.vector_store",
         "domain.tts_service", "domain.voice_agent",
@@ -66,6 +67,7 @@ def main_module(tmp_db_path, monkeypatch):
     ):
         if mod in sys.modules:
             del sys.modules[mod]
+    monkeypatch.setenv("DEMO_MODE", "false")
     monkeypatch.setattr("mqtt_client.MQTTSubscriber", FakeMQTTSubscriber)
     import main
     main.sse_broker._subscribers.clear()

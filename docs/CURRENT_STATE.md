@@ -21,7 +21,7 @@
 | `data/seed/` | 种子数据（inspections.json: 30条任务/11资源 / knowledge.json / dispatch_config.json: 装备+规格+编码映射） |
 | `mqtt_client.py` | MQTT 客户端（环境变量可配置 Broker IP，内置断连重连） |
 | `models.py` | Pydantic 数据模型 |
-| `domain/` | 业务逻辑层（agent.py / orchestrator.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / metrics.py / data_cleanup.py / inspection_scheduling.py / tts_service.py / voice_agent.py / dispatch_mapper.py） |
+| `domain/` | 业务逻辑层（agent.py / orchestrator.py / chat_engine.py / roles.py / tool_executor.py / demo_mode.py / demo_dispatch.py / metrics.py / data_cleanup.py / inspection_scheduling.py / tts_service.py / voice_agent.py / dispatch_mapper.py / llm_utils.py） |
 | `domain/knowledge/` | RAG 基础设施（chunker.py / embedding.py / vector_store.py / doc_parser.py） |
 | `ingestion/` | SSE 推送层（sse_handler.py） |
 | `storage/` | 数据仓库层（detections 与 agent_decisions 走 repository；其余表经 db.py 直访） |
@@ -87,6 +87,7 @@ dashscope>=1.23.1
 | 设备数量 | 10 台（DEV-001~010） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
 | 置信度区间 | 紧急 (0.78,0.99) / 重要 (0.40,0.92) / 一般 (0.05,0.97) | 与规则阈值对齐，规则引擎真实分流 ~20% |
 | AI 分析 | 所有告警统一走 Agent 引擎（规则优先 → AI 兜底） | Demo/非Demo 同一管线 |
+| 巡检推演 | `domain/demo_dispatch.py` 每 10s 推进任务 | 待执行按 30% 概率错峰转入执行中；执行中无人机 +1~5%/轮、人工 +1~2%/轮；达 100% 自动完成并填 `actual_end`。前端 `useDispatchData` 每 15s 静默轮询 dispatch API 反映动态 |
 
 ### 1.7 容器化部署
 
@@ -301,13 +302,13 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 |------|------|
 | `App.tsx` | 路由配置（5条） |
 | `pages/` | 5个页面组件（Dashboard / Alerts / Inspections / AI / Knowledge） |
-| `features/alerts/` | 告警域组件（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases / constants） |
+| `features/alerts/` | 告警域组件（AlertDetail / DecisionTimeline / SimilarCases / CitedKnowledgeList / AlertGroupList / constants） |
 | `features/agents/` | 多Agent可视化（AgentPipelineTimeline / AgentStatusBar / constants） |
-| `features/ai/` | AI 域组件（MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog） |
+| `features/ai/` | AI 域组件（MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog / constants） |
 | `features/inspections/` | 巡检域组件（dashboard/ 子目录：DispatchQueue / RailwayMap / SubjectSpecs / EquipmentPanel / PatrolSchedule + index barrel） |
-| `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline） |
+| `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / RelatedAlerts / constants） |
 | `features/voice/` | 语音数字人组件（DigitalHuman / VoiceInputBar / VoiceFAB / QuickAnswerBar） |
-| `components/` | UI 组件（Layout / SideNav / TopBar / ui 小组件） |
+| `components/` | UI 组件（Layout / TopBar / KnowledgeForm / ui 小组件） |
 | `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice / useDispatchData） |
 | `services/api.ts` | HTTP + SSE 客户端（直连后端，无 mock 分支） |
 | `types/railway.ts` | TypeScript 类型定义 |
@@ -351,7 +352,7 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 |------|-----|
 | 页面背景 | `#f0f4f8`（浅蓝灰） |
 | 面板/卡片 | `#FFFFFF` + border `#e2e8f0` |
-| 侧边栏 | `#0b1221`（保持深色，工控叙事感） |
+| 顶部导航栏 | 白色 `bg-white` + border `#e2e8f0`（TopBar 横向 5 入口，激活态 `#0066ff`） |
 | 主色 | `#0066ff`（纯蓝） |
 | 成功/警告/危险 | `#059669` / `#d97706` / `#dc2626` |
 | 主文字 | `#0f172a` |
@@ -382,6 +383,7 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | GET | `/api/knowledge/stats` | 知识库统计 |
 | GET | `/api/knowledge/{id}/neighbors` | 关联邻居 |
 | GET | `/api/knowledge/{id}/citations` | 引用此条目的决策记录 |
+| GET | `/api/knowledge/{id}/related-alerts` | 引用此条目的关联告警列表 |
 | POST | `/api/knowledge` | 创建知识条目 |
 | PUT | `/api/knowledge/{id}` | 更新知识条目 |
 | DELETE | `/api/knowledge/{id}` | 删除知识条目 |
@@ -391,6 +393,7 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | GET | `/api/alerts` | 告警列表（含 Agent 建议） |
 | GET | `/api/alerts/{alarm_id}/decisions` | 决策历史时间线 |
 | GET | `/api/alerts/{alarm_id}/similar-cases` | 相似历史案例 Top-3 |
+| GET | `/api/alerts/{alarm_id}/cited-knowledge` | Agent 决策实际引用的知识条目 |
 | POST | `/api/alerts/{alarm_id}/review` | 人工审批 |
 | GET | `/api/agent/stats` | Agent 统计（含 `by_agent` 分组） |
 | GET | `/api/agents` | Agent 注册表（4个Agent元信息） |
