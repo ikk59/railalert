@@ -218,17 +218,17 @@ frontend/
 │   ├── pages/             # 5 个页面
 │   │   ├── DashboardPage.tsx      # 铁路智能体驾驶舱
 │   │   ├── AlertsPage.tsx         # 智能事件中心
-│   │   ├── InspectionsPage.tsx    # 巡检仪表盘（Maestro：调度队列 + GIS 地图 + 单元规格 + 装备 + 排班甘特）
+│   │   ├── InspectionsPage.tsx    # 巡检调度中心（remix v4.1：巡检队列 + Leaflet 实景地图 + Agent 建议/装备 + 排班甘特）
 │   │   ├── AIPage.tsx             # 智能体协同中心
 │   │   └── KnowledgePage.tsx      # 铁路知识大脑
 │   ├── features/          # 域组件
 │   │   ├── alerts/        # AlertDetail / DecisionTimeline / SimilarCases / CitedKnowledgeList / AlertGroupList / constants
 │   │   ├── agents/        # AgentPipelineTimeline / AgentStatusBar / constants
 │   │   ├── ai/            # MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog / constants
-│   │   ├── inspections/   # dashboard/（DispatchQueue / RailwayMap / SubjectSpecs / EquipmentPanel / PatrolSchedule）
+│   │   ├── inspections/   # components/（PatrolQueueSidebar / GisLeafletMap / RightDetailPanel / GanttSchedulePanel / CreateTaskModal）+ adapters / lineGeometry / scheduleTime / types / useInspectionData
 │   │   ├── knowledge/     # KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / RelatedAlerts / constants
 │   │   └── voice/         # DigitalHuman / VoiceInputBar / VoiceFAB / QuickAnswerBar
-│   ├── hooks/             # useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice / useDispatchData
+│   ├── hooks/             # useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice
 │   ├── services/
 │   │   └── api.ts         # HTTP + SSE 客户端（直连后端，无 mock 分支）
 │   ├── types/
@@ -283,7 +283,7 @@ frontend/
 | TopBar | `components/TopBar.tsx` | 顶部栏（系统标题 + 横向 5 入口导航 + 实时时钟 + 连接状态） |
 | DashboardPage | `pages/DashboardPage.tsx` | 铁路智能体驾驶舱：KPI + Agent状态条 + 告警流 + 趋势图 |
 | AlertsPage | `pages/AlertsPage.tsx` | 智能事件中心：分级筛选 + Agent分析 + 审批 + Pipeline时间线 |
-| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检仪表盘（Maestro）：调度队列 + GIS 铁路地图 + 单元规格 + 装备面板 + 排班甘特 + 语音快捷问答 |
+| InspectionsPage | `pages/InspectionsPage.tsx` | 巡检调度中心（remix v4.1）：巡检队列 + Leaflet 实景地图（高德瓦片）+ Agent 建议/单元研判/装备三栏 + 排班甘特（拖拽改班/AI 重规划）+ 语音快捷问答；建任务/切装备/改排班/派发建议写穿后端 |
 | AIPage | `pages/AIPage.tsx` | 智能体协同中心：Agent编排概览 + 对话 + 工具调用展示 |
 | KnowledgePage | `pages/KnowledgePage.tsx` | 铁路知识大脑：分类树 + 列表/详情 + 分类差异化展示 |
 

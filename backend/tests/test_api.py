@@ -323,3 +323,94 @@ def test_api_agent_stats_includes_by_agent(client):
     body = res.json()
     assert "by_agent" in body
     assert isinstance(body["by_agent"], dict)
+
+
+# ---------- Dispatch write endpoints ----------
+
+def test_dispatch_create_task_returns_201(client):
+    res = client.post("/api/dispatch/tasks", json={
+        "lineType": "上行线",
+        "assigneeName": "无人机-01",
+        "roleType": "DRONE",
+        "mileageRange": "K100~K110",
+        "priority": "高",
+    })
+    assert res.status_code == 201
+    body = res.json()
+    assert body["line_direction"] == "Upbound"
+    assert body["subject_type"] == "Drone"
+    assert body["status"] == "Waiting"
+    assert body["origin"] == "K100"
+    assert body["destination"] == "K110"
+    tasks = client.get("/api/dispatch/tasks").json()
+    assert any(t["id"] == body["id"] for t in tasks)
+
+
+def test_dispatch_create_task_missing_field_returns_422(client):
+    res = client.post("/api/dispatch/tasks", json={"lineType": "上行线"})
+    assert res.status_code == 422
+
+
+def test_dispatch_toggle_equipment_cycles_status(client):
+    res = client.put("/api/dispatch/equipment/EQ-01")
+    assert res.status_code == 200
+    assert res.json()["status"] == "Scanning"
+    res2 = client.put("/api/dispatch/equipment/EQ-01")
+    assert res2.status_code == 200
+    assert res2.json()["status"] == "Assigned"
+
+
+def test_dispatch_toggle_equipment_not_found_returns_404(client):
+    res = client.put("/api/dispatch/equipment/EQ-NONE")
+    assert res.status_code == 404
+
+
+def test_dispatch_update_schedule_item(client):
+    created = client.post("/api/dispatch/tasks", json={
+        "lineType": "上行线",
+        "assigneeName": "李工",
+        "roleType": "WORKER",
+        "mileageRange": "K100~K110",
+    }).json()
+    sched_id = f"sched-{created['related_inspection_id']}"
+    res = client.put(f"/api/dispatch/schedule/{sched_id}", json={
+        "start_time": "09:30",
+        "end_time": "11:00",
+    })
+    assert res.status_code == 200
+    body = res.json()
+    assert body["start_time"] == "09:30"
+    assert body["end_time"] == "11:00"
+
+
+def test_dispatch_update_schedule_not_found_returns_404(client):
+    res = client.put("/api/dispatch/schedule/sched-INSP-NONE", json={
+        "start_time": "09:00",
+        "end_time": "10:00",
+    })
+    assert res.status_code == 404
+
+
+def test_dispatch_replan_schedule_returns_list(client):
+    client.post("/api/dispatch/tasks", json={
+        "lineType": "下行线",
+        "assigneeName": "无人机-01",
+        "roleType": "DRONE",
+        "mileageRange": "K50~K60",
+    })
+    res = client.post("/api/dispatch/schedule/replan")
+    assert res.status_code == 200
+    assert isinstance(res.json(), list)
+
+
+def test_dispatch_apply_suggestion_returns_201(client):
+    res = client.post("/api/dispatch/suggestions/apply", json={
+        "rail_section": "上行线",
+        "suggested_action": "建议优先安排巡检",
+        "priority": "高",
+    })
+    assert res.status_code == 201
+    body = res.json()
+    assert body["line_direction"] == "Upbound"
+    assert body["subject_type"] == "Drone"
+    assert body["status"] == "Waiting"

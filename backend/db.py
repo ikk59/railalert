@@ -75,6 +75,12 @@ def _ensure_table():
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS equipment_overrides (
+                id TEXT PRIMARY KEY,
+                status TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS agent_decisions (
                 id TEXT PRIMARY KEY,
                 alarm_id TEXT NOT NULL,
@@ -370,6 +376,24 @@ def update_alert_review(alarm_id: str, status: str, notes: Optional[str] = None)
             SET status = ?, notes = ?, resolved_at = ?, decided_by = 'human'
             WHERE alarm_id = ?
         """, (status, notes, datetime.now().isoformat(), alarm_id))
+
+
+# ---------------------------------------------------------------------------
+# Equipment overrides
+# ---------------------------------------------------------------------------
+
+def set_equipment_override(eq_id: str, status: str) -> None:
+    with _conn() as conn:
+        conn.execute("""
+            INSERT INTO equipment_overrides (id, status) VALUES (?, ?)
+            ON CONFLICT(id) DO UPDATE SET status = excluded.status
+        """, (eq_id, status))
+
+
+def get_equipment_overrides() -> Dict[str, str]:
+    with _conn() as conn:
+        rows = conn.execute("SELECT id, status FROM equipment_overrides").fetchall()
+        return {row["id"]: row["status"] for row in rows}
 
 
 # ---------------------------------------------------------------------------

@@ -4,9 +4,10 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
+import db
 from models import (
     DispatchDriver,
     DispatchTask,
@@ -15,6 +16,8 @@ from models import (
     ScheduleEvent,
     SubjectSpecs,
 )
+
+_EQUIPMENT_CYCLE = ["Loaded", "Scanning", "Assigned", "Pending"]
 
 _CONFIG_PATH = os.path.join(
     os.path.dirname(__file__), "..", "data", "seed", "dispatch_config.json"
@@ -159,8 +162,15 @@ def build_subject_specs(subject_id: Optional[str] = None) -> Optional[object]:
 
 def build_equipment_list() -> List[EquipmentItem]:
     config = _load_config()
+    overrides = db.get_equipment_overrides()
     items = config.get("equipment", [])
-    return [EquipmentItem(**item) for item in items]
+    result: List[EquipmentItem] = []
+    for item in items:
+        data = dict(item)
+        if data["id"] in overrides:
+            data["status"] = overrides[data["id"]]
+        result.append(EquipmentItem(**data))
+    return result
 
 
 def _schedule_color(insp: Inspection) -> str:
@@ -226,3 +236,74 @@ def map_inspections_to_schedule(inspections: List) -> List[ScheduleEvent]:
             priority=insp.priority,
         ))
     return events
+
+
+def next_inspection_id() -> str:
+    max_num = 0
+    for item in db.get_all_inspections():
+        m = re.match(r"INSP-(\d+)", item.get("id", ""))
+        if m:
+            max_num = max(max_num, int(m.group(1)))
+    return f"INSP-{max_num + 1:03d}"
+
+
+def create_inspection_from_request(
+    line_type: str,
+    assignee_name: str,
+    role_type: str,
+    mileage_range: str,
+    priority: str = "中",
+) -> Dict:
+    now = datetime.now()
+    assignee_type = "无人机" if role_type == "DRONE" else "人工"
+    return {
+        "id": next_inspection_id(),
+        "title": f"{line_type} {mileage_range} 巡检",
+        "rail_section": line_type,
+        "area": mileage_range,
+        "planned_start": now.strftime("%Y-%m-%d %H:%M"),
+        "planned_end": (now + timedelta(hours=2)).strftime("%Y-%m-%d %H:%M"),
+        "actual_start": None,
+        "actual_end": None,
+        "assignee_type": assignee_type,
+        "assignee_name": assignee_name,
+        "status": "待执行",
+        "priority": priority,
+        "progress": 0,
+        "result": None,
+        "created_at": now.strftime("%Y-%m-%d %H:%M"),
+    }
+
+
+def next_equipment_status(current: str) -> str:
+    try:
+        idx = _EQUIPMENT_CYCLE.index(current)
+    except ValueError:
+        idx = -1
+    return _EQUIPMENT_CYCLE[(idx + 1) % len(_EQUIPMENT_CYCLE)]
+
+
+def _clamp_to_window(dt: datetime) -> datetime:
+    day_start = dt.replace(hour=6, minute=0, second=0, microsecond=0)
+    day_end = dt.replace(hour=22, minute=0, second=0, microsecond=0)
+    return max(day_start, min(dt, day_end))
+
+
+def replan_schedules() -> None:
+    offsets = [15, -10]
+    counter = 0
+    for raw in db.get_all_inspections():
+        insp = Inspection.model_validate(raw)
+        if insp.status not in ("待执行", "执行中"):
+            continue
+        try:
+            start_dt = datetime.strptime(insp.planned_start, "%Y-%m-%d %H:%M")
+            end_dt = datetime.strptime(insp.planned_end, "%Y-%m-%d %H:%M")
+        except (ValueError, TypeError):
+            continue
+        delta = timedelta(minutes=offsets[counter % len(offsets)])
+        counter += 1
+        data = dict(raw)
+        data["planned_start"] = _clamp_to_window(start_dt + delta).strftime("%Y-%m-%d %H:%M")
+        data["planned_end"] = _clamp_to_window(end_dt + delta).strftime("%Y-%m-%d %H:%M")
+        db.save_inspection(data)

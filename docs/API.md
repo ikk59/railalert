@@ -224,6 +224,170 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
+## 巡检调度（Dispatch）
+
+巡检页仪表盘数据域。读端点从 `inspections` 表实时映射；写端点（v4.7.0 新增）落库到 `inspections` / `equipment_overrides` 表。映射逻辑见 `backend/domain/dispatch_mapper.py`。
+
+### GET `/api/dispatch/tasks`
+
+调度队列。将每个 Inspection 映射为 DispatchTask（含线向/状态/里程/驾驶员/遥测）。
+
+**响应示例**：
+```json
+[
+  {
+    "id": "RL-DN-001",
+    "truck_id": "W-01",
+    "subject_type": "Worker",
+    "line_direction": "Downbound",
+    "status": "Completed",
+    "origin": "K050+000",
+    "destination": "K060+000",
+    "time_left": "0m",
+    "distance_km": 10,
+    "driver": {"name": "李工", "code": "W-01", "avatar_url": "", "phone": "138-0011-0001", "type": "Worker"},
+    "progress_percent": 100,
+    "speed_kmh": 4.0,
+    "temperature_c": 26.0,
+    "fuel_percent": 92,
+    "signal_quality": "Line Radio",
+    "next_stop": "K060+000",
+    "last_updated": "—",
+    "related_inspection_id": "INSP-001"
+  }
+]
+```
+
+| 字段 | 说明 |
+|------|------|
+| `id` | 派生 id：`RL-{UP\|DN}-{INSP编号}` |
+| `subject_type` | `Worker` / `Drone`（由 `assignee_type` 人工/无人机 映射） |
+| `line_direction` | `Upbound` / `Downbound`（由 `rail_section` 上行线/下行线 映射） |
+| `status` | `OnPatrol` / `Inspecting`（执行中按进度 ≥80 分流）/ `Waiting`（待执行）/ `Completed`（已完成/已取消） |
+| `related_inspection_id` | 源 Inspection id，写端点与前端联动用 |
+
+---
+
+### GET `/api/dispatch/specs/{subject_id}`
+
+单元规格（装备重量/覆盖里程/今日里程/利用率/资质）。`subject_id` 形如 `DR-01` / `W-01`，未命中返回空 Worker 规格。
+
+---
+
+### GET `/api/dispatch/equipment`
+
+传感器装备列表（4 项），状态读时合并 `equipment_overrides` 覆盖。
+
+**响应示例**：
+```json
+[
+  {"id": "EQ-01", "code": "LiDAR-RP", "label": "LiDAR 轨道扫描仪", "type": "Laser", "status": "Loaded"}
+]
+```
+
+`status`：`Loaded` / `Scanning` / `Assigned` / `Pending`。
+
+---
+
+### GET `/api/dispatch/schedule`
+
+排班时间线事件（仅 `planned_start` 落在 now-1d ~ now+2d 窗口、非已取消的巡检）。
+
+**响应示例**：
+```json
+[
+  {
+    "id": "sched-INSP-002",
+    "subject_id": "PAT-01",
+    "title": "下行线 K075+000 无人机-01",
+    "start_time": "14:00",
+    "end_time": "15:30",
+    "color": "orange",
+    "rail_section": "下行线",
+    "area": "K075+000 ~ K085+000",
+    "assignee_name": "无人机-01",
+    "assignee_type": "Drone",
+    "status": "Waiting",
+    "priority": "高"
+  }
+]
+```
+
+---
+
+### POST `/api/dispatch/tasks`（v4.7.0）
+
+新建巡检任务。生成自增 `INSP-xxx` id，`planned_start=now`、`planned_end=now+2h`（格式 `YYYY-MM-DD HH:MM`），status=待执行，progress=0。
+
+**请求体**：
+```json
+{
+  "lineType": "上行线",
+  "assigneeName": "无人机-01",
+  "roleType": "DRONE",
+  "mileageRange": "K100+000 ~ K110+000",
+  "priority": "高"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `lineType` | string | 是 | `上行线` / `下行线` |
+| `assigneeName` | string | 是 | 人员/无人机名（见 dispatch_config `worker_codes`） |
+| `roleType` | string | 是 | `WORKER` / `DRONE`（决定 assignee_type 人工/无人机） |
+| `mileageRange` | string | 是 | 里程区间，按 `~` 拆 origin/destination，按 `K(\d+)` 算距离 |
+| `priority` | string | 否 | `高`/`中`/`低`，默认 `中` |
+
+**响应**：`201` + 新建任务的 DispatchTask（同 `GET /api/dispatch/tasks` 单项）。
+
+---
+
+### PUT `/api/dispatch/equipment/{id}`（v4.7.0）
+
+循环切换装备状态：`Loaded → Scanning → Assigned → Pending → Loaded`，覆盖写入 `equipment_overrides` 表。
+
+**响应**：`200` + 更新后的 EquipmentItem；`id` 不存在 → `404`。
+
+---
+
+### PUT `/api/dispatch/schedule/{id}`（v4.7.0）
+
+更新某巡检的排班时间窗。`id` 形如 `sched-INSP-xxx`（去前缀定位 Inspection），保留原日期仅替换 `HH:MM`。
+
+**请求体**：
+```json
+{"start_time": "09:30", "end_time": "11:00"}
+```
+
+**响应**：`200` + 更新后的 ScheduleEvent；Inspection 不存在 → `404`；时间格式非法 → `400`；更新后超出显示窗口 → `404`。
+
+---
+
+### POST `/api/dispatch/schedule/replan`（v4.7.0）
+
+对窗口内未完成任务（待执行/执行中）错峰重排：按序交替 ±偏移并 clamp 到当天 06:00–22:00，逐个落库。
+
+**响应**：`200` + 重排后的完整 `ScheduleEvent[]`。
+
+---
+
+### POST `/api/dispatch/suggestions/apply`（v4.7.0）
+
+由 Agent 调度建议创建并派发巡检任务（默认无人机-01 / DRONE / `K100~K110`，title 含建议动作）。
+
+**请求体**：
+```json
+{
+  "rail_section": "上行线",
+  "suggested_action": "建议优先安排巡检",
+  "priority": "高"
+}
+```
+
+**响应**：`201` + 新建任务的 DispatchTask。
+
+---
+
 ### GET `/api/knowledge`
 
 获取知识库全部分类数据。
@@ -1044,6 +1208,7 @@ GET    /api/inspections/timeline        → 巡检任务时间线（Phase 2 待�
 
 > 以下接口在 2026-07-16 方案重构中已取消：
 > - ~~`POST /api/inspections`~~ / ~~`PUT /api/inspections/{id}`~~ / ~~`DELETE /api/inspections/{id}`~~ — 巡检 CRUD 已取消
+>   （v4.7.0 起巡检任务的创建/排班/装备交互改由 `/api/dispatch/*` 写端点承担，见上方「巡检调度」章节，与此处取消的 `/api/inspections` CRUD 无关）
 > - ~~`GET /api/knowledge/devices`~~ 等分类独立端点 — 改为统一的 `/api/knowledge/search` 向量搜索
 > - ~~`POST /api/ai-analyze/enhanced`~~ / ~~`GET /api/ai/suggestions`~~ — 已由 `/api/chat/conversations/{id}/messages` 统一替代
 >

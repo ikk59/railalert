@@ -275,3 +275,44 @@ export async function getEquipment(): Promise<EquipmentItem[]> {
 export async function getDispatchSchedule(): Promise<ScheduleEventData[]> {
   return request("/api/dispatch/schedule");
 }
+
+export async function createDispatchTask(payload: {
+  lineType: string;
+  assigneeName: string;
+  roleType: string;
+  mileageRange: string;
+  priority?: string;
+}): Promise<DispatchTask> {
+  return request("/api/dispatch/tasks", { method: "POST", ...json(payload) });
+}
+
+export async function toggleEquipment(eqId: string): Promise<EquipmentItem> {
+  return request(`/api/dispatch/equipment/${encodeURIComponent(eqId)}`, {
+    method: "PUT",
+  });
+}
+
+export async function updateScheduleItem(
+  schedId: string,
+  times: { start_time: string; end_time: string },
+): Promise<ScheduleEventData> {
+  return request(`/api/dispatch/schedule/${encodeURIComponent(schedId)}`, {
+    method: "PUT",
+    ...json(times),
+  });
+}
+
+export async function replanSchedule(): Promise<ScheduleEventData[]> {
+  return request("/api/dispatch/schedule/replan", { method: "POST" });
+}
+
+export async function applySuggestion(payload: {
+  rail_section: string;
+  suggested_action: string;
+  priority?: string;
+}): Promise<DispatchTask> {
+  return request("/api/dispatch/suggestions/apply", {
+    method: "POST",
+    ...json(payload),
+  });
+}

@@ -57,12 +57,14 @@ def main_module(tmp_db_path, monkeypatch):
         "domain.orchestrator",
         "domain.inspection_scheduling",
         "domain.demo_dispatch",
+        "domain.dispatch_mapper",
         "domain.knowledge", "domain.knowledge.chunker",
         "domain.knowledge.embedding", "domain.knowledge.vector_store",
         "domain.tts_service", "domain.voice_agent",
         "openai_client", "rate_limit",
         "routers", "routers.events", "routers.inspections", "routers.analytics",
         "routers.knowledge", "routers.alerts", "routers.chat", "routers.voice",
+        "routers.dispatch",
         "main",
     ):
         if mod in sys.modules:

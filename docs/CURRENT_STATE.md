@@ -1,9 +1,9 @@
-# 代码实际状态快照（v4.5.0）
+# 代码实际状态快照（v4.7.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-07-29
-> 适用版本：v4.5.0（巡检仪表盘重构：Maestro 迁移 + GIS 地图 + 甘特图改进 + Dispatch API）
+> 快照日期：2026-07-30
+> 适用版本：v4.7.0（巡检页重构 v2：remix v4.1 迁移 — Leaflet 实景地图 + 5 个 Dispatch 写端点 + 动态 Agent 建议）
 
 ---
 
@@ -66,6 +66,7 @@ dashscope>=1.23.1
 | `alert_overrides` | `alarm_id PK`, `status`, `decided_by`, `agent_action/confidence/reasoning/source`, `notes`, `resolved_at` | 告警状态覆盖 + Agent 建议 + 人工审批 |
 | `agent_decisions` | `id PK`, `alarm_id`, `source`, `action`, `confidence`, `reasoning`, `tool_calls JSON`, `reasoning_steps JSON`, `agent_id`, `sub_decisions JSON`, `human_action/notes` | Agent 决策审计轨迹（含编排器子决策） |
 | `inspections` | `id TEXT PK`, `data TEXT`（JSON）, `created_at` | 巡检任务 |
+| `equipment_overrides` | `id TEXT PK`, `status` | 传感器装备状态覆盖（前端切换装备状态循环写入，读时合并到 config 装备清单） |
 | `knowledge_items` | `id TEXT PK`, `category`, `data TEXT`（JSON）, `reference_count`, `created_at` | 知识库条目 + 引用计数 |
 | `knowledge_references` | `id`, `knowledge_id`, `source_type`, `source_id`, `alarm_id`, `created_at` | 引用日志 |
 | `conversations` | `id TEXT PK`, `role`, `title`, `created_at`, `updated_at` | AI 对话会话 |
@@ -87,7 +88,7 @@ dashscope>=1.23.1
 | 设备数量 | 10 台（DEV-001~010） | 随机分配，告警级别加权（紧急 10% / 重要 30% / 一般 60%） |
 | 置信度区间 | 紧急 (0.78,0.99) / 重要 (0.40,0.92) / 一般 (0.05,0.97) | 与规则阈值对齐，规则引擎真实分流 ~20% |
 | AI 分析 | 所有告警统一走 Agent 引擎（规则优先 → AI 兜底） | Demo/非Demo 同一管线 |
-| 巡检推演 | `domain/demo_dispatch.py` 每 10s 推进任务 | 待执行按 30% 概率错峰转入执行中；执行中无人机 +1~5%/轮、人工 +1~2%/轮；达 100% 自动完成并填 `actual_end`。前端 `useDispatchData` 每 15s 静默轮询 dispatch API 反映动态 |
+| 巡检推演 | `domain/demo_dispatch.py` 每 10s 推进任务 | 待执行按 30% 概率错峰转入执行中；执行中无人机 +1~5%/轮、人工 +1~2%/轮；达 100% 自动完成并填 `actual_end`。前端 `useInspectionData` 每 15s 静默轮询 dispatch API 反映动态 |
 
 ### 1.7 容器化部署
 
@@ -262,7 +263,9 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 
 **降级策略**：TTS_PROVIDER=none 或 API 异常时返回 `audio_base64: null`，前端显示纯文字
 
-### 1.17 巡检仪表盘重构（v4.5.0，Maestro 迁移）
+### 1.17 巡检仪表盘重构（v4.5.0，Maestro 迁移，已被 v4.7.0 §1.18 替代）
+
+> ⚠️ v4.7.0 已用 remix v4.1 整体替换本方案：`features/inspections/dashboard/` 五组件与 `useDispatchData` 已删除。本节仅作历史留档，当前实现见 §1.18。
 
 将外部 Maestro Railway Supervision 项目前端移植到巡检页面，替换原甘特图方案，适配现有浅色主题 + 后端 API 数据源。
 
@@ -292,6 +295,49 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 
 **新增 CSS**：`bg-striped-green/cyan/orange`（@keyframes moveStripes）+ `.no-scrollbar`
 
+### 1.18 巡检页重构 v2（v4.7.0，remix v4.1 迁移）
+
+用 remix v4.1 巡检 UI（Leaflet 实景地图 + 甘特排班 + Multi-Agent 建议）整体替换 v4.5.0 Maestro 仪表盘；后端新增 5 个写端点持久化交互（建任务/切装备/改排班/重规划/派发建议）。
+
+**后端写端点**（均在 `routers/dispatch.py` 域，Inspection 经 `db.save_inspection` 落库，时间格式 `YYYY-MM-DD HH:MM`）：
+
+| 端点 | 说明 |
+|------|------|
+| `POST /api/dispatch/tasks` | 新建巡检任务（返回 DispatchTask，201） |
+| `PUT /api/dispatch/equipment/{id}` | 循环切换装备状态（Loaded→Scanning→Assigned→Pending），覆盖写 `equipment_overrides` |
+| `PUT /api/dispatch/schedule/{id}` | 更新某巡检排班时间窗（`HH:MM`），id 形如 `sched-INSP-xxx` |
+| `POST /api/dispatch/schedule/replan` | 对未完成任务错峰重排（±偏移 + clamp 06:00–22:00） |
+| `POST /api/dispatch/suggestions/apply` | 由 Agent 建议创建并派发巡检任务（201） |
+
+| 组件 | 说明 |
+|------|------|
+| `models.py` | 新增请求模型：CreateDispatchTaskRequest / ScheduleUpdateRequest / ApplySuggestionRequest |
+| `domain/dispatch_mapper.py` | 新增装备覆盖 read-time 合并、`create_inspection_from_request`（INSP id 自增）、`replan_schedules`、`next_inspection_id`、`next_equipment_status` |
+| `db.py` | 新增 `equipment_overrides` 表 + `set/get_equipment_override` |
+
+**前端重构**（`features/inspections/`，替换已删的 `dashboard/` + `useDispatchData`）：
+
+| 组件 | 说明 |
+|------|------|
+| `types.ts` | UI 类型（PatrolTask / InspectionEquipment / GanttScheduleItem / AgentSuggestion） |
+| `lineGeometry.ts` | 上行/下行线坐标（南宁枢纽）+ 按累计弧长沿线插值 |
+| `scheduleTime.ts` | 甘特时间↔百分比换算（06:00–20:00，5min 吸附） |
+| `adapters.ts` | 后端→UI 映射；marker/flyTo 位置按里程 K 值 + 进度插值（`t=(originK+(destK-originK)×progress)/120`）；`deriveSuggestions` 从任务状态动态生成建议（续航预警/待指派/推进监控/多单元并行/归档复检，LOW 上限 3 条） |
+| `useInspectionData.ts` | 数据 hook：15s 静默轮询 + 写穿 mutation；采纳/忽略建议改为标记 status 历史（不删除） |
+| `components/PatrolQueueSidebar` | 左侧巡检队列（6 筛选 + 任务卡） |
+| `components/GisLeafletMap` | 中央 Leaflet 实景地图（高德瓦片 + 干线/支线 polyline + 站点标注 + 单元 divIcon 标记 + 遥测 HUD），flyTo 仅在选中 id 变化时触发 |
+| `components/RightDetailPanel` | 右侧三 tab（Agent 建议/单元研判/装备），AI 问答框接 `sendQuickVoice`，建议三态渲染 + 采纳动画（光带扫过/脉冲环/对勾弹出） |
+| `components/GanttSchedulePanel` | 底部甘特排班（日/周视图、拖拽改班写穿、AI 重规划动画）；周视图卡片由 25 条描述池按 `(id哈希+team+day)` 确定性生成 |
+| `components/CreateTaskModal` | 新建任务弹窗（线别/单元类型/人员下拉/里程区间/优先级，坐标由后端按里程派生） |
+
+**关键决策**：
+- 删除 v4.5.0 `dashboard/` 五组件与 `useDispatchData`；Agent 建议弹窗合并进右侧面板 Agent tab（删 `AgentSuggestionsModal`）
+- 新增依赖 `leaflet` + `@types/leaflet`，`main.tsx` 引 `leaflet/dist/leaflet.css`
+- 语音保留现有 `QuickAnswerBar` 真实语音，由甘特麦克风按钮触发；丢弃 remix mock 语音弹窗
+- 底图用高德在线瓦片（现场联网已确认）；`grid-cols-15` 改任意值 `grid-cols-[repeat(15,1fr)]`
+
+**测试**：`test_api.py` 新增 8 个写端点用例；`conftest.py` 显式 reload `domain.dispatch_mapper` / `routers.dispatch`（修复跨测试 DB 引用串用）
+
 ---
 
 ## 二、前端
@@ -305,11 +351,11 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | `features/alerts/` | 告警域组件（AlertDetail / DecisionTimeline / SimilarCases / CitedKnowledgeList / AlertGroupList / constants） |
 | `features/agents/` | 多Agent可视化（AgentPipelineTimeline / AgentStatusBar / constants） |
 | `features/ai/` | AI 域组件（MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog / constants） |
-| `features/inspections/` | 巡检域组件（dashboard/ 子目录：DispatchQueue / RailwayMap / SubjectSpecs / EquipmentPanel / PatrolSchedule + index barrel） |
+| `features/inspections/` | 巡检域组件（components/：PatrolQueueSidebar / GisLeafletMap / RightDetailPanel / GanttSchedulePanel / CreateTaskModal + types / adapters / lineGeometry / scheduleTime / useInspectionData） |
 | `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / RelatedAlerts / constants） |
 | `features/voice/` | 语音数字人组件（DigitalHuman / VoiceInputBar / VoiceFAB / QuickAnswerBar） |
 | `components/` | UI 组件（Layout / TopBar / KnowledgeForm / ui 小组件） |
-| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice / useDispatchData） |
+| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice） |
 | `services/api.ts` | HTTP + SSE 客户端（直连后端，无 mock 分支） |
 | `types/railway.ts` | TypeScript 类型定义 |
 | `utils/format.ts` | 共享时间格式化（formatTime / formatIsoMinute / parseDt） |
@@ -325,7 +371,8 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | Styling | tailwindcss | 4.3.1 |
 | Charts | echarts / echarts-for-react | 6.1.0 / 3.0.6 |
 | Icons | lucide-react | 1.21.0 |
-| Animation | motion | 12.23.24 |
+| Animation | motion | 12.43.0 |
+| Maps | leaflet | 1.9.4 |
 | Markdown | react-markdown | 10.1.0 |
 
 ### 2.3 路由
@@ -378,6 +425,11 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | GET | `/api/dispatch/specs/{subject_id}` | 单元规格（装备重量/覆盖/巡检里程/利用率） |
 | GET | `/api/dispatch/equipment` | 传感器装备列表 |
 | GET | `/api/dispatch/schedule` | 排班时间线事件 |
+| POST | `/api/dispatch/tasks` | 新建巡检任务（201） |
+| PUT | `/api/dispatch/equipment/{id}` | 循环切换装备状态 |
+| PUT | `/api/dispatch/schedule/{id}` | 更新排班时间窗 |
+| POST | `/api/dispatch/schedule/replan` | 错峰重排排班 |
+| POST | `/api/dispatch/suggestions/apply` | 由建议派发巡检任务（201） |
 | GET | `/api/knowledge` | 知识库数据（含 `reference_count`） |
 | GET | `/api/knowledge/search` | 语义搜索（向量优先 → 关键词降级） |
 | GET | `/api/knowledge/stats` | 知识库统计 |

@@ -141,3 +141,22 @@ class ScheduleEvent(BaseModel):
 class AlertReviewRequest(BaseModel):
     action: ReviewAction
     notes: Optional[str] = None
+
+
+class CreateDispatchTaskRequest(BaseModel):
+    lineType: str
+    assigneeName: str
+    roleType: str
+    mileageRange: str
+    priority: str = "中"
+
+
+class ScheduleUpdateRequest(BaseModel):
+    start_time: str
+    end_time: str
+
+
+class ApplySuggestionRequest(BaseModel):
+    rail_section: str
+    suggested_action: str
+    priority: str = "高"
