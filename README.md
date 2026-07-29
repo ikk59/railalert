@@ -73,21 +73,26 @@ rail_ai/
 │   └── src/
 │       ├── main.tsx        # React入口（BrowserRouter + App）
 │       ├── App.tsx         # 路由配置（5条）
-│       ├── index.css       # 全局样式（海军蓝工控风）
+│       ├── index.css       # 全局样式（半亮混合主题）
 │       ├── components/
 │       │   ├── Layout.tsx
-│       │   ├── SideNav.tsx
 │       │   ├── TopBar.tsx
+│       │   ├── KnowledgeForm.tsx
 │       │   └── ui/         # Panel / KpiCard / StatusLight / PageHeader / Field / ECharts 图表
 │       ├── features/
-│       │   └── alerts/     # 告警域组件（AgentStatusBar / AlertDetail / DecisionTimeline / SimilarCases）
+│       │   ├── alerts/     # 告警域（AlertDetail / DecisionTimeline / SimilarCases / CitedKnowledgeList / AlertGroupList）
+│       │   ├── agents/     # 多Agent可视化（AgentPipelineTimeline / AgentStatusBar）
+│       │   ├── ai/         # AI 对话（MessageBubble / ToolCallsDisplay / ExportDialog）
+│       │   ├── inspections/# 巡检仪表盘 dashboard/（DispatchQueue / RailwayMap / SubjectSpecs / EquipmentPanel / PatrolSchedule）
+│       │   ├── knowledge/  # 知识库（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / RelatedAlerts）
+│       │   └── voice/      # 语音数字人（DigitalHuman / VoiceInputBar / VoiceFAB / QuickAnswerBar）
 │       ├── pages/          # 5个页面
 │       │   ├── DashboardPage.tsx
 │       │   ├── AlertsPage.tsx
 │       │   ├── InspectionsPage.tsx
 │       │   ├── AIPage.tsx
 │       │   └── KnowledgePage.tsx
-│       ├── hooks/          # useEvents / useSSE / useClock / useAnalytics / useChat
+│       ├── hooks/          # useEvents / useSSE / useClock / useAnalytics / useChat / useVoice / useDispatchData
 │       ├── services/
 │       │   └── api.ts      # HTTP + SSE客户端（直连真实后端）
 │       ├── types/
