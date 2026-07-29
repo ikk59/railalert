@@ -153,3 +153,42 @@ def test_compute_review_status_semantics(db_module):
     assert repo._compute_review_status({"decided_by": "human", "status": "已确认"}) == "approved"
     assert repo._compute_review_status({"decided_by": "human", "status": "已驳回"}) == "overridden"
     assert repo._compute_review_status({"decided_by": "human", "status": "已忽略"}) == "dismissed"
+
+
+def test_get_inspection_by_id(db_module):
+    db_module.save_inspection({
+        "id": "INSP-X",
+        "title": "测试巡检任务",
+        "rail_section": "测试区段",
+        "area": "K000",
+        "status": "待执行",
+        "priority": "高",
+    })
+    found = db_module.get_inspection_by_id("INSP-X")
+    assert found is not None
+    assert found["id"] == "INSP-X"
+    assert found["title"] == "测试巡检任务"
+    assert db_module.get_inspection_by_id("missing-id") is None
+
+
+def test_get_alerts_summary_by_section(db_module):
+    db_module.save_data({
+        "alarm_id": "a1", "rail_section": "下行线", "alarm_level": "紧急告警",
+        "detect_event": "异物", "timestamp": 1700000000,
+    })
+    db_module.save_data({
+        "alarm_id": "a2", "rail_section": "下行线", "alarm_level": "一般告警",
+        "detect_event": "落石", "timestamp": 1700100000,
+    })
+    db_module.save_data({
+        "alarm_id": "a3", "rail_section": "上行线", "alarm_level": "紧急告警",
+        "detect_event": "异物", "timestamp": 1700200000,
+    })
+    summary = db_module.get_alerts_summary_by_section("下行线")
+    assert summary["rail_section"] == "下行线"
+    assert summary["total"] == 2
+    assert summary["by_level"]["紧急告警"] == 1
+    assert summary["by_level"]["一般告警"] == 1
+    assert summary["last_alert_type"] == "落石"
+    empty = db_module.get_alerts_summary_by_section("不存在区段")
+    assert empty["total"] == 0

@@ -3,6 +3,7 @@
 HTTP 路由按业务域拆分到 routers/ 包：
 - routers/events.py       根信息 / 最近事件 / SSE 流 / 健康检查
 - routers/inspections.py  巡检任务 + 智能调度
+- routers/dispatch.py     巡检仪表盘（调度队列/规格/装备/排班）
 - routers/analytics.py    Dashboard 聚合
 - routers/knowledge.py    知识库
 - routers/alerts.py       告警 + Agent + 数据清理
@@ -41,7 +42,7 @@ from models import DetectionData
 from mqtt_client import MQTTSubscriber
 from openai_client import TEXT_MODEL, get_openai_client
 from rate_limit import limiter
-from routers import agents, alerts, analytics, chat, events, inspections, knowledge
+from routers import agents, alerts, analytics, chat, dispatch, events, inspections, knowledge, voice
 from storage.decision_repository import decision_repo
 from storage.repository import detection_repo
 
@@ -258,11 +259,13 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 app.include_router(events.router)
 app.include_router(inspections.router)
+app.include_router(dispatch.router)
 app.include_router(analytics.router)
 app.include_router(knowledge.router)
 app.include_router(alerts.router)
 app.include_router(agents.router)
 app.include_router(chat.router)
+app.include_router(voice.router)
 
 
 @app.middleware("http")

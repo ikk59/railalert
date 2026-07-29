@@ -88,7 +88,7 @@ export default function AgentPipelineTimeline({ decisions, liveProgress }: Props
                 </div>
                 {dur !== null && (
                   <div className="px-1.5 pb-1 text-[13px] text-[#64748b] font-mono">
-                    {dur}ms
+                    {dur < 1 ? "<1" : Math.round(dur)}ms
                   </div>
                 )}
               </div>

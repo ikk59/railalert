@@ -377,5 +377,89 @@ export interface ChatMessage {
   image_url?: string | null;
   cited_knowledge?: CitedKnowledge[] | null;
   tool_calls?: ToolCallRecord[] | null;
+  audio_format?: string | null;
   created_at: string;
+}
+
+export type VoiceState = "idle" | "listening" | "thinking" | "speaking";
+
+export interface VoiceChatResponse {
+  id?: string;
+  content: string;
+  audio_base64: string | null;
+  audio_format: string | null;
+  cited_knowledge?: CitedKnowledge[] | null;
+  created_at?: string;
+}
+
+export interface QuickVoiceResponse {
+  content: string;
+  audio_base64: string | null;
+  audio_format: string | null;
+}
+
+export type DispatchStatus = "OnPatrol" | "Inspecting" | "Waiting" | "Alert" | "Completed";
+export type EquipmentStatus = "Loaded" | "Scanning" | "Assigned" | "Pending";
+export type StatusFilter = "All" | "Upbound Line" | "Downbound Line" | "Worker" | "Drone" | "Alert";
+
+export interface DispatchDriver {
+  name: string;
+  code: string;
+  avatar_url: string;
+  phone: string;
+  type: string;
+}
+
+export interface DispatchTask {
+  id: string;
+  truck_id: string;
+  subject_type: "Worker" | "Drone";
+  line_direction: "Upbound" | "Downbound";
+  status: DispatchStatus;
+  origin: string;
+  destination: string;
+  time_left: string;
+  distance_km: number;
+  driver: DispatchDriver;
+  progress_percent: number;
+  speed_kmh: number;
+  temperature_c: number;
+  fuel_percent: number;
+  signal_quality: string;
+  next_stop: string;
+  last_updated: string;
+  related_inspection_id: string;
+}
+
+export interface SubjectSpecsData {
+  subject_id: string;
+  unit_type: string;
+  payload_kg: number;
+  coverage_km: number;
+  distance_today_km: number;
+  utilization_percent: number;
+  documents: Record<string, boolean>;
+}
+
+export interface EquipmentItem {
+  id: string;
+  code: string;
+  label: string;
+  type: string;
+  status: EquipmentStatus;
+}
+
+export interface ScheduleEventData {
+  id: string;
+  subject_id: string;
+  title: string;
+  start_time: string;
+  end_time: string;
+  color: string;
+  rail_section?: string;
+  area?: string;
+  assignee_name?: string;
+  assignee_type?: string;
+  status?: string;
+  priority?: string;
 }

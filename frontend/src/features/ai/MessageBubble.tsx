@@ -1,5 +1,8 @@
+import { useState, useRef } from "react";
 import ReactMarkdown from "react-markdown";
+import { Volume2, VolumeX } from "lucide-react";
 import type { ChatMessage } from "@/types/railway";
+import { getVoiceMessageAudio } from "@/services/api";
 import ToolCallsDisplay from "./ToolCallsDisplay";
 import CitedKnowledgeDisplay from "./CitedKnowledgeDisplay";
 
@@ -10,6 +13,31 @@ interface Props {
 
 export default function MessageBubble({ message, roleName }: Props) {
   const isUser = message.role === "user";
+  const [isPlaying, setIsPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const handlePlayAudio = async () => {
+    if (isPlaying && audioRef.current) {
+      audioRef.current.pause();
+      setIsPlaying(false);
+      return;
+    }
+
+    try {
+      const data = await getVoiceMessageAudio(message.id);
+      if (data.audio_base64) {
+        const audioSrc = `data:audio/${data.audio_format || "mp3"};base64,${data.audio_base64}`;
+        const audio = new Audio(audioSrc);
+        audioRef.current = audio;
+        audio.onended = () => setIsPlaying(false);
+        audio.onerror = () => setIsPlaying(false);
+        setIsPlaying(true);
+        audio.play();
+      }
+    } catch (err) {
+      console.error("Failed to play audio:", err);
+    }
+  };
 
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
@@ -44,6 +72,22 @@ export default function MessageBubble({ message, roleName }: Props) {
         )}
         {message.cited_knowledge && message.cited_knowledge.length > 0 && (
           <CitedKnowledgeDisplay items={message.cited_knowledge} />
+        )}
+        {!isUser && message.audio_format && (
+          <div className="flex items-center gap-2 my-1">
+            <button
+              onClick={handlePlayAudio}
+              className={`flex items-center gap-1 px-2 py-1 font-mono text-[11px] transition-colors ${
+                isPlaying
+                  ? "bg-[#0066ff]/20 text-[#0066ff] border border-[#0066ff]/40"
+                  : "text-[#64748b] hover:text-[#0066ff] border border-[#e2e8f0] hover:border-[#0066ff]/40"
+              }`}
+              style={{ borderRadius: 3 }}
+            >
+              {isPlaying ? <VolumeX size={12} /> : <Volume2 size={12} />}
+              {isPlaying ? "停止" : "播放语音"}
+            </button>
+          </div>
         )}
         {message.created_at && (
           <div className="font-mono text-[13px] text-[#64748b] mt-1">

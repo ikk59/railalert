@@ -1,5 +1,4 @@
 import type { AgentStats } from "@/types/railway";
-import { AGENT_DEFS } from "./constants";
 import { Bot, Clock, CheckCircle, XCircle, Eye } from "lucide-react";
 
 export default function AgentStatusBar({ stats }: { stats: AgentStats | null }) {
@@ -44,19 +43,11 @@ export default function AgentStatusBar({ stats }: { stats: AgentStats | null }) 
       {pipelineCount > 0 && (
         <>
           <span className="text-[#64748b]">|</span>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <span className="flex items-center gap-1.5 shrink-0 text-[#475569]">
             <span className="text-[13px] text-[#64748b] uppercase">Pipeline</span>
-            {AGENT_DEFS.map((a) => (
-              <span
-                key={a.id}
-                className="flex items-center gap-0.5"
-                title={`${a.name}: ${pipelineCount} 次`}
-              >
-                <span style={{ color: a.color }}>{a.icon}</span>
-                <span className="text-[13px]" style={{ color: a.color }}>{pipelineCount}</span>
-              </span>
-            ))}
-          </div>
+            <span className="text-[#0f172a] font-semibold">×</span>
+            <span className="text-[#0f172a] font-semibold">{pipelineCount}</span>
+          </span>
         </>
       )}
     </div>

@@ -63,6 +63,7 @@ npx tsc -b
 | `domain/tool_executor.py` | Tool Calling 工具 + 共享 `safe_parse_args` |
 | `domain/data_cleanup.py` | 数据保留清理 |
 | `domain/demo_mode.py` | Demo 数据生成（置信度区间与 agent 规则阈值对齐，改动需同步检查） |
+| `domain/dispatch_mapper.py` | Inspection → Dispatch 数据映射（巡检仪表盘 API 数据源） |
 | `main.py` / `routers/*` | API 端点，需跑 `test_api.py` |
 | `openai_client.py` / `rate_limit.py` | 共享 AI 客户端单例 / 限流器，影响 routers 与 lifespan |
 | `db.py` / 仓库 | 数据层，需跑 `test_db.py` |
@@ -72,7 +73,7 @@ npx tsc -b
 | `frontend/src/types/railway.ts` | 类型定义，影响所有页面 |
 | `frontend/src/features/alerts/*` | 告警域组件（AgentStatusBar / AlertDetail / 决策时间线 / 相似案例） |
 | `frontend/src/features/agents/*` | 多Agent可视化（Pipeline时间线 / Agent状态条） |
-| `frontend/src/features/inspections/*` | 巡检域组件（InspectionGantt / AgentDecisionLog / SchedulingCards / TaskDetailPanel） |
+| `frontend/src/features/inspections/*` | 巡检域组件（DispatchQueue / RailwayMap / SubjectSpecs / EquipmentPanel / PatrolSchedule） |
 | `frontend/src/features/knowledge/*` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / constants） |
 
 ---

@@ -16,6 +16,12 @@ import type {
   ChatMessage,
   RelatedAlert,
   CitedKnowledgeEntry,
+  VoiceChatResponse,
+  QuickVoiceResponse,
+  DispatchTask,
+  SubjectSpecsData,
+  EquipmentItem,
+  ScheduleEventData,
 } from "@/types/railway";
 
 export type { RelatedAlert, CitedKnowledgeEntry };
@@ -224,4 +230,48 @@ export async function exportChatSummary(conversationIds: string[]): Promise<{
     method: "POST",
     ...json({ conversation_ids: conversationIds }),
   });
+}
+
+export async function sendVoiceChat(
+  conversationId: string,
+  text: string,
+  role: string,
+): Promise<VoiceChatResponse> {
+  return request("/api/voice/chat", {
+    method: "POST",
+    ...json({ text, role, conversation_id: conversationId }),
+  });
+}
+
+export async function sendQuickVoice(
+  text: string,
+  context?: { rail_section?: string | null; task_id?: string | null },
+): Promise<QuickVoiceResponse> {
+  const body: Record<string, unknown> = { text };
+  if (context?.rail_section) body.rail_section = context.rail_section;
+  if (context?.task_id) body.task_id = context.task_id;
+  return request("/api/voice/quick", {
+    method: "POST",
+    ...json(body),
+  });
+}
+
+export async function getVoiceMessageAudio(messageId: string): Promise<{ audio_base64: string | null; audio_format: string | null }> {
+  return request(`/api/voice/messages/${messageId}/audio`);
+}
+
+export async function getDispatchTasks(): Promise<DispatchTask[]> {
+  return request("/api/dispatch/tasks");
+}
+
+export async function getSubjectSpecs(subjectId: string): Promise<SubjectSpecsData> {
+  return request(`/api/dispatch/specs/${encodeURIComponent(subjectId)}`);
+}
+
+export async function getEquipment(): Promise<EquipmentItem[]> {
+  return request("/api/dispatch/equipment");
+}
+
+export async function getDispatchSchedule(): Promise<ScheduleEventData[]> {
+  return request("/api/dispatch/schedule");
 }
