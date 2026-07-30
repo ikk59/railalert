@@ -29,8 +29,22 @@ async def search_knowledge(q: str, category: str = None, top_k: int = 10):
         from domain.knowledge.vector_store import vector_store
 
         if vector_store:
-            results = await vector_store.search(q, top_k=top_k, category=category)
-            return {"source": "vector", "items": results}
+            results = await vector_store.search(q, top_k=top_k * 2, category=category)
+            # Deduplicate: multiple chunks may come from same knowledge item
+            seen_ids = []
+            score_map = {}
+            for r in results:
+                sid = r.get("source", "")
+                if sid and sid not in seen_ids:
+                    seen_ids.append(sid)
+                    score_map[sid] = r.get("score", 0)
+                if len(seen_ids) >= top_k:
+                    break
+            # Enrich with full knowledge item data
+            full_items = db.get_knowledge_items_by_ids(seen_ids)
+            for item in full_items:
+                item["_search_score"] = score_map.get(item["id"], 0)
+            return {"source": "vector", "items": full_items}
     except ImportError:
         pass
 
