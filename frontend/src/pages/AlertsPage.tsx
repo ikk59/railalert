@@ -97,6 +97,11 @@ export default function AlertsPage() {
   const handleReview = async (alarmId: string, action: ReviewAction) => {
     setPendingId(alarmId);
     setActionError(null);
+    const reviewMap: Record<ReviewAction, ReviewStatus> = {
+      approve: "approved",
+      override: "overridden",
+      dismiss: "dismissed",
+    };
     try {
       await reviewAlert(alarmId, action, reviewNotes || undefined);
       setEvents((prev) =>
@@ -106,11 +111,6 @@ export default function AlertsPage() {
             approve: "已确认",
             override: "已驳回",
             dismiss: "已忽略",
-          };
-          const reviewMap: Record<ReviewAction, ReviewStatus> = {
-            approve: "approved",
-            override: "overridden",
-            dismiss: "dismissed",
           };
           return {
             ...e,
@@ -123,6 +123,7 @@ export default function AlertsPage() {
         })
       );
       setReviewNotes("");
+      setReviewFilter(reviewMap[action]);
       getAgentStats().then(setAgentStats).catch(() => {});
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));

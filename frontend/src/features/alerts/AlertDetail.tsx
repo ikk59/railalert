@@ -127,7 +127,7 @@ export default function AlertDetail({ event: e, isPending, error, notes, onNotes
               </span>
               <span className="text-[#64748b]">|</span>
               <span className="text-[13px] text-[#475569]">
-                置信度 {(e.agent_confidence! * 100).toFixed(0)}%
+                置信度 {((e.agent_confidence ?? e.confidence) * 100).toFixed(0)}%
               </span>
             </div>
           )}

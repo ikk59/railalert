@@ -414,10 +414,15 @@ def get_all_overrides_with_agent() -> List[Dict[str, Any]]:
 def update_alert_review(alarm_id: str, status: str, notes: Optional[str] = None) -> None:
     with _conn() as conn:
         conn.execute("""
-            UPDATE alert_overrides
-            SET status = ?, notes = ?, resolved_at = ?, decided_by = 'human'
-            WHERE alarm_id = ?
-        """, (status, notes, datetime.now().isoformat(), alarm_id))
+            INSERT INTO alert_overrides (alarm_id, status, notes, resolved_at, decided_by, updated_at)
+            VALUES (?, ?, ?, ?, 'human', ?)
+            ON CONFLICT(alarm_id) DO UPDATE SET
+                status = excluded.status,
+                notes = excluded.notes,
+                resolved_at = excluded.resolved_at,
+                decided_by = 'human',
+                updated_at = excluded.updated_at
+        """, (alarm_id, status, notes, datetime.now().isoformat(), datetime.now().isoformat()))
 
 
 # ---------------------------------------------------------------------------

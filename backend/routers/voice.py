@@ -11,6 +11,7 @@ import db
 from domain.voice_agent import voice_chat
 from domain.tts_service import synthesize_speech
 from domain.roles import ROLES_BY_KEY
+from domain.tool_executor import execute_tool
 from rate_limit import limiter
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,46 @@ def _build_quick_context(
     return text[:400]
 
 
+def _build_voice_context(user_text: str) -> Optional[str]:
+    """根据用户输入关键词自动聚合最近告警/巡检/设备数据作为上下文。"""
+    parts = []
+
+    recent_events = db.get_all_data()
+    if recent_events:
+        latest = recent_events[-1]
+        ts = latest.get("timestamp") or latest.get("created_at", "未知")
+        parts.append(
+            f"最近一条检测数据：设备 {latest.get('device_name', 'unknown')}，"
+            f"告警级别 {latest.get('alarm_level', '未知')}，"
+            f"告警类型 {latest.get('alarm_type', '未知')}，"
+            f"时间 {ts}，"
+            f"区段 {latest.get('rail_section', '未知')}。"
+        )
+
+    total_count = len(recent_events) if recent_events else 0
+    if total_count > 0:
+        from collections import Counter
+        level_counts = Counter(
+            e.get("alarm_level", "未知") for e in recent_events[-50:]
+        )
+        level_str = "、".join(f"{k} {v}条" for k, v in level_counts.items())
+        parts.append(f"最近 50 条告警统计：{level_str}。共 {total_count} 条历史数据。")
+
+    from storage.inspection_repository import inspection_repo
+    tasks = inspection_repo.get_all()
+    active = [t for t in tasks if t.get("status") in ("待执行", "执行中")]
+    if active:
+        task_names = "、".join(
+            f"{t.get('title', t.get('id'))}[{t.get('status')}]"
+            for t in active[:5]
+        )
+        parts.append(f"当前活跃巡检任务：{task_names}。")
+
+    if not parts:
+        return None
+    return " ".join(parts)[:600]
+
+
 @router.post("/api/voice/chat")
 @limiter.limit("30/minute")
 async def voice_chat_endpoint(request: Request, payload: Dict):
@@ -96,6 +137,8 @@ async def voice_chat_endpoint(request: Request, payload: Dict):
         role_key=role,
         history=history_for_ai,
         user_content=text,
+        context_text=_build_voice_context(text),
+        tool_executor=execute_tool,
     )
 
     content = result.get("content", "")
@@ -144,6 +187,7 @@ async def voice_quick_endpoint(request: Request, payload: Dict):
         history=[],
         user_content=text,
         context_text=context_text,
+        tool_executor=execute_tool,
     )
 
     content = result.get("content", "")

@@ -14,6 +14,12 @@ backend/*.log
 # ChromaDB vector store
 backend/data/chroma_db/
 
+# 知识库上传的原始文档（运行时产物，不入库）
+backend/data/uploads/
+
+# opencode 工具配置
+.opencode/
+
 # Frontend
 frontend/node_modules/
 frontend/dist/

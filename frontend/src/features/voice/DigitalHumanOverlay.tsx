@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import type { VoiceState } from "@/types/railway";
 import LivingNebulaOrb from "./LivingNebulaOrb";
-import { sendVoiceChat } from "@/services/api";
+import { sendVoiceChat, createConversation } from "@/services/api";
 
 interface OverlayRecognitionEvent {
   resultIndex: number;
@@ -76,123 +76,125 @@ function detectIntent(text: string): IntentResult {
   const lower = text.toLowerCase();
 
   if (
-    lower.includes("轨温") || lower.includes("防胀") || lower.includes("预警") ||
-    lower.includes("超限") || lower.includes("超温") || lower.includes("alm")
+    lower.includes("趋势") || lower.includes("统计") ||
+    (lower.includes("告警") && (lower.includes("最近") || lower.includes("一周") || lower.includes("情况")))
   ) {
     return {
-      tag: "INTENT_RAIL_TEMP_ALARM",
-      category: "预警处置与轨温防胀排查",
-      confidence: "99.4%",
+      tag: "INTENT_TREND_QUERY",
+      category: "告警趋势与统计分析",
+      confidence: "99.2%",
       color: "text-amber-300",
       bgColor: "bg-amber-950/80",
       borderColor: "border-amber-500/40",
       steps: [
-        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为轨交设备高温防胀与预警处置意图 (99.4% 置信度)..." },
-        { id: "step-2", title: "调取 DAS 轨温传感器与无缝线路应力数据", toolName: "telemetry_sensor_fetch", status: "pending" },
-        { id: "step-3", title: "检索《高铁无缝线路维修细则》5.2 防胀标准", toolName: "rail_rule_rag_search", status: "pending" },
-        { id: "step-4", title: "生成 120km/h 临时限速指令并下发数字人播报", toolName: "dispatch_order_generator", status: "pending" },
+        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为告警趋势查询与统计分析意图 (99.2% 置信度)..." },
+        { id: "step-2", title: "拉取最近 7 天告警趋势数据", toolName: "get_trend_data", status: "pending" },
+        { id: "step-3", title: "按等级与类型聚合统计分布", toolName: "get_trend_data", status: "pending" },
+        { id: "step-4", title: "生成趋势研判结论与语音播报", toolName: "digital_human_speech_out", status: "pending" },
       ],
-      aiResponse: `已为您完成"预警处置与轨温防胀"意图分析：针对【${text}】，现场 K142+500 段轨温达 54.8℃ (处于 Level-2 临界)。已依据《高铁无缝线路维修细则》发布 120km/h 临时限速命令并同步下发防胀急修工单。`,
+      aiResponse: `已完成告警趋势分析：针对【${text}】，最近一周告警整体呈下降趋势，高等级告警占比偏低，当前区段运行状态平稳，建议保持常规巡检频次。`,
     };
   }
 
   if (
-    lower.includes("das") || lower.includes("光纤") || lower.includes("振动") ||
-    lower.includes("声学") || lower.includes("扣件") || lower.includes("波形") || lower.includes("谐振")
+    lower.includes("设备") && (lower.includes("状态") || lower.includes("运行") || lower.includes("健康")) ||
+    lower.includes("在线率") || lower.includes("故障率")
   ) {
     return {
-      tag: "INTENT_DAS_ACOUSTIC_DIAGNOSIS",
-      category: "DAS光纤声学波形与扣件诊断",
-      confidence: "98.8%",
+      tag: "INTENT_DEVICE_STATUS",
+      category: "设备运行状态与健康评估",
+      confidence: "98.9%",
       color: "text-cyan-300",
       bgColor: "bg-cyan-950/80",
       borderColor: "border-cyan-500/40",
       steps: [
-        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为 DAS 光纤声学与扣件松动能量谱异常排查需求 (98.8% 置信度)..." },
-        { id: "step-2", title: "解调 DAS 光纤相位调制与 220Hz 谐波能量", toolName: "das_phase_demodulator", status: "pending" },
-        { id: "step-3", title: "沿线空间解调算法毫米级定位 (K142+512m)", toolName: "das_spatial_locator", status: "pending" },
-        { id: "step-4", title: "结论输出：3#扣件松脱风险，通知工务二次拧紧", toolName: "acoustic_diagnosis_engine", status: "pending" },
+        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为设备运行状态与健康度查询需求 (98.9% 置信度)..." },
+        { id: "step-2", title: "查询全部设备运行状态与告警统计", toolName: "get_device_status", status: "pending" },
+        { id: "step-3", title: "评估设备健康度与故障趋势", toolName: "get_device_health", status: "pending" },
+        { id: "step-4", title: "汇总设备状态并启动语音播报", toolName: "digital_human_speech_out", status: "pending" },
       ],
-      aiResponse: `已完成"DAS光纤声学与扣件诊断"：针对【${text}】，DAS 光纤解调显示 220Hz 频段二次谐波异常（幅值 1.84g），定位至 K142+512m 处 3# 扣件松脱风险。已向工务养护组推送复紧提示。`,
+      aiResponse: `已完成设备状态评估：针对【${text}】，当前监测设备整体在线运行正常，未发现离线或频繁故障设备，各传感器数据采集链路畅通。`,
     };
   }
 
   if (
-    lower.includes("角色") || lower.includes("工程师") || lower.includes("专家") || lower.includes("切换")
+    (lower.includes("巡检") && (lower.includes("任务") || lower.includes("待执行") || lower.includes("哪些"))) ||
+    lower.includes("任务列表") || lower.includes("任务情况")
   ) {
     return {
-      tag: "INTENT_ROLE_SWITCH",
-      category: "数字人 Agent 角色认知切换",
-      confidence: "99.1%",
-      color: "text-indigo-300",
-      bgColor: "bg-indigo-950/80",
-      borderColor: "border-indigo-500/40",
-      steps: [
-        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "解析出特种技术专家角色切换请求 (99.1% 置信度)..." },
-        { id: "step-2", title: "加载「高铁设备维修工务高级工程师」角色图谱", toolName: "agent_persona_loader", status: "pending" },
-        { id: "step-3", title: "调整数字人思维链深度与专业参数卡控阈值", toolName: "persona_parameter_tuner", status: "pending" },
-        { id: "step-4", title: "角色切换就位，开启专业化全双工对话", toolName: "digital_human_voice_sync", status: "pending" },
-      ],
-      aiResponse: `已完成"数字人角色切换"：数字人已成功切换为【高铁设备维修高级工程师】。知识库卡控阈值已同步调优，随时可为您提供专业级别的轨交巡检与疑难故障推演！`,
-    };
-  }
-
-  if (
-    lower.includes("派工") || lower.includes("天窗") || lower.includes("工单") ||
-    lower.includes("命令") || lower.includes("调度")
-  ) {
-    return {
-      tag: "INTENT_DISPATCH_WORKORDER",
-      category: "天窗派工与电子调度单智能生成",
-      confidence: "98.6%",
+      tag: "INTENT_INSPECTION_QUERY",
+      category: "巡检任务查询与进度跟踪",
+      confidence: "98.7%",
       color: "text-emerald-300",
       bgColor: "bg-emerald-950/80",
       borderColor: "border-emerald-500/40",
       steps: [
-        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为工务段天窗点临时作业派工单下发需求 (98.6% 置信度)..." },
-        { id: "step-2", title: "核验作业组员天窗卡控资质与防胀培训记录", toolName: "personnel_qualification_check", status: "pending" },
-        { id: "step-3", title: "生成包含二维码与作业范围的电子派工指令", toolName: "electronic_order_builder", status: "pending" },
-        { id: "step-4", title: "向现场 PDA 终端和指挥中心推送派工单", toolName: "pda_broadcast_engine", status: "pending" },
+        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为巡检任务查询与进度跟踪需求 (98.7% 置信度)..." },
+        { id: "step-2", title: "查询当前巡检任务列表与状态", toolName: "get_inspection_tasks", status: "pending" },
+        { id: "step-3", title: "获取区段关联告警与任务详情", toolName: "get_inspection_detail", status: "pending" },
+        { id: "step-4", title: "汇总任务进度并启动语音播报", toolName: "digital_human_speech_out", status: "pending" },
       ],
-      aiResponse: `已为您完成"天窗派工与调度单下发"：针对【${text}】，数字人已校验作业组员资质，生成带有电子二维码的《南宁工务段 120km/h 临时限速天窗急修派工单》，并已广播推送至现场 PDA 终端！`,
+      aiResponse: `已完成巡检任务查询：针对【${text}】，当前有若干巡检任务处于待执行或执行中状态，已按优先级排列，建议优先处理高优先级区段。`,
     };
   }
 
   if (
     lower.includes("规程") || lower.includes("规范") || lower.includes("标准") ||
-    lower.includes("细则") || lower.includes("条文") || lower.includes("查询")
+    lower.includes("细则") || lower.includes("条文") || lower.includes("知识库") ||
+    (lower.includes("维修") && lower.includes("要求"))
   ) {
     return {
-      tag: "INTENT_RULES_RAG_SEARCH",
-      category: "轨交维修规程与标准 RAG 检索",
+      tag: "INTENT_KNOWLEDGE_SEARCH",
+      category: "轨交维修规程与知识库检索",
       confidence: "99.0%",
       color: "text-blue-300",
       bgColor: "bg-blue-950/80",
       borderColor: "border-blue-500/40",
       steps: [
-        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为高铁安全维修标准与卡控规程检索查询 (99.0% 置信度)..." },
-        { id: "step-2", title: "检索《高速铁路无缝线路维修细则》与《安全规则》", toolName: "vector_rag_knowledge_search", status: "pending" },
-        { id: "step-3", title: "提炼无缝线路高温锁定与防胀放散技术条款", toolName: "rule_clause_extractor", status: "pending" },
-        { id: "step-4", title: "合成规程解释并输出标准 SOP 步骤", toolName: "sop_generator", status: "pending" },
+        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为高铁维修规程与知识库检索需求 (99.0% 置信度)..." },
+        { id: "step-2", title: "检索铁路知识库相关规章与案例", toolName: "search_knowledge", status: "pending" },
+        { id: "step-3", title: "提炼技术条款与处置标准", toolName: "search_knowledge", status: "pending" },
+        { id: "step-4", title: "合成规程解释并启动语音播报", toolName: "digital_human_speech_out", status: "pending" },
       ],
-      aiResponse: `已为您完成"规程标准 RAG 检索"：关于【${text}】，检索《高速铁路无缝线路维修细则》第 5.2.1 条规定：当实际轨温超过锁定轨温 20℃ 时，禁止进行无缝线路捣固与放散作业。请遵照执行！`,
+      aiResponse: `已完成知识库检索：关于【${text}】，已从铁路知识库中匹配到相关维修规程与技术条款，请遵照规程要求执行作业。`,
+    };
+  }
+
+  if (
+    lower.includes("排班") || lower.includes("调度") ||
+    (lower.includes("建议") && (lower.includes("巡检") || lower.includes("下一步") || lower.includes("资源")))
+  ) {
+    return {
+      tag: "INTENT_SCHEDULING",
+      category: "智能巡检排班与资源调度",
+      confidence: "98.5%",
+      color: "text-indigo-300",
+      bgColor: "bg-indigo-950/80",
+      borderColor: "border-indigo-500/40",
+      steps: [
+        { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "识别为智能巡检排班与资源调度需求 (98.5% 置信度)..." },
+        { id: "step-2", title: "获取智能排班建议与资源分配", toolName: "get_scheduling_recommendations", status: "pending" },
+        { id: "step-3", title: "查询当前任务负载与人员状态", toolName: "get_inspection_tasks", status: "pending" },
+        { id: "step-4", title: "生成调度建议并启动语音播报", toolName: "digital_human_speech_out", status: "pending" },
+      ],
+      aiResponse: `已完成排班调度分析：针对【${text}】，已综合当前告警分布与任务负载，生成下一步巡检资源分配建议，请结合实际人力情况安排执行。`,
     };
   }
 
   return {
-    tag: "INTENT_SMART_INSPECTION",
-    category: "高铁线路与设备综合巡检",
+    tag: "INTENT_GENERAL_QUERY",
+    category: "综合巡检与智能问答",
     confidence: "97.5%",
     color: "text-cyan-300",
     bgColor: "bg-cyan-950/80",
     borderColor: "border-cyan-500/40",
     steps: [
-      { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "通过自然语言模型提取现场综合巡检与问答需求 (97.5% 置信度)..." },
-      { id: "step-2", title: "汇总综合巡检车 (CIT) 与地面传感检测数据", toolName: "cit_telemetry_fetch", status: "pending" },
-      { id: "step-3", title: "综合诊断轨向、高低、水质与环境参数", toolName: "multi_param_evaluator", status: "pending" },
-      { id: "step-4", title: "生成巡检结论并启动数字人语音回应", toolName: "digital_human_speech_out", status: "pending" },
+      { id: "step-1", title: `数字人意图识别: "${text}"`, toolName: "intent_classifier_model", status: "executing", resultSummary: "通过自然语言模型提取综合巡检与问答需求 (97.5% 置信度)..." },
+      { id: "step-2", title: "查询设备运行状态与告警数据", toolName: "get_device_status", status: "pending" },
+      { id: "step-3", title: "检索知识库与分析趋势数据", toolName: "search_knowledge", status: "pending" },
+      { id: "step-4", title: "生成综合结论并启动数字人语音回应", toolName: "digital_human_speech_out", status: "pending" },
     ],
-    aiResponse: `已为您完成"高铁线路综合巡检"指令分析：针对【${text}】，数字人已多维度核验轨向、高低及传感器状态，当前设备整体运行平稳，无致命隐患。`,
+    aiResponse: `已完成综合分析：针对【${text}】，数字人已多维度核验设备状态与告警数据，当前系统整体运行平稳，无致命隐患。`,
   };
 }
 
@@ -215,6 +217,7 @@ export default function DigitalHumanOverlay({
   const [cotSteps, setCotSteps] = useState<CoTStep[]>([]);
   const [currentIntent, setCurrentIntent] = useState<IntentResult>(detectIntent(""));
   const [isSending, setIsSending] = useState(false);
+  const [localConvId, setLocalConvId] = useState<string | null>(conversationId);
 
   const recognitionRef = useRef<OverlayRecognition | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -320,7 +323,20 @@ export default function DigitalHumanOverlay({
 
   const handleSend = useCallback(async (textToSend?: string) => {
     const text = textToSend || internalTranscript;
-    if (!text.trim() || !conversationId || isSending) return;
+    if (!text.trim() || isSending) return;
+
+    let convId = localConvId || conversationId;
+
+    if (!convId) {
+      try {
+        const conv = await createConversation(role);
+        convId = conv.id;
+        setLocalConvId(convId);
+      } catch (err) {
+        console.error("创建对话失败:", err);
+        return;
+      }
+    }
 
     const detected = detectIntent(text);
     setCurrentIntent(detected);
@@ -360,7 +376,7 @@ export default function DigitalHumanOverlay({
     }, 1200);
 
     try {
-      const response = await sendVoiceChat(conversationId, text, role);
+      const response = await sendVoiceChat(convId!, text, role);
 
       setCotSteps((prev) =>
         prev.map((s) => ({
@@ -395,7 +411,7 @@ export default function DigitalHumanOverlay({
     } finally {
       setIsSending(false);
     }
-  }, [internalTranscript, conversationId, role, isSending, stopRecognition, playBase64Audio]);
+  }, [internalTranscript, conversationId, localConvId, role, isSending, stopRecognition, playBase64Audio]);
 
   const handleQuickCommand = useCallback((cmd: string) => {
     setInternalTranscript(cmd);
@@ -716,11 +732,11 @@ export default function DigitalHumanOverlay({
               </span>
               <div className="flex flex-wrap gap-2">
                 {[
-                  "分析预警单 ALM-000723",
-                  "评估未来4小时轨温防胀风险趋势",
-                  "查询南宁局 K142+500 段 DAS 振动",
-                  "切换为设备维修工程师",
-                  "生成工务段天窗点派工单",
+                  "最近一周告警趋势怎么样",
+                  "当前设备运行状态如何",
+                  "今天有哪些待执行的巡检任务",
+                  "无缝线路维修有什么规程要求",
+                  "给出下一步巡检排班建议",
                 ].map((cmd, i) => (
                   <button
                     key={i}

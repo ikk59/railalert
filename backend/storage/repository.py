@@ -28,6 +28,9 @@ class DetectionRepository:
         self._cache = None
         self._cache_ts = 0.0
 
+    def invalidate_cache(self):
+        self._invalidate()
+
     def save(self, data: Dict[str, Any]) -> None:
         db.save_data(data)
         self._invalidate()

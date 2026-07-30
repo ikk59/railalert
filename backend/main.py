@@ -44,7 +44,7 @@ from models import DetectionData
 from mqtt_client import MQTTSubscriber
 from openai_client import TEXT_MODEL, get_openai_client
 from rate_limit import limiter
-from routers import agents, alerts, analytics, chat, dispatch, events, inspections, knowledge, voice
+from routers import agents, alerts, analytics, auth, chat, dispatch, events, inspections, knowledge, voice
 from storage.decision_repository import decision_repo
 from storage.repository import detection_repo
 
@@ -294,6 +294,7 @@ app.include_router(alerts.router)
 app.include_router(agents.router)
 app.include_router(chat.router)
 app.include_router(voice.router)
+app.include_router(auth.router)
 
 
 @app.middleware("http")

@@ -1118,7 +1118,7 @@ POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=3
 
 #### POST `/api/voice/chat`
 
-语音对话（完整交互，有状态）。接收文字输入，经语音 Agent 生成口语化回复后调用 TTS 合成语音，返回文本 + 音频。**限流：30/minute（每 IP）**。
+语音对话（完整交互，有状态）。接收文字输入，经语音 Agent 生成口语化回复后调用 TTS 合成语音，返回文本 + 音频。v4.10.0 起语音 Agent 支持工具调用（按角色白名单调用 `get_trend_data`/`get_device_status`/`get_inspection_tasks`/`search_knowledge` 等获取实时数据），并自动注入最近告警/巡检上下文。**限流：30/minute（每 IP）**。
 
 **请求体**：
 ```json
@@ -1217,6 +1217,69 @@ POST /api/admin/cleanup?detection_retention_days=7&conversation_retention_days=3
 
 > 图片视觉分析：独立端点 `/api/vision/analyze` 已删除（前端无调用方），
 > 图片统一走 chat 消息通道 `POST /api/chat/conversations/{id}/messages`（`image_base64` 字段，VL 模型自动切换）。
+
+### 登录鉴权（v4.10.0）
+
+> 演示级鉴权：凭证硬编码（`admire`/`admire`），会话 token 存于后端进程内存（`secrets.token_hex(32)`，24h 过期），**服务重启后会话全部失效**。非生产级方案。
+
+#### POST `/api/auth/login`
+
+登录，签发会话 token。
+
+**请求体**：
+```json
+{
+  "username": "admire",
+  "password": "admire"
+}
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `username` | string | 是 | 用户名 |
+| `password` | string | 是 | 密码 |
+
+**响应**：
+```json
+{
+  "token": "a1b2c3...",
+  "user": "admire",
+  "role": "admin"
+}
+```
+
+**错误响应**：
+- `401`：用户名或密码错误
+
+---
+
+#### POST `/api/auth/logout`
+
+登出，清除服务端会话。需携带 `Authorization: Bearer <token>` 请求头。
+
+**响应**：
+```json
+{ "detail": "已登出" }
+```
+
+---
+
+#### GET `/api/auth/me`
+
+获取当前会话信息。需携带 `Authorization: Bearer <token>` 请求头。
+
+**响应**：
+```json
+{
+  "user": "admire",
+  "role": "admin"
+}
+```
+
+**错误响应**：
+- `401`：未携带 token / 会话不存在 / 令牌已过期
+
+---
 
 ## 规划中的接口
 

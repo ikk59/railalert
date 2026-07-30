@@ -194,6 +194,7 @@ def review_alert(alarm_id: str, payload: AlertReviewRequest):
 
     metrics["alert_status_updates_total"] += 1
 
+    detection_repo.invalidate_cache()
     merged_events = detection_repo.get_all_with_agent()
     for event in merged_events:
         if event.get("alarm_id") == alarm_id:

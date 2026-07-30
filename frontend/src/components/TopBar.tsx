@@ -1,7 +1,8 @@
-import { NavLink } from "react-router-dom";
-import { Activity, AlertTriangle, ClipboardList, Bot, BookOpen } from "lucide-react";
+import { NavLink, useNavigate } from "react-router-dom";
+import { Activity, AlertTriangle, ClipboardList, Bot, BookOpen, LogOut } from "lucide-react";
 import { useClock } from "@/hooks/useClock";
 import { useSSE } from "@/hooks/useSSE";
+import { useAuth } from "@/hooks/useAuth";
 import StatusLight from "@/components/ui/StatusLight";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -21,6 +22,13 @@ const navItems = [
 export default function TopBar() {
   const now = useClock();
   const { status } = useSSE();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+
+  async function handleLogout() {
+    await logout();
+    navigate("/login", { replace: true });
+  }
   return (
     <header
       className="relative flex items-center justify-between px-4 h-14 border-b border-[#e2e8f0] bg-white select-none shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
@@ -90,6 +98,14 @@ export default function TopBar() {
         <div className="flex items-center gap-2">
           <span className="text-[#0f172a] font-semibold tabular-nums">UTC+8 {now}</span>
         </div>
+        <button
+          onClick={handleLogout}
+          className="flex items-center gap-1.5 px-2 py-1 text-[#64748b] hover:text-[#dc2626] hover:bg-[#fef2f2] border border-[#e2e8f0] hover:border-[#fca5a5] transition-colors cursor-pointer"
+          title="退出登录"
+        >
+          <LogOut size={13} strokeWidth={1.75} />
+          <span className="text-[11px] font-medium tracking-wider hidden lg:inline">退出</span>
+        </button>
       </div>
     </header>
   );

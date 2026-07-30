@@ -1,9 +1,9 @@
-# 代码实际状态快照（v4.8.0）
+# 代码实际状态快照（v4.10.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
-> 快照日期：2026-07-30
-> 适用版本：v4.8.0（AI 协助页重构：多区域布局 + Agent 指标卡 + 数字人全屏终端 + 后端 metrics 端点）
+> 快照日期：2026-07-31
+> 适用版本：v4.10.0（登录鉴权 + 语音 Agent 工具调用 + 数字人预设指令对齐 + 人工审批持久化修复 + 甘特图布局/动画修复）
 
 ---
 
@@ -14,8 +14,8 @@
 | 文件 | 职责 |
 |------|------|
 | `main.py` | FastAPI 入口、中间件、MQTT/Demo 数据管线、Agent 分析流水线、lifespan（~312 行） |
-| `routers/` | HTTP 路由层（events / inspections / dispatch / analytics / knowledge / alerts / chat / agents / voice 九个业务域） |
-| `openai_client.py` | 共享 AsyncOpenAI 单例 + 模型名常量（TEXT_MODEL=qwen-turbo / VL_MODEL=qwen-vl-plus） |
+| `routers/` | HTTP 路由层（events / inspections / dispatch / analytics / knowledge / alerts / chat / agents / voice / auth 十个业务域） |
+| `openai_client.py` | 共享 AsyncOpenAI 单例 + 模型名常量（TEXT_MODEL=qwen-plus / VL_MODEL=qwen-vl-plus） |
 | `rate_limit.py` | slowapi 限流器单例（供 main 与 routers 共享） |
 | `db.py` | SQLite 持久化（8张表 + 迁移 + 种子）；`_compute_inspection_offset` 偏移目标 ~2d（使种子巡检数据落在 now-2d ~ now+3d 范围） |
 | `data/seed/` | 种子数据（inspections.json: 30条任务/11资源 / knowledge.json / dispatch_config.json: 装备+规格+编码映射） |
@@ -51,7 +51,8 @@ dashscope>=1.23.1
 | MQTT Broker | `10.183.234.253:1883`（默认） | 环境变量 `MQTT_BROKER` / `MQTT_PORT` |
 | MQTT Topic | `railway/foreign_body/detect`（默认） | 环境变量 `MQTT_TOPIC` |
 | DASHSCOPE_API_KEY | — | 环境变量（.env） |
-| AI 模型 | `qwen-turbo`（文本）/ `qwen-vl-plus`（视觉） | `openai_client.py` 常量 |
+| AI 模型 | `qwen-plus`（文本）/ `qwen-vl-plus`（视觉） | `openai_client.py` 常量 |
+| 登录凭证 | `admire` / `admire`（演示用硬编码） | `routers/auth.py`，内存会话 token（24h 过期），详见 §1.20 |
 | `ALLOWED_ORIGINS` | `http://localhost:3000`（默认） | 环境变量 |
 | API 限流 | chat 发消息 `30/minute`、chat 导出 `10/minute`、voice chat `30/minute`、voice quick `20/minute`（每 IP） | routers/chat.py, routers/voice.py |
 | TTS_PROVIDER | `dashscope` / `none` | 环境变量（.env），`none` 时纯文字输出 |
@@ -246,7 +247,7 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | 组件 | 说明 |
 |------|------|
 | `domain/tts_service.py` | TTS 服务抽象层，封装 DashScope CosyVoice SDK（`SpeechSynthesizer`），模型 `cosyvoice-v3.5-flash`，音色 `longanxiang`，失败降级返回 None |
-| `domain/voice_agent.py` | 语音 Agent 入口，复用 `run_tool_calling_loop`（`tools=None` 纯文本生成），追加语音响应约束（口语化短句、≤150字）；签名 `voice_chat(role_key, history, user_content, context_text=None)`，非空 `context_text` 会被截断到 800 字并追加到 system prompt 的 `[当前上下文]` 段 |
+| `domain/voice_agent.py` | 语音 Agent 入口，复用 `run_tool_calling_loop`（v4.10.0 起支持工具调用：按角色 `tools` 白名单过滤 `TOOLS_DEFINITION`，`max_iterations=3`；未传 `tool_executor` 时降级为纯文本），追加语音响应约束（口语化短句、≤150字）；签名 `voice_chat(role_key, history, user_content, context_text=None, tool_executor=None)`，非空 `context_text` 会被截断到 800 字并追加到 system prompt 的 `[当前上下文]` 段 |
 | `routers/voice.py` | 语音 API 路由：`POST /api/voice/chat`（有状态对话）+ `POST /api/voice/quick`（无状态快捷问答，接收可选 `rail_section` + `task_id`，由路由端预聚合任务详情与区段告警摘要后注入 prompt）+ `GET /api/voice/messages/{id}/audio`（获取消息音频） |
 | `hooks/useVoice.ts` | 前端 Web Speech API hook，状态机 idle → listening → thinking → speaking |
 | `features/voice/DigitalHuman.tsx` | 4 种状态 CSS 思考云动画（脉冲/波形/点阵/音频条），供巡检页 QuickAnswerBar 使用 |
@@ -380,6 +381,39 @@ DigitalHuman      — 浮动入口 Launcher + 全屏 Overlay 语音终端
 
 **测试**：131 tests passed；`npm run lint` + `npx tsc -b` clean
 
+### 1.20 登录鉴权 + 语音工具调用 + 交互修复集（v4.10.0）
+
+**① 登录鉴权（新增）**
+
+| 组件 | 说明 |
+|------|------|
+| `routers/auth.py` | 登录态端点：`POST /api/auth/login`（校验硬编码凭证 `admire`/`admire`，签发 `secrets.token_hex(32)` 内存会话 token，24h 过期）、`POST /api/auth/logout`（Bearer token，清除会话）、`GET /api/auth/me`（Bearer token，返回 user/role，过期/无效 401）。**会话存于进程内存，重启即失效；非生产级鉴权** |
+| `hooks/useAuth.tsx` | `AuthProvider` + `useAuth()`：token 存 `localStorage.auth_token`，`login`/`logout`/`getMe` 封装，`loading` 初始化态 |
+| `pages/LoginPage.tsx` | 登录页（用户名/密码表单） |
+| `App.tsx` | 路由守卫：无 token 时全部路径重定向 `/login`；有 token 才渲染 Layout 子路由 |
+| `components/TopBar.tsx` | 顶栏新增"退出"按钮（logout → 跳 `/login`） |
+| `services/api.ts` | 新增 `login()` / `logout()` / `getMe()` |
+
+**② 语音 Agent 工具调用（增强）**
+
+- `voice_agent.voice_chat` 新增 `tool_executor` 参数；`routers/voice.py` 的 `/api/voice/chat` 与 `/api/voice/quick` 均传入 `execute_tool`，语音对话可调用 `get_trend_data`/`get_device_status`/`get_inspection_tasks`/`search_knowledge` 等实时工具。
+- `/api/voice/chat` 新增 `_build_voice_context()`：自动聚合最近检测事件 + 最近 50 条告警分级统计 + 活跃巡检任务，注入 prompt 上下文（≤600 字）。
+- `features/voice/DigitalHumanOverlay.tsx` 预设指令重写为与真实工具能力对齐的 5 条（告警趋势 / 设备状态 / 巡检任务 / 知识库规程 / 排班建议），`detectIntent()` CoT 动画 toolName 同步改为真实工具名——修复旧预设（预警单号 / DAS 振动 / 角色切换 / 派工单）因后端无对应数据/能力而被 AI 拒答的问题。
+
+**③ 人工审批持久化修复**
+
+- `routers/alerts.py` `review_alert` 在 SSE 广播前调用 `detection_repo.invalidate_cache()`（新增公开方法）——修复审批写入 DB 后，1 秒 TTL 缓存导致 SSE 广播旧数据、前端乐观更新被覆盖回滚的 bug。
+- `db.update_alert_review` 由 `UPDATE` 改为 `INSERT ... ON CONFLICT DO UPDATE` upsert——override 行不存在时不再静默失败。
+
+**④ 甘特图布局/动画修复（`GanttSchedulePanel`）**
+
+- 面板根容器改 `flex flex-col overflow-hidden`，滚动区由写死 `maxHeight: panelHeight-50` 改 `flex-1 min-h-0`——修复拖拽把手+工具栏+表头实际占 ~81px 导致末行被页面 `overflow-hidden` 裁切、信息看不全的问题；拖拽高度上限 600→`min(800, 视口高-120)`。
+- 任务条改 `motion.div`（`animate` left/width + 入场宽度展开动画，拖拽时 `duration:0` 跟手）；"采取建议"后触发 `isReplanning` + `replan()`，任务条可见滑动。
+- 日视图卡片去除与左列重复的 `workerName` 及无行为复选框；周视图卡片位置由写死百分比改为按 7 列网格 `dayIdx*(100/7)` 计算对齐。
+- 删除"当前时间锚点"红线 + 头部 badge + 定位按钮（用户要求）。
+
+**⑤ 其它**：`AlertDetail` 置信度显示 `agent_confidence ?? confidence` 兜底；`AlertsPage` 审批后自动切换到对应审批筛选。
+
 ---
 
 ## 二、前端
@@ -388,8 +422,8 @@ DigitalHuman      — 浮动入口 Launcher + 全屏 Overlay 语音终端
 
 | 文件 | 职责 |
 |------|------|
-| `App.tsx` | 路由配置（5条） |
-| `pages/` | 5个页面组件（Dashboard / Alerts / Inspections / AI / Knowledge） |
+| `App.tsx` | 路由配置（含 `/login` 登录页 + token 路由守卫，见 §1.20） |
+| `pages/` | 6个页面组件（Dashboard / Alerts / Inspections / AI / Knowledge / Login） |
 | `features/alerts/` | 告警域组件（AlertDetail / DecisionTimeline / SimilarCases / CitedKnowledgeList / AlertGroupList / constants） |
 | `features/agents/` | 多Agent可视化（AgentPipelineTimeline / AgentStatusBar / constants） |
 | `features/ai/` | AI 域组件（AgentHeaderCards / ChatPanel / CollaborationList / MessageBubble / ToolCallsDisplay / TrendChartModal / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog / constants） |
@@ -397,7 +431,7 @@ DigitalHuman      — 浮动入口 Launcher + 全屏 Overlay 语音终端
 | `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / RelatedAlerts / constants） |
 | `features/voice/` | 语音数字人组件（DigitalHuman / LivingNebulaOrb / DigitalHumanLauncher / DigitalHumanOverlay / QuickAnswerBar） |
 | `components/` | UI 组件（Layout / TopBar / KnowledgeForm / ui 小组件） |
-| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice） |
+| `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice / useAuth） |
 | `services/api.ts` | HTTP + SSE 客户端（直连后端，无 mock 分支） |
 | `types/railway.ts` | TypeScript 类型定义 |
 | `utils/format.ts` | 共享时间格式化（formatTime / formatIsoMinute / parseDt） |
@@ -421,6 +455,7 @@ DigitalHuman      — 浮动入口 Launcher + 全屏 Overlay 语音终端
 
 | 路径 | 组件 |
 |------|------|
+| `/login` | LoginPage（无 token 时全站重定向至此） |
 | `/dashboard` | DashboardPage |
 | `/alerts` | AlertsPage |
 | `/inspections` | InspectionsPage |
@@ -503,6 +538,9 @@ DigitalHuman      — 浮动入口 Launcher + 全屏 Overlay 语音终端
 | POST | `/api/voice/chat` | 语音对话（限流 30/min，返回 text + audio_base64） |
 | POST | `/api/voice/quick` | 语音快捷问答（限流 20/min，可选 `rail_section` / `task_id` 上下文注入，响应含 `detail_url`） |
 | GET | `/api/voice/messages/{id}/audio` | 获取消息音频 |
+| POST | `/api/auth/login` | 登录（返回 token/user/role，演示凭证 admire/admire） |
+| POST | `/api/auth/logout` | 登出（Bearer token，清除内存会话） |
+| GET | `/api/auth/me` | 当前会话信息（Bearer token，过期/无效 401） |
 
 ---
 

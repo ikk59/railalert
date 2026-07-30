@@ -49,12 +49,15 @@ export default function InspectionsPage() {
   const handleApplySuggestion = async (sugId: string) => {
     const sug = data.suggestions.find((s) => s.id === sugId);
     if (!sug) return;
+    setIsReplanning(true);
     try {
       await data.applySuggestion(sug);
-      showToast("已采纳建议并派发巡检任务");
+      await data.replan();
+      showToast("已采纳建议并派发巡检任务，天窗排班已自动重规划");
     } catch {
       showToast("建议派发失败");
     }
+    setTimeout(() => setIsReplanning(false), 3200);
   };
 
   const handleDismissSuggestion = (sugId: string) => {

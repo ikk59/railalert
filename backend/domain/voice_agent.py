@@ -1,12 +1,13 @@
 """语音 Agent 提示词 + 语音对话入口。
 
-复用 run_tool_calling_loop 基础设施，但禁用工具调用以控制延迟。
+复用 run_tool_calling_loop 基础设施，支持工具调用获取实时数据。
 """
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Coroutine, Dict, List, Optional
 
-from domain.llm_utils import run_tool_calling_loop
+from domain.llm_utils import run_tool_calling_loop, ToolExecutor
 from domain.roles import ROLES_BY_KEY
+from domain.tool_executor import TOOLS_DEFINITION
 from openai_client import TEXT_MODEL, get_openai_client
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ async def voice_chat(
     history: List[Dict[str, Any]],
     user_content: str,
     context_text: Optional[str] = None,
+    tool_executor: Optional[ToolExecutor] = None,
 ) -> Dict[str, Any]:
     """语音对话入口，返回 { content } 或 { error }。"""
     role_def = ROLES_BY_KEY.get(role_key)
@@ -47,14 +49,27 @@ async def voice_chat(
             messages.append({"role": msg["role"], "content": msg["content"]})
     messages.append({"role": "user", "content": user_content})
 
+    allowed_tools = role_def.get("tools")
+    role_tools = (
+        [t for t in TOOLS_DEFINITION if t["function"]["name"] in allowed_tools]
+        if allowed_tools
+        else TOOLS_DEFINITION
+    )
+
+    async def _noop_executor(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        return {"status": "error", "message": f"工具执行器未配置: {name}"}
+
+    executor = tool_executor or _noop_executor
+    tools = role_tools if tool_executor else None
+
     try:
         final_content, _ = await run_tool_calling_loop(
             client=client,
             model=TEXT_MODEL,
             messages=messages,
-            tools=None,
-            tool_executor=None,
-            max_iterations=1,
+            tools=tools,
+            tool_executor=executor,
+            max_iterations=3,
         )
     except Exception as e:
         logger.error("语音对话异常: %s", str(e))

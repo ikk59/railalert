@@ -17,7 +17,6 @@ import {
   Calendar,
   AlertTriangle,
   CheckSquare,
-  Target,
   UserCheck,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -84,8 +83,6 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
   const [isDraggingDrawer, setIsDraggingDrawer] = useState<boolean>(false);
 
-  const [isAnchorFocused, setIsAnchorFocused] = useState<boolean>(false);
-
   const [draggingItemId, setDraggingItemId] = useState<string | null>(null);
   const [dragMode, setDragMode] = useState<"move" | "resize-left" | "resize-right" | null>(null);
   const [dragStartX, setDragStartX] = useState<number>(0);
@@ -118,25 +115,6 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
   const panelRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
 
-  let anchorPct = 16.07;
-  let anchorLabel = "8:15am";
-  let anchorBadgeText = "8:15am";
-
-  if (timeRange === "day") {
-    anchorPct = 16.07;
-    anchorLabel = "08:15";
-    anchorBadgeText = "8:15am";
-  } else if (timeRange === "week") {
-    anchorPct = 61.9;
-    anchorLabel = "07/29 今日 08:15";
-    anchorBadgeText = "07/29 今日";
-  }
-
-  const handleLocateAnchor = () => {
-    setIsAnchorFocused(true);
-    setTimeout(() => setIsAnchorFocused(false), 2000);
-  };
-
   const handleDrawerMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     setIsDraggingDrawer(true);
@@ -145,7 +123,8 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const deltaY = startY - moveEvent.clientY;
-      const newHeight = Math.max(48, Math.min(600, startHeight + deltaY));
+      const maxH = Math.min(800, window.innerHeight - 120);
+      const newHeight = Math.max(48, Math.min(maxH, startHeight + deltaY));
       setIsCollapsed(newHeight <= 60);
       setPanelHeight(newHeight);
     };
@@ -171,11 +150,12 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
   };
 
   const toggleExpandFull = () => {
-    if (panelHeight >= 500) {
+    const target = Math.min(640, window.innerHeight - 160);
+    if (panelHeight >= target - 10) {
       setPanelHeight(270);
       setIsCollapsed(false);
     } else {
-      setPanelHeight(500);
+      setPanelHeight(target);
       setIsCollapsed(false);
     }
   };
@@ -327,13 +307,20 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
                 </div>
               )}
 
-              <div
-                style={{
+              <motion.div
+                initial={{ opacity: 0, width: "0%" }}
+                animate={{
                   left: `${currentStartPct}%`,
                   width: `${Math.max(12, currentWidthPct)}%`,
+                  opacity: 1,
                 }}
+                transition={
+                  isBeingDragged
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 260, damping: 28, mass: 0.9 }
+                }
                 onMouseDown={(e) => handleBlockMouseDown(e, item, "move")}
-                className={`absolute top-1 bottom-1 rounded-xl border flex items-center justify-between text-[11px] px-2.5 shadow-2xs group cursor-grab active:cursor-grabbing transition-all ${
+                className={`absolute top-1 bottom-1 rounded-xl border flex items-center text-[11px] px-2.5 shadow-2xs group cursor-grab active:cursor-grabbing ${
                   isWarningCard
                     ? "bg-red-50/95 border-red-300 text-red-950 shadow-xs hover:border-red-500"
                     : "bg-white border-slate-200 text-slate-800 hover:border-blue-400 hover:shadow-md"
@@ -347,32 +334,15 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
                   title="调整开始时间"
                 />
 
-                <div className="truncate flex items-center space-x-2 flex-1 min-w-0 py-0.5">
+                <div className="truncate flex items-center space-x-1.5 flex-1 min-w-0 py-0.5">
                   {isWarningCard && (
                     <AlertTriangle className="w-3.5 h-3.5 text-red-500 shrink-0 animate-bounce" />
                   )}
-                  <div className="truncate">
-                    <div className="flex items-center space-x-1">
-                      <span className="font-extrabold text-[11px] truncate">{item.workerName}</span>
-                      <span className="text-[10px] font-mono text-slate-600 truncate">
-                        ({item.trackLabel})
-                      </span>
-                    </div>
+                  <div className="truncate min-w-0">
+                    <span className="font-extrabold text-[11px] truncate block">{item.trackLabel}</span>
                     <p className="text-[9.5px] text-slate-600 truncate font-mono">
                       {item.lineName} · {currentStartStr}-{currentEndStr}
                     </p>
-                  </div>
-                </div>
-
-                <div className="shrink-0 pl-1">
-                  <div
-                    className={`w-4 h-4 rounded border flex items-center justify-center ${
-                      isWarningCard
-                        ? "border-red-400 bg-red-100 text-red-600"
-                        : "border-slate-300 bg-slate-50 text-slate-600 group-hover:border-blue-500"
-                    }`}
-                  >
-                    <CheckSquare className="w-3 h-3" />
                   </div>
                 </div>
 
@@ -381,7 +351,7 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
                   className="absolute right-0 top-0 bottom-0 w-2 hover:w-3 bg-slate-300/40 hover:bg-blue-600/40 rounded-r-xl cursor-ew-resize opacity-0 group-hover:opacity-100 transition-all z-10"
                   title="调整结束时间"
                 />
-              </div>
+              </motion.div>
             </div>
           </div>
         );
@@ -401,22 +371,20 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
           WEEK_ACTIVITY_POOL[(idx * 7 + dayIdx * 13 + idHash) % WEEK_ACTIVITY_POOL.length];
 
         const weekCards = [
-          { dayIdx: 0, title: item.workerName, desc: pickDesc(0), pct: 1.5, width: 11.2, isToday: false, isAlert: false },
-          { dayIdx: 1, title: item.workerName, desc: pickDesc(1), pct: 15.8, width: 11.2, isToday: false, isAlert: false },
-          { dayIdx: 2, title: item.workerName, desc: isWarningCard ? "⚠️ K090 轨温过高 (38°C) 紧急探伤" : pickDesc(2), pct: 30.1, width: 11.2, isToday: false, isAlert: isWarningCard },
-          { dayIdx: 3, title: item.workerName, desc: pickDesc(3), pct: 44.4, width: 11.2, isToday: false, isAlert: false },
+          { dayIdx: 0, title: pickDesc(0), desc: item.workerName, isToday: false, isAlert: false },
+          { dayIdx: 1, title: pickDesc(1), desc: item.workerName, isToday: false, isAlert: false },
+          { dayIdx: 2, title: isWarningCard ? "⚠️ K090 轨温过高紧急探伤" : pickDesc(2), desc: item.workerName, isToday: false, isAlert: isWarningCard },
+          { dayIdx: 3, title: pickDesc(3), desc: item.workerName, isToday: false, isAlert: false },
           {
             dayIdx: 4,
-            title: item.workerName,
-            desc: `${item.lineName} (${currentStartStr}-${currentEndStr})`,
-            pct: 58.7,
-            width: 11.8,
+            title: item.lineName,
+            desc: `${item.trackLabel} · ${currentStartStr}-${currentEndStr}`,
             isToday: true,
             isAlert: isWarningCard,
             item: item,
           },
-          { dayIdx: 5, title: item.workerName, desc: pickDesc(5), pct: 73.0, width: 11.2, isToday: false, isAlert: false },
-          { dayIdx: 6, title: item.workerName, desc: pickDesc(6), pct: 87.3, width: 11.2, isToday: false, isAlert: false },
+          { dayIdx: 5, title: pickDesc(5), desc: item.workerName, isToday: false, isAlert: false },
+          { dayIdx: 6, title: pickDesc(6), desc: item.workerName, isToday: false, isAlert: false },
         ];
 
         return (
@@ -442,7 +410,10 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
                 <div
                   key={cIdx}
                   onClick={() => card.item && onSelectItem && onSelectItem(card.item)}
-                  style={{ left: `${card.pct}%`, width: `${card.width}%` }}
+                  style={{
+                    left: `${card.dayIdx * (100 / 7) + 0.6}%`,
+                    width: `${100 / 7 - 1.2}%`,
+                  }}
                   className={`absolute top-1 bottom-1 rounded-xl border flex items-center justify-between text-[11px] px-2 shadow-2xs transition-all cursor-pointer ${
                     card.isToday
                       ? card.isAlert
@@ -452,9 +423,9 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
                         ? "bg-red-50/80 border-red-300 text-red-900 hover:border-red-400"
                         : "bg-white border-slate-200 text-slate-800 hover:border-blue-400 hover:shadow-md"
                   }`}
-                  title={`${card.title}: ${card.desc}`}
+                  title={`${card.title} · ${card.desc}`}
                 >
-                  <div className="truncate pr-1">
+                  <div className="truncate pr-1 min-w-0">
                     <span className="font-extrabold text-[10.5px] block truncate">{card.title}</span>
                     <span className="text-[9px] text-slate-600 block truncate font-mono">{card.desc}</span>
                   </div>
@@ -478,13 +449,13 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
     <div
       ref={panelRef}
       style={{ height: `${panelHeight}px` }}
-      className={`bg-white border-t border-slate-200 select-none font-sans shrink-0 relative z-20 transition-all ${
+      className={`bg-white border-t border-slate-200 select-none font-sans shrink-0 relative z-20 flex flex-col overflow-hidden transition-all ${
         isDraggingDrawer ? "transition-none" : "duration-200 ease-out"
       }`}
     >
       <div
         onMouseDown={handleDrawerMouseDown}
-        className="w-full h-3.5 bg-slate-100 hover:bg-slate-200/80 cursor-ns-resize flex items-center justify-center border-b border-slate-200/80 group transition-colors relative"
+        className="w-full h-3.5 shrink-0 bg-slate-100 hover:bg-slate-200/80 cursor-ns-resize flex items-center justify-center border-b border-slate-200/80 group transition-colors relative"
         title="按住上下拖拽拉高抽屉 / 双击切换全屏展开"
         onDoubleClick={toggleExpandFull}
       >
@@ -556,7 +527,7 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
         />
       )}
 
-      <div className="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+      <div className={`px-3 py-1.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2 shrink-0 ${isCollapsed ? "hidden" : ""}`}>
         <div className="flex items-center space-x-2.5">
           <span className="font-extrabold text-xs text-slate-800 flex items-center space-x-1.5">
             <Calendar className="w-3.5 h-3.5 text-blue-600" />
@@ -585,19 +556,6 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
               最近一周
             </button>
           </div>
-
-          <button
-            onClick={handleLocateAnchor}
-            className={`px-2 py-0.5 rounded-lg text-xs font-extrabold flex items-center space-x-1 border transition-all ${
-              isAnchorFocused
-                ? "bg-red-500 text-white border-red-600 shadow-md animate-bounce"
-                : "bg-red-50 text-red-600 border-red-200 hover:bg-red-100 hover:border-red-300"
-            }`}
-            title="以当前时间为描点快速定位"
-          >
-            <Target className="w-3 h-3 text-red-500" />
-            <span>定位当前锚点 ({anchorLabel})</span>
-          </button>
 
           {onTriggerReplan && (
             <button
@@ -656,7 +614,7 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
 
       {!isCollapsed && activeTab === "unit" && (
         <>
-          <div className="flex border-b border-slate-100 bg-slate-50/80 text-[10px] font-mono text-slate-500 font-bold relative">
+          <div className="flex border-b border-slate-100 bg-slate-50/80 text-[10px] font-mono text-slate-500 font-bold relative shrink-0">
             <div className="w-36 px-3 py-1.5 shrink-0 border-r border-slate-100">班组 / 单元 ID</div>
 
             <div className="flex-1 relative h-7">
@@ -682,35 +640,13 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
                   ))}
                 </div>
               )}
-
-              <div
-                style={{ left: `${anchorPct}%` }}
-                className="absolute top-0 bottom-0 -translate-x-1/2 z-40 flex flex-col items-center pointer-events-none"
-              >
-                <div
-                  className={`bg-red-500 text-white text-[10px] font-mono font-black px-2 py-0.5 rounded-full shadow-md flex items-center space-x-1 border border-red-400 ${
-                    isAnchorFocused ? "animate-bounce ring-4 ring-red-300" : "animate-pulse"
-                  }`}
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
-                  <span>{anchorBadgeText}</span>
-                </div>
-              </div>
             </div>
           </div>
 
           <div
             ref={trackRef}
-            style={{ maxHeight: `${Math.max(80, panelHeight - 50)}px` }}
-            className="overflow-y-auto divide-y divide-slate-100 text-xs relative"
+            className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 text-xs relative"
           >
-            <div
-              style={{ left: `calc(9rem + (100% - 9rem) * ${anchorPct / 100})` }}
-              className={`absolute top-0 bottom-0 w-[2px] bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.9)] z-30 pointer-events-none ${
-                isAnchorFocused ? "w-[3px] bg-red-600 shadow-[0_0_16px_rgba(239,68,68,1)]" : ""
-              }`}
-            />
-
             {renderScheduleRows()}
           </div>
         </>
@@ -718,8 +654,7 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
 
       {!isCollapsed && activeTab === "workorder" && (
         <div
-          style={{ maxHeight: `${Math.max(80, panelHeight - 60)}px` }}
-          className="overflow-y-auto p-3 text-xs"
+          className="flex-1 min-h-0 overflow-y-auto p-3 text-xs"
         >
           <div className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
             <table className="w-full text-left border-collapse font-sans">

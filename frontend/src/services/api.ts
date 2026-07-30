@@ -48,6 +48,37 @@ export async function getRecentEvents(): Promise<RailwayEvent[]> {
   return request("/api/events/recent");
 }
 
+export interface LoginResponse {
+  token: string;
+  user: string;
+  role: string;
+}
+
+export async function login(username: string, password: string): Promise<LoginResponse> {
+  return request("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function logout(): Promise<void> {
+  const token = localStorage.getItem("auth_token") || "";
+  await fetch("/api/auth/logout", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function getMe(): Promise<{ user: string; role: string }> {
+  const token = localStorage.getItem("auth_token") || "";
+  const res = await fetch("/api/auth/me", {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error("未授权");
+  return res.json();
+}
+
 export async function getInspections(): Promise<Inspection[]> {
   return request("/api/inspections");
 }
