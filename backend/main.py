@@ -17,6 +17,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from datetime import datetime
 from typing import Dict
 
 from dotenv import load_dotenv
@@ -132,6 +133,23 @@ async def _process_agent_analysis(data: Dict):
             agent_id="orchestrator" if decision.source == "orchestrator" else decision.source,
             sub_decisions=decision.sub_decisions,
         )
+
+        # Save individual sub-decision rows for per-agent metrics counting
+        for sub in decision.sub_decisions or []:
+            sub_output = sub.get("output", {})
+            db.save_agent_decision({
+                "id": str(uuid.uuid4()),
+                "alarm_id": alarm_id,
+                "source": "sub_agent",
+                "action": sub_output.get("suggested_action", sub_output.get("action", "")),
+                "confidence": sub_output.get("confidence", 0),
+                "reasoning": "",
+                "tool_calls": sub.get("tool_calls", []),
+                "reasoning_steps": sub.get("reasoning_steps", []),
+                "agent_id": sub.get("agent_id", ""),
+                "sub_decisions": [],
+                "created_at": datetime.now().isoformat(),
+            })
 
         knowledge_ids = []
         for tc in decision.tool_calls:
