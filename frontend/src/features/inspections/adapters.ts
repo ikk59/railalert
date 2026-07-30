@@ -1,12 +1,10 @@
 import type {
   DispatchTask,
-  EquipmentItem,
   ScheduleEventData,
   InspectionRecommendation,
 } from "@/types/railway";
 import type {
   PatrolTask,
-  InspectionEquipment,
   GanttScheduleItem,
   AgentSuggestion,
   TrackLineType,
@@ -67,27 +65,6 @@ export function adaptTask(t: DispatchTask): PatrolTask {
     speedKmH: t.speed_kmh,
     tempC: t.temperature_c,
     signalStrength: t.signal_quality,
-  };
-}
-
-const EQUIPMENT_STATUS: Record<
-  string,
-  { tag: InspectionEquipment["statusTag"]; color: InspectionEquipment["statusColor"] }
-> = {
-  Loaded: { tag: "已挂载", color: "blue" },
-  Scanning: { tag: "探伤中", color: "amber" },
-  Assigned: { tag: "已指派", color: "emerald" },
-  Pending: { tag: "待维护", color: "slate" },
-};
-
-export function adaptEquipment(e: EquipmentItem): InspectionEquipment {
-  const m = EQUIPMENT_STATUS[e.status] ?? EQUIPMENT_STATUS.Pending;
-  return {
-    id: e.id,
-    name: e.code,
-    desc: e.label,
-    statusTag: m.tag,
-    statusColor: m.color,
   };
 }
 

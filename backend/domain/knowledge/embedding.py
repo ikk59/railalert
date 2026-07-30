@@ -8,7 +8,7 @@ import httpx
 logger = logging.getLogger(__name__)
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_EMBEDDING_MODEL", "qwen3-embedding")
+OLLAMA_MODEL = os.getenv("OLLAMA_EMBEDDING_MODEL", "qwen3-embedding:latest")
 DASHSCOPE_EMBEDDING_MODEL = os.getenv("DASHSCOPE_EMBEDDING_MODEL", "text-embedding-v3")
 
 
@@ -30,8 +30,21 @@ class OllamaProvider(EmbeddingProvider):
         self._model = model
 
     async def embed(self, texts: List[str]) -> List[List[float]]:
-        embeddings = []
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            # New Ollama API: POST /api/embed with batch input
+            try:
+                response = await client.post(
+                    f"{self._url}/api/embed",
+                    json={"model": self._model, "input": texts}
+                )
+                response.raise_for_status()
+                data = response.json()
+                return data["embeddings"]
+            except Exception as e:
+                logger.error("Ollama embed API failed: %s, trying legacy API", str(e))
+
+            # Fallback: legacy /api/embeddings (one-by-one)
+            embeddings = []
             for text in texts:
                 try:
                     response = await client.post(
@@ -41,10 +54,10 @@ class OllamaProvider(EmbeddingProvider):
                     response.raise_for_status()
                     data = response.json()
                     embeddings.append(data["embedding"])
-                except Exception as e:
-                    logger.error("Ollama embedding failed: %s", str(e))
+                except Exception as e2:
+                    logger.error("Ollama legacy embedding failed: %s", str(e2))
                     raise
-        return embeddings
+            return embeddings
 
     async def is_available(self) -> bool:
         try:
