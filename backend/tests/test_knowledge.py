@@ -84,7 +84,7 @@ class TestEmbedding:
         from domain.knowledge.embedding import OllamaProvider
 
         mock_response = MagicMock()
-        mock_response.json.return_value = {"embedding": [0.1, 0.2, 0.3]}
+        mock_response.json.return_value = {"embeddings": [[0.1, 0.2, 0.3]]}
         mock_response.raise_for_status = MagicMock()
 
         with patch("httpx.AsyncClient") as mock_client_cls:
