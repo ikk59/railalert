@@ -181,7 +181,8 @@ async def _search_knowledge(args: Dict[str, Any]) -> Dict[str, Any]:
 
         if vector_store:
             results = await vector_store.search(query, top_k=5, category=category)
-            return {"status": "ok", "items": results}
+            if results:
+                return {"status": "ok", "items": results}
     except ImportError:
         pass
 

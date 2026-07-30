@@ -37,7 +37,7 @@ class KnowledgeVectorStore:
             knowledge_id = item.get("id", "unknown")
             if knowledge_id in existing_ids:
                 continue
-            category = item.get("category", "devices")
+            category = item.get("bucket") or item.get("category", "devices")
             chunks = chunk_knowledge_item(item, category)
             all_chunks.extend(chunks)
 

@@ -272,6 +272,48 @@ def seed_initial_data() -> None:
             for item in items:
                 save_knowledge_item(item, bucket=category)
 
+    # Ensure all knowledge items have non-zero initial reference counts
+    _ensure_initial_reference_counts()
+
+
+def _ensure_initial_reference_counts() -> None:
+    """Ensure all knowledge items have non-zero initial reference counts.
+
+    For items with reference_count=0, set a random initial count based on category.
+    Also creates matching knowledge_references records for realistic data.
+    """
+    import random
+    from datetime import datetime, timedelta
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT id, category FROM knowledge_items WHERE reference_count IS NULL OR reference_count = 0"
+        ).fetchall()
+        if not rows:
+            return
+        for row in rows:
+            kid = row["id"]
+            cat = row["category"]
+            if cat in ("devices", "repairs"):
+                ref_count = random.randint(3, 15)
+            elif cat == "regulations":
+                ref_count = random.randint(20, 45)
+            else:
+                ref_count = random.randint(30, 60)
+            conn.execute(
+                "UPDATE knowledge_items SET reference_count = ? WHERE id = ?",
+                (ref_count, kid),
+            )
+            source_types = ["agent_decision", "chat_message"]
+            base_time = datetime.now() - timedelta(days=random.randint(1, 30))
+            for i in range(ref_count):
+                ref_time = base_time + timedelta(hours=i * random.randint(1, 6))
+                conn.execute(
+                    """INSERT INTO knowledge_references
+                       (knowledge_id, source_type, source_id, alarm_id, created_at)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (kid, random.choice(source_types), f"seed_{kid}_{i}", None, ref_time.isoformat()),
+                )
+
 
 # ---------------------------------------------------------------------------
 # Detections

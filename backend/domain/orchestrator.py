@@ -114,7 +114,7 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         role_title="数据安全守卫",
         quick_action_label="检查线路现状",
         quick_prompt="请帮我检查当前线路设备的运行现状，包括最近的告警情况和设备状态。",
-        metrics={"accuracy": "99.8%", "latency": "8ms", "model": "规则引擎"},
+        metrics={"accuracy": "99.8%", "latency": "8ms", "model": "Qwen-VL识图 + YOLO边缘"},
     ),
     "knowledge": AgentSpec(
         id="knowledge",
@@ -126,7 +126,7 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         role_title="知识检索专家",
         quick_action_label="查询规程标准",
         quick_prompt="请帮我检索最新的高铁维修规程和标准文件。",
-        metrics={"accuracy": "97.2%", "latency": "120ms", "model": "BGE-Large"},
+        metrics={"accuracy": "97.2%", "latency": "120ms", "model": "Qwen-Embedding + Qwen-Turbo"},
     ),
     "risk": AgentSpec(
         id="risk",
@@ -140,7 +140,7 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         role_title="风险评估专家",
         quick_action_label="评估风险趋势",
         quick_prompt="请评估未来4小时内的风险趋势，重点关注高风险区段和设备。",
-        metrics={"accuracy": "95.6%", "latency": "2.1s", "model": "Qwen-Turbo"},
+        metrics={"accuracy": "95.6%", "latency": "2.1s", "model": "Qwen-Plus"},
     ),
     "decision": AgentSpec(
         id="decision",
@@ -154,7 +154,7 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         role_title="处置决策专家",
         quick_action_label="生成处置方案",
         quick_prompt="请基于当前告警情况生成处置方案和巡检调度建议。",
-        metrics={"accuracy": "94.3%", "latency": "1.8s", "model": "Qwen-Turbo"},
+        metrics={"accuracy": "94.3%", "latency": "1.8s", "model": "Qwen-Plus"},
     ),
 }
 
@@ -170,7 +170,7 @@ class SpecialistAgent:
         self,
         spec: AgentSpec,
         client: Optional[AsyncOpenAI] = None,
-        model: str = "qwen-turbo",
+        model: str = "qwen-plus",
         tool_executor=None,
     ):
         self.spec = spec
@@ -451,7 +451,7 @@ class AgentOrchestrator:
     def __init__(
         self,
         client: Optional[AsyncOpenAI] = None,
-        model: str = "qwen-turbo",
+        model: str = "qwen-plus",
         tool_executor=None,
     ):
         self._agents: Dict[str, SpecialistAgent] = {}

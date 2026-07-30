@@ -26,7 +26,7 @@ CATEGORY_LABEL = {
 class ChatEngine:
     """Multi-turn chat engine with role, vision, and tool calling support."""
 
-    def __init__(self, client: Optional[AsyncOpenAI] = None, model: str = "qwen-turbo"):
+    def __init__(self, client: Optional[AsyncOpenAI] = None, model: str = "qwen-plus"):
         self._client = client
         self._model = model
         self._vl_model = "qwen-vl-plus"

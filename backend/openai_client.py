@@ -7,7 +7,7 @@ from typing import Optional
 
 from openai import AsyncOpenAI
 
-TEXT_MODEL = "qwen-turbo"
+TEXT_MODEL = "qwen-plus"
 VL_MODEL = "qwen-vl-plus"
 BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 

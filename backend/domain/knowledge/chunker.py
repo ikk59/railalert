@@ -33,7 +33,18 @@ def _build_text_for_category(item: Dict[str, Any], category: str) -> str:
     if tags:
         parts.append("标签: " + ", ".join(tags))
 
-    if category == "devices":
+    # Normalize Chinese labels to English keys for category-specific field extraction
+    cat_key = category
+    if category in ("轨道设备", "监测设备"):
+        cat_key = "devices"
+    elif category in ("轨道维修", "设备维修", "环境整治"):
+        cat_key = "repairs"
+    elif category in ("操作规程", "安全规范", "维护手册", "管理办法"):
+        cat_key = "regulations"
+    elif category == "异物事件":
+        cat_key = "cases"
+
+    if cat_key == "devices":
         location = item.get("location", "")
         model = item.get("model", "")
         status = item.get("status", "")
@@ -44,7 +55,7 @@ def _build_text_for_category(item: Dict[str, Any], category: str) -> str:
         if status:
             parts.append(f"状态: {status}")
 
-    elif category == "repairs":
+    elif cat_key == "repairs":
         location = item.get("location", "")
         repair_type = item.get("type", "")
         executor = item.get("executor", "")
@@ -58,7 +69,7 @@ def _build_text_for_category(item: Dict[str, Any], category: str) -> str:
         if repair_date:
             parts.append(f"日期: {repair_date}")
 
-    elif category == "regulations":
+    elif cat_key == "regulations":
         doc_type = item.get("doc_type", "")
         version = item.get("version", "")
         author = item.get("author", "")
@@ -69,7 +80,7 @@ def _build_text_for_category(item: Dict[str, Any], category: str) -> str:
         if author:
             parts.append(f"发布部门: {author}")
 
-    elif category == "cases":
+    elif cat_key == "cases":
         location = item.get("location", "")
         foreign_body = item.get("foreign_body", "")
         alarm_level = item.get("alarm_level", "")
