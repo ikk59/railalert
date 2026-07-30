@@ -19,14 +19,6 @@ export interface PatrolTask {
   signalStrength?: string;
 }
 
-export interface InspectionEquipment {
-  id: string;
-  name: string;
-  desc: string;
-  statusTag: "已挂载" | "探伤中" | "已指派" | "待维护";
-  statusColor: "blue" | "amber" | "emerald" | "slate";
-}
-
 export interface GanttScheduleItem {
   id: string;
   trackLabel: string;

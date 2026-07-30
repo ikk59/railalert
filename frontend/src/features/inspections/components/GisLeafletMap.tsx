@@ -25,7 +25,6 @@ export const GisLeafletMap: React.FC<GisLeafletMapProps> = ({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const trackLinesGroupRef = useRef<L.LayerGroup | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
-  const lastFlownIdRef = useRef<string | null>(null);
 
   const [mileageSearch] = useState("K139+000");
   const [zoomLevel, setZoomLevel] = useState(100);
@@ -34,7 +33,7 @@ export const GisLeafletMap: React.FC<GisLeafletMapProps> = ({
     if (!mapContainerRef.current) return;
 
     if (!mapInstanceRef.current) {
-      const outerBounds = L.latLngBounds([22.6, 108.1], [22.98, 108.6]);
+      const outerBounds = L.latLngBounds([22.55, 108.0], [23.0, 108.8]);
 
       const map = L.map(mapContainerRef.current, {
         center: [22.825, 108.34],
@@ -279,13 +278,8 @@ export const GisLeafletMap: React.FC<GisLeafletMapProps> = ({
   }, [tasks, selectedTask, onSelectTask]);
 
   useEffect(() => {
-    if (
-      selectedTask &&
-      mapInstanceRef.current &&
-      selectedTask.id !== lastFlownIdRef.current
-    ) {
-      lastFlownIdRef.current = selectedTask.id;
-      mapInstanceRef.current.flyTo([selectedTask.lat, selectedTask.lng], 15, {
+    if (selectedTask && mapInstanceRef.current) {
+      mapInstanceRef.current.flyTo([selectedTask.lat, selectedTask.lng], 14, {
         duration: 1,
       });
     }

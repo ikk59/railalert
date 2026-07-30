@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   DispatchTask,
-  EquipmentItem,
   ScheduleEventData,
   InspectionRecommendation,
 } from "@/types/railway";
 import {
   getDispatchTasks,
-  getEquipment,
   getDispatchSchedule,
   getInspectionScheduling,
   createDispatchTask,
-  toggleEquipment as toggleEquipmentApi,
   updateScheduleItem as updateScheduleItemApi,
   replanSchedule as replanScheduleApi,
   applySuggestion as applySuggestionApi,
@@ -24,7 +21,6 @@ import type {
 import type { NewTaskData } from "./components/CreateTaskModal";
 import {
   adaptTask,
-  adaptEquipment,
   adaptSchedule,
   adaptSuggestion,
   deriveSuggestions,
@@ -32,12 +28,11 @@ import {
 
 interface RawData {
   tasks: DispatchTask[];
-  equipment: EquipmentItem[];
   schedule: ScheduleEventData[];
   recommendations: InspectionRecommendation[];
 }
 
-const EMPTY: RawData = { tasks: [], equipment: [], schedule: [], recommendations: [] };
+const EMPTY: RawData = { tasks: [], schedule: [], recommendations: [] };
 
 export function useInspectionData() {
   const [raw, setRaw] = useState<RawData>(EMPTY);
@@ -48,15 +43,13 @@ export function useInspectionData() {
 
   const loadAll = useCallback(async (silent = false) => {
     try {
-      const [tasks, equipment, schedule, scheduling] = await Promise.all([
+      const [tasks, schedule, scheduling] = await Promise.all([
         getDispatchTasks(),
-        getEquipment(),
         getDispatchSchedule(),
         getInspectionScheduling(),
       ]);
       setRaw({
         tasks,
-        equipment,
         schedule,
         recommendations: scheduling.recommendations,
       });
@@ -80,7 +73,6 @@ export function useInspectionData() {
   }, [loadAll]);
 
   const tasks = useMemo(() => raw.tasks.map(adaptTask), [raw.tasks]);
-  const equipments = useMemo(() => raw.equipment.map(adaptEquipment), [raw.equipment]);
   const scheduleItems = useMemo(() => raw.schedule.map(adaptSchedule), [raw.schedule]);
   const suggestions = useMemo(() => {
     const base = [
@@ -108,14 +100,6 @@ export function useInspectionData() {
         mileageRange: data.mileageRange,
         priority: data.priority,
       });
-      await loadAll(true);
-    },
-    [loadAll],
-  );
-
-  const toggleEquipment = useCallback(
-    async (eqId: string) => {
-      await toggleEquipmentApi(eqId);
       await loadAll(true);
     },
     [loadAll],
@@ -156,7 +140,6 @@ export function useInspectionData() {
 
   return {
     tasks,
-    equipments,
     scheduleItems,
     suggestions,
     selectedTask,
@@ -164,7 +147,6 @@ export function useInspectionData() {
     isLoading,
     error,
     createTask,
-    toggleEquipment,
     persistScheduleChange,
     replan,
     applySuggestion,

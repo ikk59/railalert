@@ -71,7 +71,19 @@ export default function ChatPanel({
       setIsSTTActive(false);
       return;
     }
-    const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+    type STTCtor = new () => {
+      continuous: boolean;
+      interimResults: boolean;
+      lang: string;
+      onresult: ((event: unknown) => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+      abort: () => void;
+    };
+    const Ctor =
+      ((window as unknown as Record<string, unknown>).SpeechRecognition as STTCtor | undefined) ??
+      ((window as unknown as Record<string, unknown>).webkitSpeechRecognition as STTCtor | undefined);
     if (!Ctor) return;
     try {
       const recognition = new Ctor();
@@ -184,8 +196,8 @@ export default function ChatPanel({
         </div>
 
         <div className="space-y-2 border-t border-[#e2e8f0] bg-[#f8fafc] p-2.5">
-          <div className="font-mono text-[10px] text-[#64748b]">新对话角色</div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="font-mono text-[10px] text-[#64748b]">对话角色</div>
+          <div className="grid grid-cols-3 gap-1">
             {roles.map((r) => (
               <button
                 key={r.key}

@@ -4,7 +4,6 @@ import {
   ZoomIn,
   ZoomOut,
   Filter,
-  Mic,
   Sparkles,
   RefreshCw,
   CheckCircle2,
@@ -27,7 +26,6 @@ import { percentToTimeStr } from "../scheduleTime";
 
 interface GanttSchedulePanelProps {
   scheduleItems: GanttScheduleItem[];
-  onOpenVoiceModal: () => void;
   onSelectItem?: (item: GanttScheduleItem) => void;
   isReplanning?: boolean;
   onTriggerReplan?: () => void;
@@ -74,7 +72,6 @@ const WEEK_ACTIVITY_POOL = [
 
 export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
   scheduleItems,
-  onOpenVoiceModal,
   onSelectItem,
   isReplanning = false,
   onTriggerReplan,
@@ -148,7 +145,7 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
 
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const deltaY = startY - moveEvent.clientY;
-      const newHeight = Math.max(48, Math.min(520, startHeight + deltaY));
+      const newHeight = Math.max(48, Math.min(600, startHeight + deltaY));
       setIsCollapsed(newHeight <= 60);
       setPanelHeight(newHeight);
     };
@@ -174,11 +171,11 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
   };
 
   const toggleExpandFull = () => {
-    if (panelHeight >= 420) {
+    if (panelHeight >= 500) {
       setPanelHeight(270);
       setIsCollapsed(false);
     } else {
-      setPanelHeight(450);
+      setPanelHeight(500);
       setIsCollapsed(false);
     }
   };
@@ -494,7 +491,7 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
         <div className="flex items-center space-x-1 opacity-60 group-hover:opacity-100 transition-opacity">
           <GripHorizontal className="w-4 h-3.5 text-slate-500" />
           <span className="text-[9px] font-mono font-bold text-slate-500 uppercase tracking-widest hidden sm:inline">
-            {panelHeight > 350 ? "可向下拖拽收起排班面板" : "可向上拉起展开完整排班面板"}
+            {panelHeight > 400 ? "可向下拖拽收起排班面板" : "可向上拉起展开完整排班面板"}
           </span>
         </div>
 
@@ -509,9 +506,9 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
           <button
             onClick={toggleExpandFull}
             className="p-0.5 hover:bg-white rounded text-slate-500 hover:text-slate-800 transition-colors"
-            title={panelHeight >= 420 ? "恢复默认高度" : "高度极大化"}
+            title={panelHeight >= 500 ? "恢复默认高度" : "高度极大化"}
           >
-            {panelHeight >= 420 ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            {panelHeight >= 500 ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
@@ -704,7 +701,7 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
 
           <div
             ref={trackRef}
-            style={{ maxHeight: `${Math.max(80, panelHeight - 95)}px` }}
+            style={{ maxHeight: `${Math.max(80, panelHeight - 50)}px` }}
             className="overflow-y-auto divide-y divide-slate-100 text-xs relative"
           >
             <div
@@ -768,14 +765,6 @@ export const GanttSchedulePanel: React.FC<GanttSchedulePanelProps> = ({
           </div>
         </div>
       )}
-
-      <button
-        onClick={onOpenVoiceModal}
-        title="打开 AI 语音巡检助手"
-        className="absolute right-6 bottom-4 z-40 w-11 h-11 bg-blue-600 hover:bg-blue-700 text-white rounded-full shadow-lg shadow-blue-600/30 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
-      >
-        <Mic className="w-5 h-5" />
-      </button>
     </div>
   );
 };
