@@ -14,8 +14,8 @@ function getColumns(category: CategoryKey): ColumnDef[] {
       return [
         { key: "id", label: "编号", render: (i) => (i as DeviceItem).id, tone: () => "#0066ff" },
         { key: "title", label: "名称", render: (i) => (i as DeviceItem).title },
-        { key: "location", label: "位置", render: (i) => (i as DeviceItem).location, tone: () => "#475569" },
-        { key: "model", label: "型号", render: (i) => (i as DeviceItem).model, tone: () => "#475569" },
+        { key: "location", label: "位置", render: (i) => (i as DeviceItem).location ?? "", tone: () => "#475569" },
+        { key: "model", label: "型号", render: (i) => (i as DeviceItem).model ?? "", tone: () => "#475569" },
         { key: "status", label: "状态", render: (i) => (i as DeviceItem).status, tone: (i) => ((i as DeviceItem).status === "正常" ? "#059669" : "#dc2626") },
         { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => ((i.reference_count ?? 0) > 0 ? "#d97706" : "#64748b") },
       ];
@@ -23,37 +23,38 @@ function getColumns(category: CategoryKey): ColumnDef[] {
       return [
         { key: "id", label: "编号", render: (i) => (i as RepairItem).id, tone: () => "#0066ff" },
         { key: "title", label: "维修内容", render: (i) => (i as RepairItem).title },
-        { key: "location", label: "位置", render: (i) => (i as RepairItem).location, tone: () => "#475569" },
-        { key: "repair_date", label: "日期", render: (i) => (i as RepairItem).repair_date, tone: () => "#475569" },
-        { key: "executor", label: "执行人", render: (i) => (i as RepairItem).executor, tone: () => "#475569" },
+        { key: "location", label: "位置", render: (i) => (i as RepairItem).location ?? "", tone: () => "#475569" },
+        { key: "repair_date", label: "日期", render: (i) => (i as RepairItem).repair_date ?? "", tone: () => "#475569" },
+        { key: "executor", label: "执行人", render: (i) => (i as RepairItem).executor ?? "", tone: () => "#475569" },
         { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => ((i.reference_count ?? 0) > 0 ? "#d97706" : "#64748b") },
       ];
     case "regulations":
       return [
         { key: "id", label: "编号", render: (i) => (i as RegulationItem).id, tone: () => "#0066ff" },
         { key: "title", label: "文档名称", render: (i) => (i as RegulationItem).title },
-        { key: "doc_type", label: "类型", render: (i) => (i as RegulationItem).doc_type, tone: () => "#475569" },
-        { key: "version", label: "版本", render: (i) => (i as RegulationItem).version, tone: () => "#475569" },
-        { key: "publish_date", label: "发布日期", render: (i) => (i as RegulationItem).publish_date, tone: () => "#475569" },
+        { key: "doc_type", label: "类型", render: (i) => (i as RegulationItem).doc_type ?? "", tone: () => "#475569" },
+        { key: "version", label: "版本", render: (i) => (i as RegulationItem).version ?? "", tone: () => "#475569" },
+        { key: "publish_date", label: "发布日期", render: (i) => (i as RegulationItem).publish_date ?? "", tone: () => "#475569" },
         { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => ((i.reference_count ?? 0) > 0 ? "#d97706" : "#64748b") },
       ];
     case "cases":
       return [
         { key: "id", label: "编号", render: (i) => (i as CaseItem).id, tone: () => "#0066ff" },
         { key: "title", label: "案例名称", render: (i) => (i as CaseItem).title },
-        { key: "event_date", label: "日期", render: (i) => (i as CaseItem).event_date, tone: () => "#475569" },
+        { key: "event_date", label: "日期", render: (i) => (i as CaseItem).event_date ?? "", tone: () => "#475569" },
         {
           key: "alarm_level",
           label: "等级",
-          render: (i) => (i as CaseItem).alarm_level,
+          render: (i) => (i as CaseItem).alarm_level ?? "",
           tone: (i) => {
             const level = (i as CaseItem).alarm_level;
+            if (!level) return "#64748b";
             if (level.includes("紧急")) return "#dc2626";
             if (level.includes("重要")) return "#ea580c";
             return "#eab308";
           },
         },
-        { key: "foreign_body", label: "异物", render: (i) => (i as CaseItem).foreign_body, tone: () => "#475569" },
+        { key: "foreign_body", label: "异物", render: (i) => (i as CaseItem).foreign_body ?? "", tone: () => "#475569" },
         { key: "ref", label: "引用", render: (i) => String(i.reference_count ?? 0), tone: (i) => ((i.reference_count ?? 0) > 0 ? "#d97706" : "#64748b") },
       ];
   }

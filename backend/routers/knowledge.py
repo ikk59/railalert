@@ -1,9 +1,11 @@
-"""知识库路由：查询 / 语义搜索 / 统计 / 邻居 / 引用 / CRUD / 文档上传。"""
+"""知识库路由：查询 / 语义搜索 / 统计 / 邻居 / 引用 / CRUD / 文档上传 / 预览。"""
 import logging
+import os
 import uuid
 from typing import Dict
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import HTMLResponse
 
 import db
 from models import KnowledgeCollection
@@ -15,6 +17,9 @@ router = APIRouter()
 
 KNOWLEDGE_CATEGORIES = ("devices", "repairs", "regulations", "cases")
 KNOWLEDGE_ID_PREFIX = {"devices": "DEV", "repairs": "RPR", "regulations": "REG", "cases": "CASE"}
+
+UPLOAD_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 
 @router.get("/api/knowledge", response_model=KnowledgeCollection)
@@ -229,17 +234,67 @@ async def upload_knowledge_document(
         raise HTTPException(status_code=422, detail=str(e))
 
     doc_title = title.strip() or filename.rsplit(".", 1)[0]
+    item_id = f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}"
+
+    # Save raw file for preview
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "txt"
+    saved_filename = f"{item_id}.{ext}"
+    saved_path = os.path.join(UPLOAD_DIR, saved_filename)
+    with open(saved_path, "wb") as f:
+        f.write(content)
+
     item = {
-        "id": f"{KNOWLEDGE_ID_PREFIX[category]}-{uuid.uuid4().hex[:8].upper()}",
+        "id": item_id,
         "title": doc_title,
         "category": category,
         "description": text,
         "tags": [],
         "status": "正常",
         "source_file": filename,
+        "saved_file": saved_filename,
     }
     db.save_knowledge_item(item, bucket=category)
     await _reindex_knowledge_item(item)
     logger.info("文档已上传入库 id=%s file=%s category=%s chars=%d",
-                item["id"], filename, category, len(text))
+                item_id, filename, category, len(text))
     return item
+
+
+@router.get("/api/knowledge/{knowledge_id}/preview", response_class=HTMLResponse)
+async def preview_knowledge_document(knowledge_id: str):
+    """Return an HTML preview of the uploaded document."""
+    item = db.get_knowledge_item(knowledge_id)
+    if not item:
+        raise HTTPException(status_code=404, detail=f"knowledge_id '{knowledge_id}' 不存在")
+
+    saved_file = item.get("saved_file") or item.get("source_file", "")
+    if not saved_file:
+        raise HTTPException(status_code=404, detail="无关联的原始文档")
+
+    file_path = os.path.join(UPLOAD_DIR, saved_file)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="原始文档文件未找到")
+
+    ext = saved_file.rsplit(".", 1)[-1].lower() if "." in saved_file else ""
+
+    if ext == "docx":
+        from domain.knowledge.doc_parser import docx_to_html
+        with open(file_path, "rb") as f:
+            content = f.read()
+        return HTMLResponse(content=docx_to_html(content))
+    else:
+        with open(file_path, "rb") as f:
+            raw = f.read()
+        from domain.knowledge.doc_parser import parse_txt
+        text = parse_txt(raw)
+        html = (
+            "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+            "<style>"
+            "body { font-family: 'SimSun', 'STSong', serif; font-size: 12pt; "
+            "line-height: 1.8; max-width: 210mm; margin: 20mm auto; padding: 0 15mm; "
+            "color: #1a1a1a; white-space: pre-wrap; word-wrap: break-word; }"
+            "</style></head><body>"
+        )
+        html += text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        html += "</body></html>"
+        return HTMLResponse(content=html)

@@ -200,40 +200,40 @@ interface KnowledgeItemBase {
 }
 
 export interface DeviceItem extends KnowledgeItemBase {
-  location: string;
-  model: string;
-  manufacturer: string;
-  install_date: string;
-  last_maintenance: string | null;
+  location?: string;
+  model?: string;
+  manufacturer?: string;
+  install_date?: string;
+  last_maintenance?: string | null;
   specs?: { key: string; value: string }[];
   maintenance_log?: { date: string; action: string; result: string }[];
 }
 
 export interface RepairItem extends KnowledgeItemBase {
-  location: string;
-  repair_date: string;
-  executor: string;
-  type: string;
-  duration: string;
+  location?: string;
+  repair_date?: string;
+  executor?: string;
+  type?: string;
+  duration?: string;
   timeline?: { stage: string; description: string; time?: string }[];
 }
 
 export interface RegulationItem extends KnowledgeItemBase {
-  doc_type: string;
-  version: string;
-  publish_date: string;
-  author: string;
+  doc_type?: string;
+  version?: string;
+  publish_date?: string;
+  author?: string;
   scope?: string;
   articles?: { number: string; title: string; content: string }[];
 }
 
 export interface CaseItem extends KnowledgeItemBase {
-  location: string;
-  event_date: string;
-  alarm_level: string;
-  foreign_body: string;
-  size: string;
-  confidence: number;
+  location?: string;
+  event_date?: string;
+  alarm_level?: string;
+  foreign_body?: string;
+  size?: string;
+  confidence?: number;
   cause?: string;
   process?: string;
   result?: string;

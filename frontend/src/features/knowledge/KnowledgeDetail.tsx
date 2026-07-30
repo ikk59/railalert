@@ -13,10 +13,10 @@ function DeviceDetails({ item }: { item: DeviceItem }) {
         <div>
           <div className="text-[#0066ff] font-mono text-[13px] uppercase tracking-wider mb-2">设备信息</div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-            <Field label="位置" value={item.location} hideEmpty />
-            <Field label="型号" value={item.model} hideEmpty />
-            <Field label="制造商" value={item.manufacturer} hideEmpty />
-            <Field label="安装日期" value={item.install_date} hideEmpty />
+            <Field label="位置" value={item.location ?? ""} hideEmpty />
+            <Field label="型号" value={item.model ?? ""} hideEmpty />
+            <Field label="制造商" value={item.manufacturer ?? ""} hideEmpty />
+            <Field label="安装日期" value={item.install_date ?? ""} hideEmpty />
             <Field label="最近维护" value={item.last_maintenance ?? ""} hideEmpty />
           </div>
         </div>
@@ -74,11 +74,11 @@ function RepairDetails({ item }: { item: RepairItem }) {
         <div>
           <div className="text-[#0066ff] font-mono text-[13px] uppercase tracking-wider mb-2">维修信息</div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-            <Field label="位置" value={item.location} hideEmpty />
-            <Field label="维修日期" value={item.repair_date} hideEmpty />
-            <Field label="执行人" value={item.executor} hideEmpty />
-            <Field label="类型" value={item.type} hideEmpty />
-            <Field label="耗时" value={item.duration} hideEmpty />
+            <Field label="位置" value={item.location ?? ""} hideEmpty />
+            <Field label="维修日期" value={item.repair_date ?? ""} hideEmpty />
+            <Field label="执行人" value={item.executor ?? ""} hideEmpty />
+            <Field label="类型" value={item.type ?? ""} hideEmpty />
+            <Field label="耗时" value={item.duration ?? ""} hideEmpty />
           </div>
         </div>
       )}
@@ -124,10 +124,10 @@ function RegulationDetails({ item }: { item: RegulationItem }) {
         <div>
           <div className="text-[#0066ff] font-mono text-[13px] uppercase tracking-wider mb-2">文档信息</div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-            <Field label="文档类型" value={item.doc_type} hideEmpty />
-            <Field label="版本" value={item.version} hideEmpty />
-            <Field label="发布日期" value={item.publish_date} hideEmpty />
-            <Field label="作者" value={item.author} hideEmpty />
+            <Field label="文档类型" value={item.doc_type ?? ""} hideEmpty />
+            <Field label="版本" value={item.version ?? ""} hideEmpty />
+            <Field label="发布日期" value={item.publish_date ?? ""} hideEmpty />
+            <Field label="作者" value={item.author ?? ""} hideEmpty />
           </div>
         </div>
       )}
@@ -169,11 +169,11 @@ function CaseDetails({ item }: { item: CaseItem }) {
         <div>
           <div className="text-[#0066ff] font-mono text-[13px] uppercase tracking-wider mb-2">事件信息</div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-            <Field label="位置" value={item.location} hideEmpty />
-            <Field label="事件日期" value={item.event_date} hideEmpty />
-            <Field label="告警等级" value={item.alarm_level} tone={item.alarm_level?.includes("紧急") ? "#dc2626" : item.alarm_level?.includes("重要") ? "#ea580c" : "#eab308"} hideEmpty />
-            <Field label="异物类型" value={item.foreign_body} hideEmpty />
-            <Field label="尺寸" value={item.size} hideEmpty />
+            <Field label="位置" value={item.location ?? ""} hideEmpty />
+            <Field label="事件日期" value={item.event_date ?? ""} hideEmpty />
+            <Field label="告警等级" value={item.alarm_level ?? ""} tone={item.alarm_level?.includes("紧急") ? "#dc2626" : item.alarm_level?.includes("重要") ? "#ea580c" : "#eab308"} hideEmpty />
+            <Field label="异物类型" value={item.foreign_body ?? ""} hideEmpty />
+            <Field label="尺寸" value={item.size ?? ""} hideEmpty />
             {item.confidence != null && (
               <Field label="置信度" value={`${(item.confidence * 100).toFixed(1)}%`} tone="#0066ff" />
             )}
