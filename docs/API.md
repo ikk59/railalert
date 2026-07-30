@@ -951,6 +951,47 @@ Agent 智能调度建议。按 `rail_section` 聚合近 7 天告警热度，比�
 
 ---
 
+### GET `/api/agents/metrics`
+
+返回 4 个 Agent 的丰富指标数据，供前端 AgentHeaderCards 使用。包含静态配置（role_title / quick_action / metrics）与动态运行时数据（今日调用计数 / 状态）。
+
+**响应示例**：
+```json
+{
+  "metrics": [
+    {
+      "id": "perception",
+      "name": "感知Agent",
+      "color": "#06b6d4",
+      "description": "数据校验、置信度评分、环境异常检测",
+      "role_title": "数据安全守卫",
+      "quick_action_label": "检查线路现状",
+      "quick_prompt": "请帮我检查当前线路设备的运行现状，包括传感器在线率和最近异常。",
+      "metrics": { "accuracy": "99.8%", "latency": "8ms", "model": "规则引擎" },
+      "count": 12,
+      "status": "active"
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|------|------|
+| `id` | Agent 唯一标识 |
+| `name` | Agent 中文名 |
+| `color` | Agent 标识色 |
+| `description` | Agent 功能描述 |
+| `role_title` | Agent 角色头衔（如"数据安全守卫"） |
+| `quick_action_label` | 快捷指令按钮文字 |
+| `quick_prompt` | 点击快捷指令后发送的预设 prompt |
+| `metrics.accuracy` | 准确率（静态配置） |
+| `metrics.latency` | 响应延迟（静态配置） |
+| `metrics.model` | 基座模型名 |
+| `count` | 今日调用次数（`agent_decisions` 按 `agent_id` + 今日日期统计） |
+| `status` | 运行状态：`active`（有调用）/ `idle`（无调用） |
+
+---
+
 ### POST `/api/admin/cleanup`
 
 手动触发数据保留清理，删除过期记录并执行 `VACUUM` 回收磁盘空间。

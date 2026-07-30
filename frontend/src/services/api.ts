@@ -11,6 +11,7 @@ import type {
   AgentDecisionRecord,
   AgentStats,
   AgentInfo,
+  AgentMetric,
   ChatRole,
   Conversation,
   ChatMessage,
@@ -187,6 +188,10 @@ export async function getAgentStats(): Promise<AgentStats> {
 
 export async function getAgents(): Promise<{ agents: AgentInfo[] }> {
   return request("/api/agents");
+}
+
+export async function getAgentMetrics(): Promise<{ metrics: AgentMetric[] }> {
+  return request("/api/agents/metrics");
 }
 
 export async function getChatRoles(): Promise<ChatRole[]> {

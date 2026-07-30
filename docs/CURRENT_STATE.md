@@ -1,9 +1,9 @@
-# 代码实际状态快照（v4.7.0）
+# 代码实际状态快照（v4.8.0）
 
 > 本文档是代码事实基准。所有 docs/ 下的其他文档涉及"代码现状"的描述，统一引用本文件。
 >
 > 快照日期：2026-07-30
-> 适用版本：v4.7.0（巡检页重构 v2：remix v4.1 迁移 — Leaflet 实景地图 + 5 个 Dispatch 写端点 + 动态 Agent 建议）
+> 适用版本：v4.8.0（AI 协助页重构：多区域布局 + Agent 指标卡 + 数字人全屏终端 + 后端 metrics 端点）
 
 ---
 
@@ -205,7 +205,7 @@ dashscope>=1.23.1
 | `domain/orchestrator.py` | 4-Agent 编排器：感知 → 知识 → 风险 → 决策 |
 | `AgentOrchestrator.run()` | 按序执行 4 个 SpecialistAgent，收集 SubDecision，聚合最终决策 |
 | `SpecialistAgent` | 单 Agent 执行器（感知/知识走规则+工具，风险/决策走 LLM） |
-| `AGENT_REGISTRY` | 4 个 Agent 定义（id/name/color/description/uses_llm/tool_names） |
+| `AGENT_REGISTRY` | 4 个 Agent 定义（id/name/color/description/uses_llm/tool_names/role_title/quick_action_label/quick_prompt/metrics） |
 | `agent_decisions` 表增强 | 新增 `agent_id` + `sub_decisions`（JSON，4 个子决策） |
 | SSE 中间广播 | 每个 Agent 完成后广播 `agent_pipeline_progress` 事件 |
 | 规则短路 | 低置信度（<0.3）→ ignore；一般告警高置信度（>0.9）→ confirm |
@@ -249,9 +249,12 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | `domain/voice_agent.py` | 语音 Agent 入口，复用 `run_tool_calling_loop`（`tools=None` 纯文本生成），追加语音响应约束（口语化短句、≤150字）；签名 `voice_chat(role_key, history, user_content, context_text=None)`，非空 `context_text` 会被截断到 800 字并追加到 system prompt 的 `[当前上下文]` 段 |
 | `routers/voice.py` | 语音 API 路由：`POST /api/voice/chat`（有状态对话）+ `POST /api/voice/quick`（无状态快捷问答，接收可选 `rail_section` + `task_id`，由路由端预聚合任务详情与区段告警摘要后注入 prompt）+ `GET /api/voice/messages/{id}/audio`（获取消息音频） |
 | `hooks/useVoice.ts` | 前端 Web Speech API hook，状态机 idle → listening → thinking → speaking |
-| `features/voice/DigitalHuman.tsx` | 4 种状态 CSS 思考云动画（脉冲/波形/点阵/音频条） |
-| `features/voice/VoiceInputBar.tsx` | AI 页面语音输入栏（麦克风按钮 + 波形可视化 + 自动发送） |
-| `features/voice/VoiceFAB.tsx` | 巡检页右下角浮动按钮（开关快速问答面板，打开时白底蓝边 × 图标，关闭时蓝色渐变麦克风图标 + 活跃脉冲光晕） |
+| `features/voice/DigitalHuman.tsx` | 4 种状态 CSS 思考云动画（脉冲/波形/点阵/音频条），供巡检页 QuickAnswerBar 使用 |
+| ~~`features/voice/VoiceInputBar.tsx`~~ | ~~AI 页面语音输入栏~~ — v4.8.0 已删除（被 ChatPanel 内联 STT 替代） |
+| ~~`features/voice/VoiceFAB.tsx`~~ | ~~巡检页右下角浮动按钮~~ — v4.8.0 已删除（被 DigitalHumanLauncher 替代） |
+| `features/voice/LivingNebulaOrb.tsx` | Canvas 流体星云光核动画组件（3 态：idle/listening/thinking，60fps 粒子系统），供 Launcher 和 Overlay 使用 |
+| `features/voice/DigitalHumanLauncher.tsx` | AI 页面右下角浮动可拖拽数字人入口（LivingNebulaOrb + 悬停提示） |
+| `features/voice/DigitalHumanOverlay.tsx` | AI 页面全屏语音交互终端（星云光核 + 意图识别 + CoT 推演链 + 语音录入 + TTS 播报） |
 | `features/voice/QuickAnswerBar.tsx` | 巡检页底部居中 fixed 快速问答面板：Header 显示当前选中 `rail_section` 上下文徽章、DigitalHuman 思考云、麦克风按钮 + 转写显示、AI 回答卡（含"重播"与"详细分析"→ `/ai?q=…&section=…` 占位跳转链接） |
 | `features/ai/MessageBubble.tsx` | 助理消息增加"播放语音"按钮（cited_knowledge 与时间戳之间） |
 | `pages/AIPage.tsx` | 集成数字人思考云 + 文字/语音模式切换 |
@@ -338,6 +341,45 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 
 **测试**：`test_api.py` 新增 8 个写端点用例；`conftest.py` 显式 reload `domain.dispatch_mapper` / `routers.dispatch`（修复跨测试 DB 引用串用）
 
+### 1.19 AI 协助页重构（v4.8.0）
+
+整体替换 `AIPage.tsx`（501行 → 148行），从单面板聊天改为多区域协同布局。
+
+**新页面布局**：
+
+```
+AgentHeaderCards  — 4 张 Agent 状态卡（指标 + 巡航切换 + 快捷指令）
+CollaborationList — 可折叠协作记录列表（风险徽章 + 展开详情 + 发起分析）
+ChatPanel         — 主聊天面板（左侧对话历史栏 + 右侧消息流 + 工具链 + STT/图片/导出）
+DigitalHuman      — 浮动入口 Launcher + 全屏 Overlay 语音终端
+```
+
+**后端增强**：
+
+| 组件 | 说明 |
+|------|------|
+| `AGENT_REGISTRY` 扩展 | 新增 `role_title` / `quick_action_label` / `quick_prompt` / `metrics`（accuracy/latency/model）4 个字段 |
+| `db.get_agent_metrics_counts()` | 新增 per-agent 今日决策计数查询 |
+| `GET /api/agents/metrics` | 新增端点，返回 4 个 Agent 的完整指标（静态配置 + 动态 count + status） |
+
+**前端新增组件**：
+
+| 组件 | 说明 |
+|------|------|
+| `features/ai/AgentHeaderCards.tsx` | 4 张 Agent 状态卡（消费 `AgentMetric[]` + `AgentStats`），含巡航切换 + 快捷指令按钮 |
+| `features/ai/CollaborationList.tsx` | 可折叠协作记录列表，数据源 `useEvents()` → `RailwayEvent[]`，风险徽章 + 展开详情 + "发起分析"按钮 |
+| `features/ai/ChatPanel.tsx` | 主聊天面板（左侧对话历史 + 右侧消息流），集成 MessageBubble / ToolCallsDisplay / 内联 STT / 图片上传 / ExportDialog |
+| `features/ai/TrendChartModal.tsx` | 工具调用趋势图弹窗（ECharts AreaChart），集成到 ToolCallsDisplay 的 `get_trend_data` "展开图表"按钮 |
+| `features/voice/LivingNebulaOrb.tsx` | Canvas 流体星云光核（3 态动画，60fps 粒子系统） |
+| `features/voice/DigitalHumanLauncher.tsx` | 可拖拽浮动数字人入口 |
+| `features/voice/DigitalHumanOverlay.tsx` | 全屏语音交互终端（意图识别 + CoT 推演链 + 语音录入 + TTS 播报） |
+
+**已删除组件**：`VoiceInputBar.tsx`（被 ChatPanel 内联 STT 替代）、`VoiceFAB.tsx`（被 DigitalHumanLauncher 替代）
+
+**前端类型**：新增 `AgentMetric` 接口（`types/railway.ts`），新增 `getAgentMetrics()` API 函数（`services/api.ts`）
+
+**测试**：131 tests passed；`npm run lint` + `npx tsc -b` clean
+
 ---
 
 ## 二、前端
@@ -350,10 +392,10 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | `pages/` | 5个页面组件（Dashboard / Alerts / Inspections / AI / Knowledge） |
 | `features/alerts/` | 告警域组件（AlertDetail / DecisionTimeline / SimilarCases / CitedKnowledgeList / AlertGroupList / constants） |
 | `features/agents/` | 多Agent可视化（AgentPipelineTimeline / AgentStatusBar / constants） |
-| `features/ai/` | AI 域组件（MessageBubble / ToolCallsDisplay / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog / constants） |
+| `features/ai/` | AI 域组件（AgentHeaderCards / ChatPanel / CollaborationList / MessageBubble / ToolCallsDisplay / TrendChartModal / CitedKnowledgeDisplay / LoadingIndicator / ExportDialog / constants） |
 | `features/inspections/` | 巡检域组件（components/：PatrolQueueSidebar / GisLeafletMap / RightDetailPanel / GanttSchedulePanel / CreateTaskModal + types / adapters / lineGeometry / scheduleTime / useInspectionData） |
 | `features/knowledge/` | 知识库域组件（KnowledgeTable / KnowledgeDetail / MicroGraph / CitationTimeline / RelatedAlerts / constants） |
-| `features/voice/` | 语音数字人组件（DigitalHuman / VoiceInputBar / VoiceFAB / QuickAnswerBar） |
+| `features/voice/` | 语音数字人组件（DigitalHuman / LivingNebulaOrb / DigitalHumanLauncher / DigitalHumanOverlay / QuickAnswerBar） |
 | `components/` | UI 组件（Layout / TopBar / KnowledgeForm / ui 小组件） |
 | `hooks/` | 自定义 hooks（useEvents / useSSE / useClock / useAnalytics / useChat / useDeviceList / useVoice） |
 | `services/api.ts` | HTTP + SSE 客户端（直连后端，无 mock 分支） |
@@ -449,6 +491,7 @@ AI 数字人作为智能体协同中心的可视化形象，支持语音交互�
 | POST | `/api/alerts/{alarm_id}/review` | 人工审批 |
 | GET | `/api/agent/stats` | Agent 统计（含 `by_agent` 分组） |
 | GET | `/api/agents` | Agent 注册表（4个Agent元信息） |
+| GET | `/api/agents/metrics` | Agent 丰富指标（role_title / quick_action / metrics / count / status） |
 | POST | `/api/admin/cleanup` | 数据保留清理 |
 | GET | `/api/chat/roles` | AI 对话角色列表 |
 | GET | `/api/chat/conversations` | 对话列表 |

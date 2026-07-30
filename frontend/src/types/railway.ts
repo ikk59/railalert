@@ -58,6 +58,19 @@ export interface AgentInfo {
   uses_llm: boolean;
 }
 
+export interface AgentMetric {
+  id: string;
+  name: string;
+  color: string;
+  description: string;
+  role_title: string;
+  quick_action_label: string;
+  quick_prompt: string;
+  metrics: { accuracy: string; latency: string; model: string };
+  count: number;
+  status: "active" | "idle" | "warning";
+}
+
 export interface PipelineProgressEvent {
   alarm_id: string;
   agent_id: string;

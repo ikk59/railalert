@@ -45,6 +45,10 @@ class AgentSpec:
     tool_names: List[str]
     system_prompt: str = ""
     max_iterations: int = 3
+    role_title: str = ""
+    quick_action_label: str = ""
+    quick_prompt: str = ""
+    metrics: Dict[str, str] = field(default_factory=dict)
 
 
 RISK_PROMPT = (
@@ -107,6 +111,10 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         description="数据校验、置信度评分、环境异常检测",
         uses_llm=False,
         tool_names=[],
+        role_title="数据安全守卫",
+        quick_action_label="检查线路现状",
+        quick_prompt="请帮我检查当前线路设备的运行现状，包括最近的告警情况和设备状态。",
+        metrics={"accuracy": "99.8%", "latency": "8ms", "model": "规则引擎"},
     ),
     "knowledge": AgentSpec(
         id="knowledge",
@@ -115,6 +123,10 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         description="RAG检索规范、案例匹配、设备档案查询",
         uses_llm=False,
         tool_names=["search_knowledge"],
+        role_title="知识检索专家",
+        quick_action_label="查询规程标准",
+        quick_prompt="请帮我检索最新的高铁维修规程和标准文件。",
+        metrics={"accuracy": "97.2%", "latency": "120ms", "model": "BGE-Large"},
     ),
     "risk": AgentSpec(
         id="risk",
@@ -125,6 +137,10 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         tool_names=["get_trend_data", "get_device_status"],
         system_prompt=RISK_PROMPT,
         max_iterations=2,
+        role_title="风险评估专家",
+        quick_action_label="评估风险趋势",
+        quick_prompt="请评估未来4小时内的风险趋势，重点关注高风险区段和设备。",
+        metrics={"accuracy": "95.6%", "latency": "2.1s", "model": "Qwen-Turbo"},
     ),
     "decision": AgentSpec(
         id="decision",
@@ -135,6 +151,10 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         tool_names=[],
         system_prompt=DECISION_PROMPT,
         max_iterations=1,
+        role_title="处置决策专家",
+        quick_action_label="生成处置方案",
+        quick_prompt="请基于当前告警情况生成处置方案和巡检调度建议。",
+        metrics={"accuracy": "94.3%", "latency": "1.8s", "model": "Qwen-Turbo"},
     ),
 }
 

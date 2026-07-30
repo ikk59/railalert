@@ -793,6 +793,18 @@ def get_agent_stats() -> Dict[str, Any]:
         }
 
 
+def get_agent_metrics_counts() -> Dict[str, int]:
+    """Return per-agent today decision counts, keyed by agent_id."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT agent_id, COUNT(*) as n FROM agent_decisions "
+            "WHERE agent_id != 'legacy' AND created_at LIKE ? GROUP BY agent_id",
+            (f"{today}%",),
+        ).fetchall()
+    return {r["agent_id"]: r["n"] for r in rows}
+
+
 # ---------------------------------------------------------------------------
 # Conversations & messages
 # ---------------------------------------------------------------------------
