@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict
 
 
-AlertStatus = Literal["未确认", "已确认"]
+AlertStatus = Literal["未确认", "已确认", "已驳回", "已忽略"]
 
 
 class AlertStatusUpdate(BaseModel):
