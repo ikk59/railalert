@@ -81,7 +81,7 @@ class AgentEngine:
     def __init__(
         self,
         client: Optional[AsyncOpenAI] = None,
-        model: str = "qwen-plus",
+        model: str = "qwen-turbo",
         orchestrator: Optional[AgentOrchestrator] = None,
     ):
         self._client = client

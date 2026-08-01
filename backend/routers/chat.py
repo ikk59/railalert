@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 import db
 from domain import chat_engine as domain_chat
 from domain.roles import ROLES_BY_KEY, ROLE_DEFINITIONS
-from openai_client import TEXT_MODEL, get_openai_client
+from openai_client import CHAT_MODEL, get_openai_client
 from rate_limit import limiter
 
 logger = logging.getLogger(__name__)
@@ -176,7 +176,7 @@ async def export_chat_summary(request: Request, payload: Dict):
 
     try:
         completion = await get_openai_client().chat.completions.create(
-            model=TEXT_MODEL,
+            model=CHAT_MODEL,
             messages=[{"role": "user", "content": export_prompt}],
         )
         content = completion.choices[0].message.content or ""

@@ -140,7 +140,7 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         role_title="风险评估专家",
         quick_action_label="评估风险趋势",
         quick_prompt="请评估未来4小时内的风险趋势，重点关注高风险区段和设备。",
-        metrics={"accuracy": "95.6%", "latency": "2.1s", "model": "Qwen-Plus"},
+        metrics={"accuracy": "95.6%", "latency": "2.1s", "model": "Qwen-Turbo"},
     ),
     "decision": AgentSpec(
         id="decision",
@@ -154,7 +154,7 @@ AGENT_REGISTRY: Dict[str, AgentSpec] = {
         role_title="处置决策专家",
         quick_action_label="生成处置方案",
         quick_prompt="请基于当前告警情况生成处置方案和巡检调度建议。",
-        metrics={"accuracy": "94.3%", "latency": "1.8s", "model": "Qwen-Plus"},
+        metrics={"accuracy": "94.3%", "latency": "1.8s", "model": "Qwen-Turbo"},
     ),
 }
 
@@ -170,7 +170,7 @@ class SpecialistAgent:
         self,
         spec: AgentSpec,
         client: Optional[AsyncOpenAI] = None,
-        model: str = "qwen-plus",
+        model: str = "qwen-turbo",
         tool_executor=None,
     ):
         self.spec = spec
@@ -451,7 +451,7 @@ class AgentOrchestrator:
     def __init__(
         self,
         client: Optional[AsyncOpenAI] = None,
-        model: str = "qwen-plus",
+        model: str = "qwen-turbo",
         tool_executor=None,
     ):
         self._agents: Dict[str, SpecialistAgent] = {}

@@ -42,7 +42,7 @@ from domain.tool_executor import execute_tool
 from ingestion.sse_handler import sse_broker
 from models import DetectionData
 from mqtt_client import MQTTSubscriber
-from openai_client import TEXT_MODEL, get_openai_client
+from openai_client import CHAT_MODEL, TEXT_MODEL, get_openai_client
 from rate_limit import limiter
 from routers import agents, alerts, analytics, auth, chat, dispatch, events, inspections, knowledge, voice
 from storage.decision_repository import decision_repo
@@ -204,7 +204,7 @@ async def lifespan(app: FastAPI):
     sse_broker.bind(asyncio.get_running_loop())
     openai_client = get_openai_client()
     domain_agent.agent_engine = AgentEngine(openai_client, TEXT_MODEL)
-    domain_chat.chat_engine = ChatEngine(openai_client, TEXT_MODEL)
+    domain_chat.chat_engine = ChatEngine(openai_client, CHAT_MODEL)
     domain_chat.chat_engine.set_tool_executor(execute_tool)
 
     try:
