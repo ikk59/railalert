@@ -19,12 +19,13 @@ Write-Host ""
 # Step 2: Start Backend
 Write-Host "[2/3] Starting Backend (FastAPI)..." -ForegroundColor Yellow
 $backendPath = Join-Path $PSScriptRoot "backend"
+$venvActivate = Join-Path $PSScriptRoot ".venv\Scripts\Activate.ps1"
 $backendJob = Start-Job -ScriptBlock {
-    param($path)
+    param($path, $activate)
     Set-Location $path
-    conda activate rail_ai
+    if (Test-Path -LiteralPath $activate) { & $activate }
     uvicorn main:app --reload --host 0.0.0.0 --port 8000
-} -ArgumentList $backendPath
+} -ArgumentList $backendPath, $venvActivate
 Start-Sleep -Seconds 3
 Write-Host "  + Backend started (Job ID: $($backendJob.Id))" -ForegroundColor Green
 Write-Host ""

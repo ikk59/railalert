@@ -11,7 +11,7 @@
 ```
 边缘设备（鲁班猫/摄像头）
          ↓ MQTT (topic: railway/foreign_body/detect)
-    MQTT Broker（Mosquitto 10.183.234.253:1883）
+    MQTT Broker（Mosquitto，默认 localhost:1883，可用 MQTT_BROKER 配置）
          ↓
     后端服务（Python FastAPI :8000）
          ↓

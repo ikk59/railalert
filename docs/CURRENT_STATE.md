@@ -48,7 +48,7 @@ dashscope>=1.23.1
 
 | 配置项 | 值 | 性质 |
 |--------|-----|------|
-| MQTT Broker | `10.183.234.253:1883`（默认） | 环境变量 `MQTT_BROKER` / `MQTT_PORT` |
+| MQTT Broker | `localhost:1883`（默认） | 环境变量 `MQTT_BROKER` / `MQTT_PORT` |
 | MQTT Topic | `railway/foreign_body/detect`（默认） | 环境变量 `MQTT_TOPIC` |
 | DASHSCOPE_API_KEY | — | 环境变量（.env） |
 | AI 模型 | `qwen-plus`（文本）/ `qwen-vl-plus`（视觉） | `openai_client.py` 常量 |
@@ -551,8 +551,7 @@ DigitalHuman      — 浮动入口 Launcher + 全屏 Overlay 语音终端
 # 一键启动（Demo 模式）
 start-demo.bat
 
-# 手动步骤
-conda activate rail_ai
+# 手动步骤（先激活 Python 3.12+ 虚拟环境，例如 .venv）
 net start mosquitto                                    # MQTT Broker
 cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000
 cd frontend && npm run dev

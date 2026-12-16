@@ -131,7 +131,7 @@ Remove-Item -Recurse -Force dist
 
 ### 4. 硬编码导致换环境崩溃
 
-- **现象**：MQTT Broker IP（`10.183.234.253`）、Express 代理地址（`localhost:8000`）全写死在代码里
+- **现象**：早期版本把 MQTT Broker 地址、Express 代理地址（`localhost:8000`）写死在代码里
 - **根因**：开发时图方便直接写死，没考虑换网络场景
 - **教训**：凡是可能变的值（IP、端口、Key），一律走环境变量
 

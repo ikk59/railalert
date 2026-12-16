@@ -330,7 +330,7 @@ FastAPI 返回 all_data[-50:]
 
 | 配置项 | 值 | 位置 | 说明 |
 |--------|-----|------|------|
-| MQTT Broker | `10.183.234.253:1883`（默认） | `mqtt_client.py` | 环境变量 `MQTT_BROKER` / `MQTT_PORT` 可配置（v3.3.0） |
+| MQTT Broker | `localhost:1883`（默认） | `mqtt_client.py` | 环境变量 `MQTT_BROKER` / `MQTT_PORT` 可配置（v3.3.0） |
 | MQTT Topic | `railway/foreign_body/detect`（默认） | `mqtt_client.py` | 环境变量 `MQTT_TOPIC` 可配置（v3.3.0） |
 | SSE keepalive | 30 秒 | `main.py:56-59` | 超时发送心跳 |
 | SSE 历史数据 | 最近 10 条 | `main.py:50-52` | 新连接时推送，**每条间隔 100ms** |

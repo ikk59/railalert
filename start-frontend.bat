@@ -1,5 +1,5 @@
 @echo off
 title RailAI Frontend
-cd /d "D:\projects\web code\rail_ai\frontend"
+cd /d "%~dp0frontend"
 npm run dev
 pause

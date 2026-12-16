@@ -8,7 +8,7 @@
 
 | 组件 | 版本 | 说明 |
 |------|------|------|
-| Python | 3.12.7 | Anaconda 虚拟环境 `rail_ai` |
+| Python | 3.12+ | 建议使用仓库根目录 `.venv` 虚拟环境 |
 | Node.js | 18+ | 前端构建 |
 | Mosquitto | 最新稳定版 | MQTT Broker |
 | 操作系统 | Windows / Linux | 开发环境为 Windows |
@@ -29,13 +29,14 @@ sc query mosquitto
 
 > 首次使用需下载安装：https://mosquitto.org/download/
 >
-> ⚠️ Broker 地址默认 `10.183.234.253:1883`，可通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 覆盖。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据（`/health` 的 `mqtt_connected` 字段反映连接状态）。
+> ⚠️ Broker 地址默认 `localhost:1883`，可通过环境变量 `MQTT_BROKER` / `MQTT_PORT` / `MQTT_TOPIC` 覆盖。若 Broker 不可达，后端仍可正常提供 API 服务，但不会接收 MQTT 数据（`/health` 的 `mqtt_connected` 字段反映连接状态）。
 
 ### 2. 启动后端服务
 
 ```bash
-# 激活 Python 虚拟环境
-conda activate rail_ai
+# 激活 Python 虚拟环境（示例：仓库根目录 .venv）
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# Windows CMD: .venv\Scripts\activate.bat
 
 # 安装依赖
 cd backend
@@ -77,7 +78,6 @@ start-demo.bat
 # 或命令行
 cd backend
 set DEMO_MODE=true
-conda activate rail_ai
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -116,7 +116,7 @@ DASHSCOPE_API_KEY=sk-your-actual-api-key
 | 变量 | 必填 | 默认值 | 说明 |
 |------|------|--------|------|
 | `DASHSCOPE_API_KEY` | 是 | — | 阿里云百炼 API Key，用于 AI 分析 / 对话 / 视觉 / Embedding（备选）|
-| `MQTT_BROKER` | 否 | `10.183.234.253` | MQTT Broker 地址 |
+| `MQTT_BROKER` | 否 | `localhost` | MQTT Broker 地址 |
 | `MQTT_PORT` | 否 | `1883` | MQTT Broker 端口 |
 | `MQTT_TOPIC` | 否 | `railway/foreign_body/detect` | 订阅主题 |
 | `DEMO_MODE` | 否 | `false` | 启用后自动生成模拟检测事件，无需 MQTT Broker |
@@ -166,20 +166,17 @@ npm run preview
 
 ## Python 环境
 
-本项目使用 Anaconda 虚拟环境：
+本项目需要 Python 3.12+，建议使用仓库根目录的 `.venv` 虚拟环境：
 
 ```bash
-# 环境路径
-D:\Anaconda\envs\rail_ai
+# 在仓库根目录创建虚拟环境
+python -m venv .venv
 
-# Python 版本
-Python 3.12.7
+# 激活环境（Windows CMD）
+.venv\Scripts\activate.bat
 
-# 激活环境
-conda activate rail_ai
-
-# 安装依赖
-pip install -r requirements.txt
+# 安装后端依赖
+pip install -r backend/requirements.txt
 ```
 
 ---
@@ -190,7 +187,7 @@ pip install -r requirements.txt
 
 **现象**：后端启动正常，但前端始终显示"暂无数据"
 
-**原因**：Broker 地址 `10.183.234.253` 不可达（如手机热点 IP 变化）
+**原因**：`MQTT_BROKER` 配置的 Broker 地址不可达
 
 **排查**：
 1. 检查 Mosquitto 服务是否运行：`sc query mosquitto`

@@ -2,15 +2,16 @@
 echo Starting all RailAI services...
 echo.
 echo [1/3] Starting MQTT Broker...
-start "RailAI MQTT" "D:\projects\web code\rail_ai\start-mqtt.bat"
+net start mosquitto >nul 2>&1
+if errorlevel 1 echo MQTT Broker may already be running, or start Mosquitto manually.
 timeout /t 2 /nobreak >nul
 
 echo [2/3] Starting Backend...
-start "RailAI Backend" "D:\projects\web code\rail_ai\start-backend.bat"
+start "RailAI Backend" "%~dp0start-backend.bat"
 timeout /t 3 /nobreak >nul
 
 echo [3/3] Starting Frontend...
-start "RailAI Frontend" "D:\projects\web code\rail_ai\start-frontend.bat"
+start "RailAI Frontend" "%~dp0start-frontend.bat"
 timeout /t 3 /nobreak >nul
 
 echo.

@@ -8,7 +8,7 @@ from typing import Callable
 
 logger = logging.getLogger(__name__)
 
-MQTT_BROKER = os.getenv("MQTT_BROKER", "10.183.234.253")
+MQTT_BROKER = os.getenv("MQTT_BROKER", "localhost")
 MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 MQTT_TOPIC = os.getenv("MQTT_TOPIC", "railway/foreign_body/detect")
 

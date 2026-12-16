@@ -6,7 +6,7 @@
 
 ## Critical Setup
 
-- **Python 环境**: Anaconda `D:\Anaconda\envs\rail_ai`（Python 3.12.7），运行后端前必须 `conda activate rail_ai`
+- **Python 环境**: Python 3.12+，建议使用仓库根目录 `.venv` 虚拟环境并在启动后端前激活
 - **启动顺序**（必须依次）：
   1. `net start mosquitto`（MQTT Broker）
   2. `cd backend && uvicorn main:app --reload --host 0.0.0.0 --port 8000`

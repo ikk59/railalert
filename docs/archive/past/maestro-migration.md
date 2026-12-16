@@ -1,6 +1,6 @@
 # PLAN: Maestro Railway Supervision 迁移到巡检页面
 
-> 将 `C:\Users\tangc\Desktop\maestro-railway-supervision` 前端仪表盘，移植到 rail_ai 的 `03 · INSPECTIONS 巡检任务管理` 页面，替换原有巡检页面，并适配现有页面体系。
+> 将早期本地仪表盘原型移植到 rail_ai 的 `03 · INSPECTIONS 巡检任务管理` 页面，替换原有巡检页面，并适配现有页面体系。
 
 ---
 
